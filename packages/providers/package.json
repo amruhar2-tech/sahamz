@@ -5,6 +5,11 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": "./dist/index.js" },
-  "dependencies": { "zod": "^3.23.8" }
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "dependencies": {
+    "@sahamz/core": "*",
+    "zod": "^3.23.8"
+  }
 }

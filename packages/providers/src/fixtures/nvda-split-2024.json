@@ -4,7 +4,7 @@
     "ticker": "NVDA",
     "from": "2024-05-01",
     "to": "2024-07-31",
-    "recordedAt": "2026-09-08T14:54:17.381Z",
+    "recordedAt": "2026-09-08T15:15:36.933Z",
     "why": "Golden fixture: 10:1 split on 2024-06-10. Raw discontinuity, split_adj continuity.",
     "note": "REAL recorded data. Do not hand-edit. Regenerate with scripts/record-fixtures.mjs."
   },

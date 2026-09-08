@@ -26,8 +26,8 @@ const SLICES = [
     why: 'Golden fixture: 10:1 split on 2024-06-10. Raw discontinuity, split_adj continuity.' },
   { file: 'aapl-split-2014.json',  ticker: 'AAPL',  from: '2014-05-01', to: '2014-07-31',
     why: 'Golden fixture: splitFactor reported as 7.000007, NOT 7. Guards against rounding.' },
-  { file: 'amzn-nodiv-2021.json',  ticker: 'AMZN',  from: '2021-01-01', to: '2021-12-31',
-    why: 'AMZN pays no dividends, so derived split_adj must equal providerAdjClose to 1e-8.' },
+  { file: 'amzn-nodiv-2021.json',  ticker: 'AMZN',  from: '2021-01-01', to: '2026-09-04',
+    why: 'AMZN has never paid a dividend and this range runs to the present INCLUDING the 2022-06-06 20:1 split. So derived saClose must equal providerAdjClose to 1e-8 -- two independent computations (ours from splitFactor, Tiingo CRSP) agreeing. The range must reach the present: an adjusted series depends on splits AFTER the bar, so a truncated range cannot match.' },
   { file: 'nvda-pipeline.json',    ticker: 'NVDA',  from: '2025-01-01', to: '2026-09-04',
     why: 'General pipeline fixture: recent, no corporate actions, enough bars for indicators.' },
 ]

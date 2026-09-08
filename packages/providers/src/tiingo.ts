@@ -1,6 +1,7 @@
 import type { MarketDataProvider, RawBar, SymbolRef } from './types.js'
 import { ProviderError } from './types.js'
-import { type Clock, perHour, systemClock, TokenBucket, withRetry } from './rate-limit.js'
+import type { Clock, TokenBucket } from './rate-limit.js'
+import { perHour, systemClock, withRetry } from './rate-limit.js'
 
 /** Exactly the fields Tiingo returns. Verified against the live API 2026-09-08. */
 interface TiingoRow {

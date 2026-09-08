@@ -28,7 +28,10 @@ export default tseslint.config(
     // docs/ARCHITECTURE.md §2 — the core is pure. scripts/check-purity.mjs is the
     // authoritative check (it catches Date.now and fetch too); this makes the most
     // common violation fail in the editor rather than only in CI.
+    // The SHIPPED module must be pure. A test may read a fixture from disk — it is not
+    // part of the analytical path and cannot leak a clock read into a backtest.
     files: ['packages/core/**/*.ts'],
+    ignores: ['packages/core/**/*.test.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         paths: [

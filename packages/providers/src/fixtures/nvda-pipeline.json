@@ -4,7 +4,7 @@
     "ticker": "NVDA",
     "from": "2025-01-01",
     "to": "2026-09-04",
-    "recordedAt": "2026-09-08T14:54:19.812Z",
+    "recordedAt": "2026-09-08T15:15:39.952Z",
     "why": "General pipeline fixture: recent, no corporate actions, enough bars for indicators.",
     "note": "REAL recorded data. Do not hand-edit. Regenerate with scripts/record-fixtures.mjs."
   },

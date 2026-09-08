@@ -4,7 +4,7 @@
     "ticker": "AAPL",
     "from": "2014-05-01",
     "to": "2014-07-31",
-    "recordedAt": "2026-09-08T14:54:18.445Z",
+    "recordedAt": "2026-09-08T15:15:38.038Z",
     "why": "Golden fixture: splitFactor reported as 7.000007, NOT 7. Guards against rounding.",
     "note": "REAL recorded data. Do not hand-edit. Regenerate with scripts/record-fixtures.mjs."
   },

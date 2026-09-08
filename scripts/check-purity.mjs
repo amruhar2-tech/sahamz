@@ -24,7 +24,10 @@ function walk(dir) {
   for (const entry of readdirSync(dir)) {
     const p = join(dir, entry)
     if (statSync(p).isDirectory()) out.push(...walk(p))
-    else if (/\.(ts|tsx|js|mjs)$/.test(entry)) out.push(p)
+    // Tests are excluded: the SHIPPED module must be pure, and a test that reads a
+    // fixture from disk is not part of the analytical path. The distinction matters —
+    // without fixtures we could not verify the math against real recorded data.
+    else if (/\.(ts|tsx|js|mjs)$/.test(entry) && !/\.test\.(ts|tsx|js|mjs)$/.test(entry)) out.push(p)
   }
   return out
 }
