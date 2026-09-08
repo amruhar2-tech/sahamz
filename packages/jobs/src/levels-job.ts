@@ -47,11 +47,17 @@ export async function computeLevels(pool: pg.Pool, ticker: string): Promise<Leve
 
 export function formatLevels(report: LevelsReport): string {
   const { currentPrice, atr14 } = report
+  // The threshold is PROPORTIONAL (ADR-015), so it is reported as the fraction it is
+  // rather than as a currency amount — printing "49.99" would describe a rule that is
+  // no longer the one being applied.
+  const absolute = atr14 === null ? null : LEVELS_MERGE_ATR_MULTIPLE * atr14
+  const relative = absolute === null ? null : absolute / currentPrice
   const lines = [
     `${report.ticker} — historical levels as of ${report.asOf}`,
     `  current ${currentPrice.toFixed(2)} · ATR14 ${atr14 === null ? 'n/a' : atr14.toFixed(2)} · ` +
-    `merge threshold ${atr14 === null ? 'n/a' : (LEVELS_MERGE_ATR_MULTIPLE * atr14).toFixed(2)} ` +
-    `(${LEVELS_MERGE_ATR_MULTIPLE}×ATR) · lookback ${LEVELS_LOOKBACK_BARS} bars · min ${LEVELS_MIN_TOUCHES} touches · swing window ±${LEVELS_SWING_WINDOW}`,
+    `merge threshold ${relative === null ? 'n/a' : `${(relative * 100).toFixed(2)}% of price`} ` +
+    `(${LEVELS_MERGE_ATR_MULTIPLE}×ATR at the current price, applied proportionally — ADR-015) · ` +
+    `lookback ${LEVELS_LOOKBACK_BARS} bars · min ${LEVELS_MIN_TOUCHES} touches · swing window ±${LEVELS_SWING_WINDOW}`,
   ]
   if (report.levels.length === 0) {
     lines.push('  no price cluster reached the minimum touch count — reported as absent, not filled in')

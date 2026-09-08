@@ -274,9 +274,26 @@ Suppression is not a styling state. The number does not reach the DOM.
 Replaces PRD1's entry/exit zones with observation only (`PRD.md §4.2`).
 
 1. Find swing points on `split_adj`: a bar whose high is the max of a ±5-bar window
-   (swing high), or whose low is the min (swing low). Lookback: 3 years.
-2. Cluster swing prices with 1-D agglomerative clustering, merge threshold **1.5 × ATR14**
-   at current price.
+   (swing high), or whose low is the min (swing low). Lookback: 3 years = **756 trading
+   bars**, per the §2 convention. A bar within 5 bars of the end of the series is not
+   yet a confirmed swing — nothing has printed after it — and treating it as one would
+   be a look-ahead of the kind §9 forbids.
+2. Cluster swing prices with 1-D agglomerative clustering (**centroid linkage** — single
+   linkage chains a run of near-threshold gaps into one cluster many multiples of the
+   threshold wide). Merge threshold is **1.5 × ATR14 expressed as a fraction of the
+   current price**, and that fraction is applied at every price level:
+
+   ```
+   r = 1.5 × ATR14(today) / close(today)
+   merge two clusters when  |c₁ − c₂| / midpoint(c₁, c₂)  <  r
+   ```
+
+   **This is proportional, not a fixed distance in currency — see ADR-015.** At today's
+   price the two forms are the same number; they diverge only for swings far from it.
+   A fixed distance calibrated on today's price is ±32% of price on a stock that has
+   since risen 8×, which collapses a wide price region into a single "level" carrying a
+   touch count it never earned. Measured on the real universe, the fixed form produced a
+   WDC level whose members spanned **107% of the level's own price**.
 3. Keep clusters with ≥ 3 touches. Rank by touch count, then recency.
 4. Report per level: price, touch count, first and last touch date, and whether it sits
    above or below the current price.

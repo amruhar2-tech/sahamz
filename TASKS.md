@@ -12,16 +12,16 @@ at any time, and should rather than guess.
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
 | 0 Foundation | 9 | **8** | — |
-| 1 Data | 9 | **8** | **G1** |
+| 1 Data | 9 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 7 | **6** | **G2** |
+| 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **73** | **26** | |
+| **Total** | **73** | **27** | |
 
 ---
 
@@ -354,21 +354,46 @@ Truncation test, shuffle-future test, analogue-date assertion.
 > **`packages/jobs/src/analogues.ts` is unchanged by all of this**, because the filter it
 > depends on lives in core (`HIST-003`) — which is the point of putting it there.
 
-**HIST-007** · Levels merge threshold — absolute or proportional · **`OPUS`** · deps: HIST-005 · `BACKLOG`
-**Needs an ADR before any code.** `METHODOLOGY.md §8` merges swing prices at
+**HIST-007** · Levels merge threshold — absolute or proportional · **`OPUS`** · deps: HIST-005 · `DONE`
+**Needs an ADR before any code.** `METHODOLOGY.md §8` merged swing prices at
 `1.5 × ATR14` **at current price** — an absolute distance applied to swings from dates
-when the price was a fraction of today's. Measured by `HIST-005` on production: cluster
-width as a share of the level's own price is 4–9% for AAPL and NVDA, 12–19% for TSLA,
-and **68.4% for PLTR**, whose top "level" at 20.22 spans $13.68–$27.50 from 29 touches
-and ranks first at 88% below the current price.
+when the price was a fraction of today's.
 ✔ Decide, in `DECISIONS.md`, between keeping the absolute threshold and moving to a
-proportional one (ATR as a fraction of price **at the swing's own date**) · whichever
-wins, the losing option's measured behaviour is recorded, not deleted · if it changes,
-`METHODOLOGY.md §8` is edited first and `HIST-005` re-run.
-> This is silently-wrong-able, which is why it is `OPUS`: the absolute threshold looks
-> entirely correct on nine of twelve tickers. It only misbehaves where a stock has moved
-> a long way inside the lookback, which is exactly where a user would most want the
-> levels to be right.
+proportional one · whichever wins, the losing option's measured behaviour is recorded,
+not deleted · if it changes, `METHODOLOGY.md §8` is edited first and `HIST-005` re-run.
+> **Closed 2026-09-09 — `ADR-015`, proportional wins.** `METHODOLOGY.md §8` edited
+> first, then the code, then `HIST-005` re-run against production.
+>
+> **The finding was far larger than the PLTR case that surfaced it.** Measured over all
+> 12 tickers, 109 levels — cluster width as a share of the level's own price:
+>
+> | | absolute (old) | proportional (new) |
+> |---|---|---|
+> | levels found | 109 | **143** |
+> | span p50 / p90 | 7.0% / 19.0% | **4.5% / 10.1%** |
+> | span worst | **107.0%** — WDC, at 48.50, from **52 touches** | **16.5%** |
+> | wider than 20% of their own price | **10** | **0** |
+>
+> A level whose members span more than its own price is not describing anything. And it
+> is **self-amplifying**: §8 step 3 ranks by touch count, over-merging inflates touch
+> count, so the most degenerate cluster is the one the UI shows first. It survived review
+> because it looks perfectly correct on AAPL (2.1× over the lookback) and MSFT (1.8×) —
+> it only misbehaves where the stock moved, which is where the reader needs it most.
+>
+> The new rule **agrees with the old one exactly at the current price**, since the
+> fraction is derived from it, so nearby levels — the ones that matter — are unchanged.
+> It also finds *more* levels: the mega-clusters were absorbing genuine distinct ones.
+> PLTR's top level went from a 29-touch blob at 20.22 spanning $13.68–$27.50 to
+> **163.94, 12 touches, 6% below the current price**.
+>
+> **Both forms remain in the code and both are tested.** `mergeScale: 'absolute'`
+> reproduces the table above. A decision whose alternative can no longer be run is a
+> decision nobody can check.
+>
+> Still true and NOT changed here: §8 step 3 ranks by touch count, so on a stock that
+> ranged 29× (WDC) the top entries are still distant levels with many touches. That is
+> the specified ranking, it is now made of honest clusters, and how `UI-007` presents it
+> is a separate question.
 
 > **G2 review** — confirm the leakage suite genuinely tests leakage rather than passing
 > vacuously. Introduce a leak on purpose and watch it fail.
@@ -400,9 +425,8 @@ wins, the losing option's measured behaviour is recorded, not deleted · if it c
 > production searches and reaches **99x** on PLTR. Under the `n_eff < 10` gate 11 of 36
 > queries are suppressed where raw `n` would have suppressed 2 (`HIST-004`).
 >
-> **Open going into the gate:** `HIST-007` (levels merge threshold — needs an ADR). It
-> does not bear on any G2 criterion; G2 covers leakage and `n_eff`, and levels are
-> neither.
+> **Phase 3 is complete.** `HIST-007` closed as `ADR-015` before the gate. Nothing in
+> Phase 3 is open.
 
 ---
 

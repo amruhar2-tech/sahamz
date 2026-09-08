@@ -287,3 +287,64 @@ ticker, and it also cannot clear one.
 
 This is why `SKIPPED` is a first-class status rather than an error: absence of a
 comparison is not evidence of agreement.
+
+---
+
+### ADR-015 · The levels merge threshold is proportional to price, not a fixed distance
+**Accepted** · 2026-09-09 · *Supersedes the "1.5 × ATR14 at current price" reading of `METHODOLOGY.md §8`.*
+*Found by running the engine on the real universe, which is the only place it was visible.*
+
+`METHODOLOGY.md §8` merged swing prices at `1.5 × ATR14` **at current price** — one
+absolute distance in currency, calibrated on today's price, applied across a three-year
+lookback. On a stock whose price has not moved much this is fine. On one that has, it is
+not a level threshold at all.
+
+**Measured across all 12 tickers, 109 levels.** Cluster width as a share of the level's
+own price:
+
+| | absolute (old) | proportional (new) |
+|---|---|---|
+| levels found | 109 | **143** |
+| span, median | 7.0% | **4.5%** |
+| span, p90 | 19.0% | **10.1%** |
+| span, worst | **107.0%** (WDC, 52 touches) | **16.5%** |
+| levels wider than 20% of their own price | **10** | **0** |
+
+The failure is concentrated exactly where the stock moved: WDC ranged 29.7× inside the
+lookback, PLTR 15.2×, INTC 8.1×. PLTR's worst was a "level" at 20.22 whose 29 touches
+spanned $13.68–$27.50. AAPL (2.1×) and MSFT (1.8×) were never affected, which is why
+this survived review — it looks correct on most of the universe.
+
+**It is also self-amplifying.** §8 step 3 ranks levels by touch count, and over-merging
+inflates touch count. So the most degenerate cluster is the one the UI would show first.
+
+**Decision.** Convert `1.5 × ATR14` into the **fraction of current price** it represents,
+and apply that fraction at every price level: merge when
+`|c₁ − c₂| / midpoint < 1.5 × ATR14(today) / close(today)`.
+
+The key property is that **the two rules agree exactly at the current price** — the
+fraction is derived from it — so this preserves §8's calibration where §8 was sound and
+diverges only where it was measured to fail. Nearby levels, which are the ones a reader
+actually cares about, are unchanged.
+
+The proportional form also finds **more** levels (143 vs 109): the mega-clusters were
+absorbing genuine, distinct levels and reporting them as one.
+
+**Rejected: keep the absolute threshold.** Defensible on the grounds that a horizontal
+line on a linear chart is an absolute distance. But the numbers above are not a matter of
+taste — a "level" spanning 107% of its own price is not describing anything, and it
+carries the highest touch count in the ticker.
+
+**Rejected: use ATR at the swing's own date.** More faithful in principle — volatility
+then, not now. It needs the ATR series inside the clustering loop, makes the merge
+criterion position-dependent in a second way, and adds a parameter to explain on
+`/methodology` for a refinement the measurements above do not show is needed. Revisit if
+a ticker appears whose volatility regime changed independently of its price level.
+
+**Both forms remain in the code.** `MergeScale` is `'relative' | 'absolute'`, the losing
+option is still tested, and the table above is reproducible with
+`findHistoricalLevels(bars, indicators, { mergeScale: 'absolute' })`. A decision whose
+alternative can no longer be run is a decision nobody can check.
+
+**Revisit if:** the universe gains a ticker with a flat price and a genuinely changing
+volatility regime, or `BACK-008`'s era breakdown shows levels behaving differently by era.

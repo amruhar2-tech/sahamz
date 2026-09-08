@@ -37,6 +37,21 @@ export const LEVELS_LOOKBACK_BARS = 756
 export const LEVELS_MERGE_ATR_MULTIPLE = 1.5
 export const LEVELS_MIN_TOUCHES = 3
 
+/**
+ * How the merge threshold scales with price. See ADR-015.
+ *
+ * `relative` (the default) turns `1.5 x ATR14` into the PROPORTION it represents at the
+ * current price and applies that proportion at every price level. `absolute` is the
+ * original reading of METHODOLOGY.md §8 — one fixed distance in currency for the whole
+ * lookback — kept because the decision that replaced it is only meaningful if the losing
+ * option can still be run and measured.
+ *
+ * The two agree exactly at the current price, by construction. They diverge only for
+ * swings far from it, which is where the absolute form was measured to fail.
+ */
+export type MergeScale = 'relative' | 'absolute'
+export const LEVELS_MERGE_SCALE: MergeScale = 'relative'
+
 export interface SwingPoint {
   readonly date: string
   readonly price: number
@@ -63,6 +78,7 @@ export interface LevelsOptions {
   readonly lookbackBars?: number
   readonly mergeAtrMultiple?: number
   readonly minTouches?: number
+  readonly mergeScale?: MergeScale
 }
 
 /**
@@ -122,7 +138,9 @@ interface Cluster {
  * stops on its own. `does not let a chain of small gaps build one enormous level` holds
  * this.
  */
-export function clusterSwings(swings: readonly SwingPoint[], threshold: number): Cluster[] {
+export function clusterSwings(
+  swings: readonly SwingPoint[], threshold: number, scale: MergeScale = LEVELS_MERGE_SCALE,
+): Cluster[] {
   if (threshold <= 0 || !Number.isFinite(threshold)) {
     throw new Error(`clusterSwings: threshold must be a positive number, got ${threshold}`)
   }
@@ -134,7 +152,11 @@ export function clusterSwings(swings: readonly SwingPoint[], threshold: number):
     let bestIndex = -1
     let bestGap = Infinity
     for (let i = 0; i + 1 < clusters.length; i++) {
-      const gap = clusters[i + 1]!.centroid - clusters[i]!.centroid
+      const low = clusters[i]!.centroid
+      const high = clusters[i + 1]!.centroid
+      // Under `relative`, the gap is expressed as a fraction of where the two sit, so
+      // the same proportion applies at $20 and at $200. Under `absolute` it is currency.
+      const gap = scale === 'relative' ? (high - low) / ((high + low) / 2) : high - low
       if (gap < bestGap) { bestGap = gap; bestIndex = i }
     }
     if (bestIndex === -1 || bestGap >= threshold) break
@@ -184,7 +206,13 @@ export function findHistoricalLevels(
   const cutoff = bars[firstIncluded]!.date
   const swings = findSwingPoints(bars, swingWindow).filter((s) => s.date >= cutoff)
 
-  const clusters = clusterSwings(swings, mergeMultiple * atr14)
+  // `relative` converts "1.5 x ATR14" into the fraction of price it represents TODAY,
+  // then applies that fraction everywhere. At the current price the two forms are the
+  // same number; away from it, only the relative one stays a level rather than a region.
+  const mergeScale = options.mergeScale ?? LEVELS_MERGE_SCALE
+  const absolute = mergeMultiple * atr14
+  const clusters = clusterSwings(
+    swings, mergeScale === 'relative' ? absolute / currentPrice : absolute, mergeScale)
 
   return clusters
     .filter((c) => c.members.length >= minTouches)

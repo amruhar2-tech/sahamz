@@ -69,15 +69,19 @@ Gate **G1 passed** 2026-09-09. Phase 0 and Phase 1 complete: 87,704 real bars fo
 tickers (1980–2026) in Postgres on vps5, all adjustment assertions passing, reconciled
 against Yahoo at 0.00% divergence on the recent 500-day census.
 
-Phase 2 complete. **Phase 3 complete except `HIST-007`** (2026-09-09): `HIST-001`
-through `HIST-006` are `DONE`. Production holds 87,704 indicator rows, 349,484 outcome
-rows and **84,691 feature rows** at `features-v1`.
+**Phase 3 complete** 2026-09-09 — `HIST-001` … `HIST-007` all `DONE`, and **G2 passed**.
+Production holds 87,704 indicator rows, 349,484 outcome rows and **84,691 feature rows**
+at `features-v1`.
 
-**G2 evidence is assembled in `TASKS.md`; the gate decision has not been taken.** The
-short version: four leaks introduced into the shipped source each turn the suite red
-(10, 14, 7 and 2 failures), the full pipeline rebuilt from raw bars and truncated at the
-query date is bit-identical for 24 dates across all 12 tickers, and mean `n / n_eff` is
-15.0x — so `n_eff` is doing real work, not decorating.
+The G2 evidence is written out under the gate in `TASKS.md`. Short version: four leaks
+introduced into the shipped source each turn the suite red (10, 14, 7 and 2 failures),
+the full pipeline rebuilt from raw bars and truncated at the query date is bit-identical
+for 24 dates across all 12 tickers, and mean `n / n_eff` is 15.0x — so `n_eff` is doing
+real work, not decorating.
+
+`ADR-015` was written during Phase 3 and changed `METHODOLOGY.md §8`: the levels merge
+threshold is now **proportional** to price. Found only by running the engine on real
+data — the absolute form produced a WDC "level" spanning 107% of its own price.
 
 Next: **Phase 4, `PROB-001`** — outcome frequency, episode-weighted. Then `PROB-002`
 (`OPUS`), the Wilson interval, whose committed test vectors include the **wrong** answer
@@ -94,6 +98,6 @@ What already exists and should not be rebuilt:
 - `npm run analogues -- --ticker=NVDA --date=2026-09-04` and `npm run levels` both run
   against production today.
 
-Two open items carried forward, neither blocking: **`FOUND-009`** (a CLI job can run
-against a stale `core` build) and **`HIST-007`** (levels merge threshold — needs an ADR
-before code).
+One open item carried forward, not blocking: **`FOUND-009`** — a CLI job can run against
+a stale `core` build. `npm run check:all` builds first so the documented workflow is
+safe; running a job on its own is not.
