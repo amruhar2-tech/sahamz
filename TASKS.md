@@ -11,8 +11,8 @@ at any time, and should rather than guess.
 
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
-| 0 Foundation | 8 | 7 (+1 REVIEW) | — |
-| 1 Data | 8 | 3 (+1 REVIEW) | **G1** |
+| 0 Foundation | 8 | **8** | — |
+| 1 Data | 8 | 5 (+1 REVIEW) | **G1** |
 | 2 Indicators | 4 | 0 | — |
 | 3 Similarity | 6 | 0 | **G2** |
 | 4 Probability | 4 | 0 | — |
@@ -21,7 +21,7 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **68** | **10** | |
+| **Total** | **69** | **13** | |
 
 ---
 
@@ -31,16 +31,14 @@ at any time, and should rather than guess.
 npm workspaces per `ARCHITECTURE.md §2`; TS strict everywhere; shared tsconfig; Vitest.
 ✔ `npm run typecheck` and `npm test` pass at root and in every workspace.
 
-**FOUND-002** · Docker + Postgres · `SONNET` · deps: 001 · `REVIEW`
+**FOUND-002** · Docker + Postgres · `SONNET` · deps: 001 · `DONE`
 `docker/compose.dev.yml`, `compose.prod.yml`, `Dockerfile.api` (multi-stage), tuned
 `postgres.conf` (`shared_buffers=192MB`, `work_mem=8MB`, `max_connections=20`).
 ✔ `docker compose up -d db` works; **bound to `127.0.0.1:5433`**; healthcheck green; data persists across restart.
-> **REVIEW, not DONE.** `compose.dev.yml`, `compose.prod.yml`, `postgres.conf` and
-> `Dockerfile.api` are written, and the schema was validated against a real
-> `postgres:16-alpine`. But there is **no Docker in this WSL environment**, so
-> `docker compose up` has never been run, and `Dockerfile.api`'s `CMD` targets
-> `packages/api/dist/server.js`, which does not exist until `API-001`. Close this after
-> the first real `compose up` on a machine with Docker.
+> **Closed 2026-09-08** by a real deployment on `vps5`: `compose up -d db` running and
+> healthy, bound to `127.0.0.1:5433`, 87,704 bars surviving a full `compose down` + `up`
+> on the named volume. Two real bugs were found only by running it — see the commit.
+> The `api` service still awaits `API-001`.
 
 **FOUND-003** · Migration runner + schema · `SONNET` · deps: 002 · `DONE`
 All DDL from `docs/DATA_MODEL.md` as numbered SQL. `npm run db:migrate`, idempotent.
@@ -88,20 +86,17 @@ All of `DATA_INTEGRITY.md §4.1`; failures → `data_quarantine` with raw payloa
 `§4.2` table → `data_quality_events`. Unrecorded-split detection blocks the run.
 ✔ Synthetic 45% jump with `splitFactor=1` blocks; a real earnings gap flags without blocking.
 
-**DATA-004** · Adjustment engine · **`OPUS`** · deps: DATA-002 · `REVIEW`
+**DATA-004** · Adjustment engine · **`OPUS`** · deps: DATA-002 · `DONE`
 Derive `sa_*` and `ta_close` per `METHODOLOGY.md §1`; store `cum_*_factor`; all five
 assertions from `DATA_INTEGRITY.md §4.3`. **`F ← F / splitFactor`, applied *after* the
 split row.** Never round a split factor (AAPL 2014 is `7.000007`).
 ✔ Eight golden splits continuous in `sa_close`, discontinuous in `close` · factor continuity holds to 1e-9 across full history · **feeding derived output back in is a no-op** · assertions runnable as SQL against production.
-> **REVIEW, not DONE.** `packages/core/src/adjust.ts` implements the derivation and all
-> five assertions, and 16 tests pass against real recorded fixtures — including proof
-> that the multiply-instead-of-divide bug and the apply-before-vs-after off-by-one are
-> both *caught* by `verifyAdjustment`. AMZN cross-checks against Tiingo CRSP to <1e-8.
-> Still open: it has not been run over the full history of all 12 tickers (needs
-> DATA-005), and the full-history re-derivation on a new split is not wired up yet.
+> **Closed 2026-09-08.** Run over all 12 tickers, 87,704 bars. All seven assertions in
+> `packages/db/assertions.sql` PASS against production. Formulating those assertions
+> correctly against *stored* data required two corrections — see `DATA_INTEGRITY.md §4.3`.
 ✔ **Zero-dividend cross-check** — for AMZN and TSLA (no dividends in their entire history) derived `sa_close` must equal Tiingo's `adjClose` to **1e-8 relative**. Verified 2026-09-08: actual agreement is 4.8e-10 and 3.2e-11. This independently validates *both* our derivation and Tiingo's CRSP adjustment, because the two are computed by completely different routes. NVDA (55 dividends) must **fail** the same check — up to 9.2% in 1999 — confirming the test discriminates. Tolerance is 1e-8 not 1e-9 because Tiingo rounds `adjClose` to 4 decimals.
 
-**DATA-005** · Ingestion pipeline · `SONNET` · deps: DATA-001…004 · `BACKLOG`
+**DATA-005** · Ingestion pipeline · `SONNET` · deps: DATA-001…004 · `DONE`
 `--full` / `--daily`; upsert; per-ticker atomic; `ingestion_runs` row per run.
 ✔ **Re-running changes zero rows (checksum before/after)** · interrupted run leaves no partial ticker · run recorded with counts and timing.
 ✔ **A new split in a daily run triggers full-history re-derivation of `cum_*_factor`**, not just the appended bars. Test: ingest history up to the day before a known split, then ingest the split day, then assert factor continuity across the *whole* series. Appending naively leaves every older bar wrong by the split factor while `raw` stays correct — so charts look fine and every return statistic is silently broken. See `DATA_INTEGRITY.md §3`.
@@ -115,8 +110,21 @@ Derived calendar (`§4.4`); per-ticker coverage; `<99.5%` → `INCOMPLETE`.
 `reconciliation_runs`.
 ✔ Injected 1% divergence is caught · Yahoo down → `SKIPPED`, never a false pass · **compares adjusted-ratio change, not absolute adjClose**.
 
-**DATA-008** · Backfill 12 tickers · `SONNET` · deps: DATA-006, 007 · `BACKLOG`
+**DATA-008** · Backfill 12 tickers · `SONNET` · deps: DATA-006, 007 · `REVIEW`
 ✔ All 12 `OK` · full history · zero unacknowledged blocking flags · reconciliation passed or every divergence individually explained in the log.
+> **REVIEW.** Backfill done and verified: 87,704 bars, 12/12 `OK`, 0 quarantined, 0
+> unacknowledged blocking flags, all seven SQL assertions PASS, and a third consecutive
+> run changed **0 rows**. Still open: DATA-007 reconciliation has not run, so the
+> independent cross-check against Yahoo is outstanding. G1 is not passed until it does.
+
+**DATA-009** · Account-wide rate limiter · `SONNET` · deps: DATA-001 · `BACKLOG`
+Persist the token bucket (a `provider_requests` table) so the limit spans processes.
+Found 2026-09-08: the bucket is in-process, so each CLI invocation starts full and
+several backfills in one hour exceeded Tiingo's 50/hour. Failure mode was correct — loud,
+with no data loss — but the limiter is not account-wide.
+✔ Two consecutive CLI runs share one budget · a run that would exceed it waits rather than 429s.
+> Not urgent: a daily run is 12 requests against 50/hour. `npm run rederive` already
+> avoids the provider entirely for derivation changes.
 
 > **G1 review** — reconciliation actually ran against real data; adjustment assertions
 > pass on the real series, not only on fixtures.

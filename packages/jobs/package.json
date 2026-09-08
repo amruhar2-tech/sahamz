@@ -1,0 +1,18 @@
+{
+  "name": "@sahamz/jobs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "dependencies": {
+    "@sahamz/core": "*",
+    "@sahamz/config": "*",
+    "@sahamz/db": "*",
+    "@sahamz/providers": "*",
+    "pg": "^8.13.0"
+  }
+}

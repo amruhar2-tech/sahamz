@@ -14,11 +14,47 @@ const bar = (date: string, close: number, over: Partial<RawBar> = {}): RawBar =>
 })
 
 describe('detectAnomalies (DATA-003)', () => {
-  it('blocks a 45% move with no reported split', () => {
-    const found = detectAnomalies([bar('2026-01-02', 100), bar('2026-01-05', 55)])
+  it('blocks a 3:1-scale drop with no reported split', () => {
+    // -66.7% is the signature of an unrecorded 3:1. No real single-day move in this
+    // universe's 46-year history comes close.
+    const found = detectAnomalies([bar('2026-01-02', 300), bar('2026-01-05', 100)])
     const blocking = found.filter((a) => a.rule === 'probable_unrecorded_split')
     expect(blocking).toHaveLength(1)
     expect(blocking[0]!.severity).toBe('BLOCKING')
+    expect(hasBlocking(found)).toBe(true)
+  })
+
+  /**
+   * Calibration evidence. These are REAL days that the original 0.4 threshold blocked on
+   * the first live backfill. Blocking a genuine market crash makes ingestion impossible,
+   * so they must flag for review and let the run proceed.
+   */
+  it.each([
+    ['AAPL 2000-09-29 profit warning', 53.50, 25.75],
+    ['AMD 1987-10-19 Black Monday',    18.00, 11.50],
+    ['NVDA 2004-08-06 guidance miss',  14.56,  9.43],
+  ])('does not block a real market crash: %s', (_label, before, after) => {
+    const found = detectAnomalies([bar('2026-01-02', before), bar('2026-01-05', after)])
+    expect(hasBlocking(found)).toBe(false)
+    expect(found.map((a) => a.rule)).toContain('large_move')   // still surfaced for review
+  })
+
+  /**
+   * Alphabet's 2014 Class C distribution arrives as divCash, not splitFactor. Ignoring
+   * divCash made this read as a -49.65% crash and blocked GOOGL's entire backfill.
+   */
+  it('treats a large corporate-action dividend as the non-event it is', () => {
+    const found = detectAnomalies([
+      bar('2014-04-02', 1135.10),
+      bar('2014-04-03', 571.50, { divCash: 567.972 }),
+    ])
+    expect(hasBlocking(found)).toBe(false)
+    // (571.50 + 567.972) / 1135.10 = +0.38%, so not even a large_move.
+    expect(found.filter((a) => a.rule === 'large_move')).toEqual([])
+  })
+
+  it('still catches a REAL unrecorded split, where no dividend explains the gap', () => {
+    const found = detectAnomalies([bar('2026-01-02', 1000), bar('2026-01-05', 100)])
     expect(hasBlocking(found)).toBe(true)
   })
 

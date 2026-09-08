@@ -2,8 +2,12 @@
   "name": "sahamz",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
-  "workspaces": ["packages/*"],
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "typecheck": "tsc --build --force",
     "test": "vitest run",
@@ -14,7 +18,10 @@
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:all": "npm run typecheck && npm run lint && npm run check:purity && npm run check:design && npm run check:contrast && npm test",
     "db:migrate": "tsx packages/db/src/migrate.ts",
-    "dev": "npm run dev -w @sahamz/web"
+    "dev": "npm run dev -w @sahamz/web",
+    "seed:stocks": "tsx packages/jobs/src/cli.ts seed",
+    "ingest": "tsx packages/jobs/src/cli.ts ingest",
+    "rederive": "tsx packages/jobs/src/cli.ts rederive"
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",

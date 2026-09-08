@@ -41,10 +41,26 @@ export interface AnomalyThresholds {
 }
 
 export const DEFAULT_THRESHOLDS: AnomalyThresholds = {
-  // A 40%+ single-day move on a mega-cap with no reported split is almost certainly a
-  // missing corporate action, not a real day.
-  unrecordedSplitLogReturn: 0.4,
-  // 20-40% happens for real: NVDA and TSLA post earnings, March 2020. Flag, don't block.
+  // CALIBRATED AGAINST 46 YEARS OF REAL DATA, 2026-09-08 (87,704 bars, 12 tickers).
+  //
+  // The original 0.4 was set by intuition and blocked four tickers on their first real
+  // backfill. Three were genuine market crashes, not data errors:
+  //   AAPL 2000-09-29  -51.87%  (log -0.731)  the profit warning
+  //   AMD  1987-10-19  -36.11%  (log -0.448)  Black Monday
+  //   NVDA 2004-08-06  -35.23%  (log -0.434)  guidance miss
+  //
+  // Note the asymmetry that made 0.4 far tighter than it sounds: a -33% simple move is
+  // already -0.40 in log terms. "40%" on paper was blocking one-third-in-a-day drops.
+  //
+  // 0.92 log is about -60% simple, above every real single-day move in this universe's
+  // full history, while still catching a 3:1 or larger unrecorded split (-66.7%).
+  //
+  // The gap is real and acknowledged: an unrecorded 2:1 split (-50%) and AAPL's actual
+  // -51.87% are indistinguishable by magnitude alone. Both land in `large_move`, which
+  // requires human acknowledgement. That is the honest outcome -- DATA_INTEGRITY.md §4.2
+  // says separating a real extreme from a data error needs a decision, not a threshold.
+  unrecordedSplitLogReturn: 0.92,
+  // 20%+ happens for real on earnings. Flag for review, never block.
   largeMoveLogReturn: 0.2,
   volumeSpikeMultiple: 20,
   staleRepeatDays: 3,
@@ -65,9 +81,16 @@ export function detectAnomalies(
     const prev = i > 0 ? bars[i - 1]! : undefined
 
     if (prev !== undefined && prev.close > 0 && bar.close > 0) {
-      // Compared on split-adjusted terms: a genuine 10:1 split is not a -90% day, and
-      // flagging it as one would bury the real signal in false positives.
-      const logReturn = Math.log((bar.close * bar.splitFactor) / prev.close)
+      // Compared on FULLY corporate-action-adjusted terms. Both components matter:
+      //
+      //   splitFactor -- a genuine 10:1 is not a -90% day.
+      //   divCash     -- some corporate actions arrive as a large "dividend" rather than
+      //                  a split. Alphabet's 2014 Class C distribution is reported by
+      //                  Tiingo as divCash = 567.97 against a 1135.10 prior close, which
+      //                  reads as a -49.65% crash until the cash is added back. With it,
+      //                  the day is +0.38%. Ignoring divCash here blocked GOOGL's entire
+      //                  backfill on a correctly-reported corporate action.
+      const logReturn = Math.log(((bar.close + bar.divCash) * bar.splitFactor) / prev.close)
       const magnitude = Math.abs(logReturn)
 
       if (bar.splitFactor === 1) {

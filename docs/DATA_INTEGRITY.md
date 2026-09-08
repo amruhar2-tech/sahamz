@@ -139,6 +139,21 @@ across the full series, not only the appended tail.
 Tiingo 40/hour (limit 50), Yahoo 1/second. On HTTP 429, exponential backoff
 (1s, 2s, 4s, 8s, 16s), max 5 attempts, then fail the run loudly. Never silently partial.
 
+> **Known gap (found 2026-09-08, `DATA-009`).** The bucket lives in the process, but the
+> limit is enforced per *account*. Each CLI invocation therefore starts with a full
+> bucket, and several backfills in one hour collectively exceed 50 requests — which is
+> exactly what happened while developing this. The retry backed off and failed loudly,
+> and per-ticker atomicity meant no data was lost, so the failure mode was correct; the
+> limiter is simply not account-wide.
+>
+> In normal operation this cannot bite: a daily run is 12 requests against a 50/hour
+> limit. It is a development-ergonomics problem, and the fix is to persist the bucket
+> (a `provider_requests` table) so it spans processes.
+>
+> The practical mitigation already exists: `npm run rederive` reapplies a changed
+> derivation to the stored raw bars **without any provider call**. A rate limit should
+> never stand between a bug fix and correct data.
+
 **Atomicity.** A run either commits all validated rows for a ticker or none. A run that
 fails mid-ticker leaves no partial history, and `ingestion_runs.status = 'failed'` with
 the error retained.
@@ -222,8 +237,29 @@ pass and then fail in production. Keep it.
 
 Measured precision on the full histories of NVDA, AAPL, TSLA, AMZN and GOOGL: worst
 factor-continuity error across ~38,000 bars was **2.8e-17** — machine epsilon. The 1e-9
-tolerance in §4.3 is therefore generous, and any failure indicates a real derivation bug
-rather than accumulated float error. **Do not loosen it.**
+tolerance in §4.3 is therefore generous **for the in-memory check**, and any failure there
+indicates a real derivation bug rather than accumulated float error. **Do not loosen it.**
+
+### Asserting against *stored* data is a different problem
+
+Verified on the real 87,704-row database, 2026-09-08. The obvious SQL assertion —
+compare the ratio `sa_close/close` between adjacent rows — is **wrong**, because storage
+quantises `sa_close` and dividing by a small `close` amplifies that into apparent
+violations. An absolute tolerance falsely flagged 325 WDC bars; a relative one falsely
+flagged NVDA 1999 and AAPL 1981–85. Neither was a real defect.
+
+Two corrections came out of it, both shipped:
+
+1. **Assert on the stored `cum_split_factor`, not a computed ratio.** No division, no
+   amplification, and it is exact — two bars with the same true factor store the same
+   value. Zero false positives across all 87,704 rows.
+2. **`cum_split_factor` needed `NUMERIC(24,16)`, not `NUMERIC(18,8)`.** A price needs
+   absolute precision; a *factor* needs significant digits, and these get small. NVDA's
+   1/480 held only six significant digits at 8 decimals, so `sa_close` could not be
+   reproduced from the stored factor on 22,123 rows. After widening: 0.
+
+The canonical, verified assertions live in `packages/db/assertions.sql` and are runnable
+against production at any time.
 
 For each fixture: `split_adj` must be continuous across the split date, and `raw` must
 show the discontinuity. Re-verify against the provider when building the fixture and

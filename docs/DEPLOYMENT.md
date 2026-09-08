@@ -228,12 +228,17 @@ cd /opt/sahamz
 cp .env.example .env && nano .env        # DATABASE_URL, TIINGO_API_TOKEN
 chmod 600 .env
 
-docker compose -f docker/compose.prod.yml up -d db
-docker compose -f docker/compose.prod.yml run --rm api npm run db:migrate
-docker compose -f docker/compose.prod.yml run --rm api npm run seed:stocks
-docker compose -f docker/compose.prod.yml run --rm api npm run ingest -- --full
-docker compose -f docker/compose.prod.yml run --rm api npm run compute:all
-docker compose -f docker/compose.prod.yml up -d api
+# --env-file is REQUIRED and easy to miss: Compose looks for .env next to the
+# compose FILE (docker/.env), not in the project root. Without it you get
+# "required variable POSTGRES_PASSWORD is missing a value".
+export COMPOSE="docker compose --env-file .env -f docker/compose.prod.yml"
+
+$COMPOSE up -d db
+$COMPOSE run --rm api npm run db:migrate
+$COMPOSE run --rm api npm run seed:stocks
+$COMPOSE run --rm api npm run ingest -- --full
+$COMPOSE run --rm api npm run compute:all
+$COMPOSE up -d api
 
 curl -fsS http://127.0.0.1:8080/api/health | jq
 
