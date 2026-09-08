@@ -54,14 +54,12 @@ Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
   never `compose down -v`.
 - **Six known bad Tiingo bars** are flagged and awaiting `DATA-010`. Assertion 7 in
   `packages/db/assertions.sql` listing them is the expected state, not a regression.
-- **`@sahamz/core` resolves to `dist/`, not `src/`.** Vitest imports core by relative
-  path so tests always see your edits, but every CLI job — `ingest`, `rederive`,
-  `compute` — imports the *built* package. Editing `packages/core` and running
-  `npm run compute` without a build silently computes with the old code and writes the
-  result to production. `npm run check:all` builds first, so the documented workflow is
-  safe; running a job on its own is not. **Run `npm run typecheck` after touching core,
-  before any job.** Found 2026-09-09 during `HIST-002`, where it made a leak probe
-  report a clean result that was not real.
+- **`@sahamz/core` resolves to `dist/`, not `src/`** — so a CLI job could run against
+  code that is not the code in the repository. Vitest imports core by relative path and
+  cannot see it, so the tests stay green while the job uses the old build. **`FOUND-009`
+  now blocks this**: every job checks its build first and exits 1 naming the stale
+  package. If you see *"refusing to run"*, the fix is `npm run typecheck`. Do not add an
+  escape hatch — the guard exists because this silently wrote a wrong result once.
 
 ## Current position
 
