@@ -115,6 +115,26 @@ fetch → parse → validate(row) → derive(split_adj, total_adj)
 ingestion must produce **zero** row modifications — asserted by comparing a checksum of
 the affected range before and after (`DATA-005`). Not "should be" — asserted.
 
+**Adjusted series depend on the future, so incremental ingestion is not incremental.**
+Verified 2026-09-08: fetching AMZN's 2021 bars returns `close/adjClose = 20.0` on every
+row — back-adjusted for the 20:1 split of **2022-06-06**, which is after every bar in the
+range.
+
+Two consequences, both easy to get wrong:
+
+1. **A date-limited fetch cannot produce a self-consistent adjusted series.** The
+   cumulative factor for a bar depends on every split between that bar and today. This is
+   why `sa_*` and `ta_close` are *derived by us* from full history rather than copied
+   from the provider's `adjClose` per fetch.
+2. **`ingest --daily` must re-derive the entire history for a ticker whenever a new
+   split appears in the incoming rows** — not just the new bars. Appending new bars and
+   leaving old `cum_split_factor` values untouched leaves every historical bar off by the
+   new split's factor. The `raw` series stays correct, so charts still look fine; every
+   return statistic silently becomes wrong.
+
+Detect this cheaply: after a daily run, re-assert factor continuity (§4.3 assertion 1)
+across the full series, not only the appended tail.
+
 **Rate limiting.** Token bucket per provider, configured below the published limit:
 Tiingo 40/hour (limit 50), Yahoo 1/second. On HTTP 429, exponential backoff
 (1s, 2s, 4s, 8s, 16s), max 5 attempts, then fail the run loudly. Never silently partial.

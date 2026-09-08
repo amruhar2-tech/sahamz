@@ -1,0 +1,23 @@
+# Multi-stage: the runtime image carries no source, no dev dependencies, no build tools.
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
+COPY packages/core/package.json      packages/core/
+COPY packages/config/package.json    packages/config/
+COPY packages/db/package.json        packages/db/
+COPY packages/providers/package.json packages/providers/
+RUN npm ci --ignore-scripts
+COPY packages/ packages/
+RUN npm run typecheck && npm prune --omit=dev
+
+FROM node:20-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+# Do not run as root.
+RUN addgroup -S sahamz && adduser -S sahamz -G sahamz
+COPY --from=build --chown=sahamz:sahamz /app/node_modules ./node_modules
+COPY --from=build --chown=sahamz:sahamz /app/packages ./packages
+COPY --from=build --chown=sahamz:sahamz /app/package.json ./
+USER sahamz
+EXPOSE 8080
+CMD ["node", "packages/api/dist/server.js"]

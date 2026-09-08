@@ -1,0 +1,16 @@
+{
+  "_provenance": {
+    "source": "SYNTHETIC — deliberately corrupted",
+    "note": "NOT market data. Each bar violates exactly one rule from docs/DATA_INTEGRITY.md §4.1 so the validator can be tested against every rule. Real market data cannot supply these on demand, which is why this file is synthetic — and it is the ONLY synthetic fixture in this directory. It must never reach an analysis path.",
+    "base": "Derived from a real NVDA bar (2026-09-04), corrupted one field at a time."
+  },
+  "bars": [
+    { "_violates": "high < close",   "date": "2026-09-04", "open": 231.09, "high": 229.00, "low": 229.63, "close": 230.36, "volume": 135352420, "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 },
+    { "_violates": "low > open",     "date": "2026-09-04", "open": 231.09, "high": 234.76, "low": 232.00, "close": 230.36, "volume": 135352420, "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 },
+    { "_violates": "low > high",     "date": "2026-09-04", "open": 231.09, "high": 229.63, "low": 234.76, "close": 230.36, "volume": 135352420, "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 },
+    { "_violates": "close <= 0",     "date": "2026-09-04", "open": 231.09, "high": 234.76, "low": 0.00,   "close": 0,      "volume": 135352420, "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 },
+    { "_violates": "negative volume","date": "2026-09-04", "open": 231.09, "high": 234.76, "low": 229.63, "close": 230.36, "volume": -1,        "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 },
+    { "_violates": "NaN close",      "date": "2026-09-04", "open": 231.09, "high": 234.76, "low": 229.63, "close": null,   "volume": 135352420, "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 },
+    { "_violates": "malformed date", "date": "not-a-date", "open": 231.09, "high": 234.76, "low": 229.63, "close": 230.36, "volume": 135352420, "divCash": 0, "splitFactor": 1, "providerAdjClose": 230.36 }
+  ]
+}

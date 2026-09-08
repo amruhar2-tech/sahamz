@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: sahamz_test
+          POSTGRES_USER: sahamz
+          POSTGRES_PASSWORD: ci_only_not_a_secret
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U sahamz -d sahamz_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+
+    env:
+      # CI runs entirely offline against committed fixtures. It never calls a real
+      # provider and never needs an API token. See docs/ARCHITECTURE.md §6.
+      MARKET_DATA_PROVIDER: mock
+      DATABASE_URL: postgresql://sahamz:ci_only_not_a_secret@localhost:5433/sahamz_test
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      # docs/ARCHITECTURE.md §2 — an impure core can depend on "now", which is how
+      # look-ahead leakage enters a backtest.
+      - name: Core purity (FOUND-005)
+        run: npm run check:purity
+
+      # docs/DESIGN_SYSTEM.md §1 — "don't make it look AI-generated" encoded as greps
+      # that break the build.
+      - name: Design system (FOUND-006)
+        run: npm run check:design
+
+      - name: Colour contrast (FOUND-006)
+        run: npm run check:contrast
+
+      - name: Migrations apply to a clean database
+        run: npm run db:migrate
+
+      - name: Migrations are idempotent
+        run: |
+          npm run db:migrate | tee /tmp/second.log
+          grep -q 'schema up to date' /tmp/second.log \
+            || { echo "Re-running migrations was not a no-op"; exit 1; }
+
+      - name: Tests
+        run: npm test
+
+      # Secrets must never reach a build artifact. See docs/ARCHITECTURE.md §6.
+      - name: No provider token in tracked files
+        run: |
+          if git grep -nE '(TIINGO_API_TOKEN|token)\s*[:=]\s*["'"'"']?[0-9a-f]{32,}' -- . ':!*.example'; then
+            echo "::error::A provider token appears in a tracked file"
+            exit 1
+          fi
+          echo "no token found in tracked files"
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose files
+        run: |
+          docker compose -f docker/compose.dev.yml config  > /dev/null
+          docker compose -f docker/compose.prod.yml config > /dev/null
+        env:
+          POSTGRES_PASSWORD: validation_only
+      - name: Build API image
+        run: docker build -f docker/Dockerfile.api -t sahamz-api:ci .

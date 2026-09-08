@@ -1,0 +1,28 @@
+{
+  "name": "sahamz",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "typecheck": "tsc --build --force",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "check:purity": "node scripts/check-purity.mjs",
+    "check:design": "node scripts/check-design.mjs",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "check:all": "npm run typecheck && npm run lint && npm run check:purity && npm run check:design && npm run check:contrast && npm test",
+    "db:migrate": "tsx packages/db/src/migrate.ts",
+    "dev": "npm run dev -w @sahamz/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "@types/node": "^20.16.0",
+    "eslint": "^9.13.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.11.0",
+    "vitest": "^2.1.0"
+  }
+}

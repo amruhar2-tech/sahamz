@@ -1,0 +1,14 @@
+/**
+ * Pure analytical core. See docs/ARCHITECTURE.md §2.
+ *
+ * NOTHING in this package may import `pg`, `node:fs`, `fetch`, or read the clock.
+ * Enforced by scripts/check-purity.mjs (FOUND-005).
+ *
+ * Three properties follow, and the methodology depends on all of them:
+ *   1. The math is unit-testable with no fixtures, database, or network.
+ *   2. Reproducibility is structural — a function that cannot read the clock cannot
+ *      accidentally depend on today's date, which is how look-ahead leaks get in.
+ *   3. The backtest and the live path run identical code, not equivalent code.
+ */
+export const CORE_VERSION = '0.0.0'
+export {}

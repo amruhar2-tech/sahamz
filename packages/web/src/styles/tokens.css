@@ -1,0 +1,55 @@
+/**
+ * Design tokens — transcription of docs/DESIGN_SYSTEM.md §2–4.
+ *
+ * This file is the ONLY place raw hex may appear (scripts/check-design.mjs skips it).
+ * Every contrast ratio in the comments is verified by scripts/check-contrast.mjs, which
+ * recomputes them from these values — the comments cannot drift from reality without
+ * failing CI.
+ *
+ * Adding a colour is a change to DESIGN_SYSTEM.md, reviewed. Not a decision made
+ * inside a component.
+ */
+:root {
+  /* Ground */
+  --bg:                 #0B0D0F;  /* near-black, faintly cool */
+  --surface:            #111417;
+  --surface-raised:     #171B1F;
+
+  /* Lines — there are no shadows; borders do all separation */
+  --border:             #1F2429;
+  --border-strong:      #2A3138;
+  --border-interactive: #5A626A;  /* >=3:1 vs bg, WCAG 1.4.11 */
+
+  /* Text */
+  --text-primary:       #E6E9EC;  /* AAA */
+  --text-secondary:     #9AA4AD;  /* AAA */
+  --text-muted:         #78828B;  /* AA — labels and meta only, never a number */
+
+  /* Semantic — exactly four */
+  --up:                 #3FB950;  /* AAA */
+  --down:               #F85149;  /* AA  */
+  --warning:            #D8A227;  /* AAA */
+  --accent:             #5B9BD5;  /* AA — max two uses per screen */
+  --focus:              #58A6FF;  /* AAA */
+
+  /* The only shadow */
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  /* The only radius — a value, not a scale */
+  --radius: 2px;
+
+  /* Space — 4px base, these seven and no others */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px;
+
+  /* Type — two families, six sizes */
+  --font-ui:  'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-num: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --text-xs:   11px; --text-xs-lh:   16px;
+  --text-sm:   12px; --text-sm-lh:   18px;
+  --text-base: 13px; --text-base-lh: 20px;
+  --text-md:   15px; --text-md-lh:   22px;
+  --text-lg:   20px; --text-lg-lh:   26px;
+  --text-xl:   32px; --text-xl-lh:   36px;
+}

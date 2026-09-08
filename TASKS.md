@@ -11,7 +11,7 @@ at any time, and should rather than guess.
 
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
-| 0 Foundation | 8 | 0 | — |
+| 0 Foundation | 8 | 6 (+2 REVIEW) | — |
 | 1 Data | 8 | 0 | **G1** |
 | 2 Indicators | 4 | 0 | — |
 | 3 Similarity | 6 | 0 | **G2** |
@@ -21,44 +21,54 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **68** | **0** | |
+| **Total** | **68** | **6** | |
 
 ---
 
 ## Phase 0 — Foundation
 
-**FOUND-001** · Monorepo scaffold · `SONNET` · deps: — · `BACKLOG`
+**FOUND-001** · Monorepo scaffold · `SONNET` · deps: — · `DONE`
 npm workspaces per `ARCHITECTURE.md §2`; TS strict everywhere; shared tsconfig; Vitest.
 ✔ `npm run typecheck` and `npm test` pass at root and in every workspace.
 
-**FOUND-002** · Docker + Postgres · `SONNET` · deps: 001 · `BACKLOG`
+**FOUND-002** · Docker + Postgres · `SONNET` · deps: 001 · `REVIEW`
 `docker/compose.dev.yml`, `compose.prod.yml`, `Dockerfile.api` (multi-stage), tuned
 `postgres.conf` (`shared_buffers=192MB`, `work_mem=8MB`, `max_connections=20`).
 ✔ `docker compose up -d db` works; **bound to `127.0.0.1:5433`**; healthcheck green; data persists across restart.
+> **REVIEW, not DONE.** `compose.dev.yml`, `compose.prod.yml`, `postgres.conf` and
+> `Dockerfile.api` are written, and the schema was validated against a real
+> `postgres:16-alpine`. But there is **no Docker in this WSL environment**, so
+> `docker compose up` has never been run, and `Dockerfile.api`'s `CMD` targets
+> `packages/api/dist/server.js`, which does not exist until `API-001`. Close this after
+> the first real `compose up` on a machine with Docker.
 
-**FOUND-003** · Migration runner + schema · `SONNET` · deps: 002 · `BACKLOG`
+**FOUND-003** · Migration runner + schema · `SONNET` · deps: 002 · `DONE`
 All DDL from `docs/DATA_MODEL.md` as numbered SQL. `npm run db:migrate`, idempotent.
 ✔ Fresh DB migrates clean; re-run is a no-op; every CHECK constraint present; `UPDATE`/`DELETE` revoked on `predictions` and `prediction_outcomes`.
 
-**FOUND-004** · Config + secrets · `SONNET` · deps: 001 · `BACKLOG`
+**FOUND-004** · Config + secrets · `SONNET` · deps: 001 · `DONE`
 Zod-validated env loader; `.env.example` with placeholders only; `.gitignore`.
 ✔ Missing required var fails at boot with a named error, not at first use.
 
-**FOUND-005** · Core purity guard · `SONNET` · deps: 001 · `BACKLOG`
+**FOUND-005** · Core purity guard · `SONNET` · deps: 001 · `DONE`
 ESLint `no-restricted-imports` banning `pg`, `node:fs`, `fetch`, `Date.now` in `packages/core`.
 ✔ A deliberate violation fails CI. Include that test.
 
-**FOUND-006** · Design-system + language enforcement · `SONNET` · deps: 001 · `BACKLOG`
+**FOUND-006** · Design-system + language enforcement · `SONNET` · deps: 001 · `DONE`
 CI greps for every ban in `DESIGN_SYSTEM.md §1` and `PRD.md §7`; `npm run check:contrast`
 recomputes every token ratio against `--bg`.
 ✔ A planted `bg-gradient-to-r` fails CI. A planted contrast regression fails CI.
 
-**FOUND-007** · CI pipeline · `SONNET` · deps: 001–006 · `BACKLOG`
+**FOUND-007** · CI pipeline · `SONNET` · deps: 001–006 · `REVIEW`
 `.github/workflows/ci.yml` per `DEPLOYMENT.md §8`, Postgres service container,
 `MARKET_DATA_PROVIDER=mock`. Greps the built bundle for the Tiingo token pattern.
 ✔ CI green on a clean checkout with **no API key present**.
+> **REVIEW, not DONE.** `ci.yml` is written and its YAML parses; every step it runs was
+> executed locally and passes; the secret-scan step was verified against a planted token.
+> But **the workflow has never run on GitHub** — there is no remote yet. Close this after
+> the first green run.
 
-**FOUND-008** · Mock provider + fixtures · `SONNET` · deps: 001 · `BACKLOG`
+**FOUND-008** · Mock provider + fixtures · `SONNET` · deps: 001 · `DONE`
 `MarketDataProvider` interface (`DATA_INTEGRITY.md §3`) + mock backed by committed
 fixtures, including the seven golden splits and known-bad rows for validator tests.
 ✔ Full pipeline runs offline. **Fixtures are real recorded data, never invented numbers.**
@@ -89,6 +99,7 @@ split row.** Never round a split factor (AAPL 2014 is `7.000007`).
 **DATA-005** · Ingestion pipeline · `SONNET` · deps: DATA-001…004 · `BACKLOG`
 `--full` / `--daily`; upsert; per-ticker atomic; `ingestion_runs` row per run.
 ✔ **Re-running changes zero rows (checksum before/after)** · interrupted run leaves no partial ticker · run recorded with counts and timing.
+✔ **A new split in a daily run triggers full-history re-derivation of `cum_*_factor`**, not just the appended bars. Test: ingest history up to the day before a known split, then ingest the split day, then assert factor continuity across the *whole* series. Appending naively leaves every older bar wrong by the split factor while `raw` stays correct — so charts look fine and every return statistic is silently broken. See `DATA_INTEGRITY.md §3`.
 
 **DATA-006** · Trading calendar + coverage · `SONNET` · deps: DATA-005 · `BACKLOG`
 Derived calendar (`§4.4`); per-ticker coverage; `<99.5%` → `INCOMPLETE`.
