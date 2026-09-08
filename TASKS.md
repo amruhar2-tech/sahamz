@@ -14,14 +14,14 @@ at any time, and should rather than guess.
 | 0 Foundation | 8 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 6 | **1** | **G2** |
+| 3 Similarity | 6 | **2** | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **71** | **21** | |
+| **Total** | **71** | **22** | |
 
 ---
 
@@ -185,9 +185,38 @@ The ten features of `METHODOLOGY.md §3`; unit-range CHECK enforced.
 > `HIST-002` still owns the exhaustive proof and the efficiency work; `HIST-006` owns
 > the shuffle-future and analogue-date tests.
 
-**HIST-002** · Point-in-time percentile ranking · **`OPUS`** · deps: HIST-001 · `BACKLOG`
+**HIST-002** · Point-in-time percentile ranking · **`OPUS`** · deps: HIST-001 · `DONE`
 Expanding-window rank using dates ≤ t **only**.
 ✔ **Truncating the dataset at t yields a bit-identical vector for t** · efficient over ~6k bars · a deliberately leaky implementation fails the test (write that test first).
+> **Closed 2026-09-09.** `packages/core/src/features.leakage.test.ts`, 14 tests.
+>
+> **The leaky variants were written first and each one is proved to fail.** Three of
+> them, all of which keep every output inside `[0,1]` and pass the database CHECK:
+> full-history rank, `<= t+1` instead of `<= t` (one character, one bar of the future on
+> every prediction date), and global min-max. Measured detection over a 600-bar series:
+> **348/349 eligible dates** catch the first two, 228/349 catch min-max, **0/349** false
+> positives on the correct ranker. The one miss is the last eligible date, where
+> truncation removes nothing and no test could catch anything.
+> `computeFeatures` gained an injected-ranker seam for exactly this and nothing else;
+> a test asserts the default is the correct ranker so no production path can drift.
+>
+> **Truncation is exhaustive, not sampled** — every eligible date in the test series,
+> plus "the future is scaled / shuffled / deleted" as three independent destructions.
+> On production data, **348 stored vectors across all 12 tickers reproduce
+> bit-identically** from a dataset truncated at their own date, 1980–2026, 0 mismatch.
+>
+> **Efficiency: 6ms** for 7 features over 6,000 bars, 24ms at 12,000, 46ms on a strictly
+> descending series (the worst case for insertion). Sorted-array insertion was kept over
+> a Fenwick tree deliberately: the tree needs coordinate compression over the whole
+> series up front — the exact shape of a leak, even though its counts are identical —
+> and at 11,713 bars for the deepest history the speed is not needed. The complexity is
+> `O(n²)` element moves with a memmove-sized constant, and the doc comment now says so
+> rather than implying an asymptotic win. A committed test asserts the shipped ranker
+> stays >10x ahead of the point-in-time-correct rescan it would be "simplified" into.
+>
+> One test was **deleted rather than loosened**: `scales sub-quadratically` failed at
+> 4.4x, correctly — the implementation is quadratic in memmove. Widening the threshold
+> would have made a false claim pass.
 
 **HIST-003** · Similarity search · **`OPUS`** · deps: HIST-002, IND-004 · `BACKLOG`
 Weighted Euclidean, `sim = 1 − d/√10`, top-250, drop `<0.80`, all four candidate

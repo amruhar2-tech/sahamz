@@ -68,6 +68,17 @@ export const FEATURE_KEYS = [
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 
 /**
+ * A percentile mapping: raw series in, `[0,1]` series out, aligned 1:1, nulls preserved.
+ *
+ * Exists as a named type ONLY so the leakage tests can drive a deliberately leaky
+ * implementation through the whole feature pipeline and watch it fail (HIST-002). No
+ * production caller passes one — `computeFeatures` defaults to the correct ranker and
+ * `features.test.ts` asserts that default. If you are reaching for this parameter
+ * outside a test, you are about to leak the future into the feature vector.
+ */
+export type PercentileRanker = (values: readonly (number | null)[]) => (number | null)[]
+
+/**
  * Expanding-window percentile rank: `count(values <= v among dates <= t) / count(dates <= t)`,
  * exactly as specified in METHODOLOGY.md §3.1.
  *
@@ -81,8 +92,26 @@ export type FeatureKey = (typeof FEATURE_KEYS)[number]
  * eligible row's percentile 1.0 for every feature by construction, which is an artefact,
  * not a measurement.
  *
- * Implementation is a sorted array with binary insertion: forward-only by construction,
- * so there is no code path by which a value from t+1 can influence the rank at t.
+ * IMPLEMENTATION: a sorted array with binary insertion. Chosen over a Fenwick tree for
+ * auditability, not by accident. A Fenwick tree needs its value space coordinate-
+ * compressed up front, which means touching every value in the series before ranking
+ * any of them — the exact shape of a look-ahead leak, even though the counts it
+ * produces are identical. This version can be read once and seen to be forward-only:
+ * `seen` holds only values already streamed past, so there is no code path by which a
+ * value from t+1 can influence the rank at t.
+ *
+ * Complexity, stated honestly: the binary search is O(log n) but the insertion shifts
+ * the tail, so the total is O(n^2) element moves — asymptotically the same as a naive
+ * rescan, with a constant several orders of magnitude smaller because the shift is a
+ * memmove rather than an interpreted filter. Measured: 7 features over 6,000 bars in
+ * 6ms against 500ms for the rescan; 24ms at 12,000 bars, 46ms on a strictly descending
+ * series, which is the worst case for insertion.
+ *
+ * That is comfortably inside budget and it is why the Fenwick trade never arises: the
+ * deepest history in the universe is INTC at 11,713 bars, and the ranker runs once per
+ * full series at compute time, never per request. Revisit only if a single ticker's
+ * history passes roughly 100k bars. The two tests under `efficiency` in
+ * features.leakage.test.ts hold this.
  */
 export function expandingPercentileRank(values: readonly (number | null)[]): (number | null)[] {
   const out = new Array<number | null>(values.length).fill(null)
@@ -136,11 +165,15 @@ function clamp01(value: number | null): number | null {
  * index — passing them in rather than recomputing guarantees the numbers stored in
  * `features` are the numbers stored in `indicators`, not a second, subtly different
  * evaluation of the same definitions.
+ *
+ * `options.rank` is a test seam and nothing else — see `PercentileRanker`.
  */
 export function computeFeatures(
   bars: readonly AdjustedBar[],
   indicators: readonly IndicatorRow[],
+  options: { readonly rank?: PercentileRanker } = {},
 ): FeatureRow[] {
+  const rank = options.rank ?? expandingPercentileRank
   if (bars.length !== indicators.length) {
     throw new Error(`features: ${bars.length} bars but ${indicators.length} indicator rows`)
   }
@@ -197,13 +230,13 @@ export function computeFeatures(
   }
 
   const ranked = {
-    fTrendMid: expandingPercentileRank(raw.fTrendMid),
-    fTrendLong: expandingPercentileRank(raw.fTrendLong),
-    fTrendStruct: expandingPercentileRank(raw.fTrendStruct),
-    fRetShort: expandingPercentileRank(raw.fRetShort),
-    fRetMid: expandingPercentileRank(raw.fRetMid),
-    fVolume: expandingPercentileRank(raw.fVolume),
-    fVolatility: expandingPercentileRank(raw.fVolatility),
+    fTrendMid: rank(raw.fTrendMid),
+    fTrendLong: rank(raw.fTrendLong),
+    fTrendStruct: rank(raw.fTrendStruct),
+    fRetShort: rank(raw.fRetShort),
+    fRetMid: rank(raw.fRetMid),
+    fVolume: rank(raw.fVolume),
+    fVolatility: rank(raw.fVolatility),
   }
 
   const out: FeatureRow[] = []
