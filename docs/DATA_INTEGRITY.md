@@ -1,0 +1,294 @@
+# Data Integrity Contract
+
+**The requirement:** historical data valid and detailed enough that computed price
+movement does not differ from what actually happened.
+
+That is not achieved by picking a good provider. It is achieved by picking a good
+provider **and then not trusting it** — validating every row, deriving adjustments
+ourselves where we can check them, and reconciling against an independent source.
+This document specifies all of that.
+
+---
+
+## 1. Provider selection
+
+### Primary — Tiingo (free tier)
+
+| | |
+|---|---|
+| Endpoint | `GET https://api.tiingo.com/tiingo/daily/{ticker}/prices?startDate=&endDate=&token=` |
+| Returns per row | `date, open, high, low, close, volume,` `adjOpen, adjHigh, adjLow, adjClose, adjVolume,` `divCash, splitFactor` |
+| Adjustment standard | **CRSP** (Center for Research in Security Prices) — the academic reference |
+| History | 30+ years |
+| Limits | 50 req/hour · 1,000 req/day · 500 unique symbols/month · 1 GB/month |
+| Cost | $0 |
+| Licence | **Personal, internal use only.** Not redistributable. |
+
+**Why this and not the alternatives.** It is the only free source that returns *both*
+raw and adjusted OHLC *plus* the per-row `divCash` and `splitFactor`. That combination
+is what makes independent verification possible — we can rebuild the adjustment
+ourselves and check the provider's arithmetic against its own inputs. Providers that
+return only `adjClose` are unauditable by construction.
+
+**Budget check.** Full backfill = 12 requests, once. Daily update = 12 requests.
+Reconciliation sampling = ~12 more. Peak usage is roughly **4% of the daily limit** —
+the free tier is not a constraint at this universe size, and only becomes one past
+~40 tickers.
+
+### Cross-check — Yahoo Finance (`query1.finance.yahoo.com/v8/finance/chart/`)
+
+Verified working, returns adjusted closes and handles `.JK` suffixes. Used **only** for
+reconciliation — it never writes a price row, and no analysis reads from it. Its role
+is to disagree with Tiingo so a human can find out who is wrong.
+
+Yahoo is an undocumented endpoint with personal-use terms and it breaks without notice.
+That is acceptable for a checker, and disqualifying for a primary. If it breaks,
+reconciliation degrades to `SKIPPED` and says so on `/data` — it never blocks ingestion.
+
+### Rejected
+
+| Source | Why not |
+|---|---|
+| Stooq | Now behind a JS proof-of-work challenge. Verified dead, Sep 2026. |
+| Alpha Vantage | 25 req/day free; `TIME_SERIES_DAILY_ADJUSTED` is now premium. |
+| Polygon free | Only 2 years of history — far too short for analogue search. |
+| Twelve Data | IDX needs Pro+; US free tier is thinner than Tiingo. |
+| **TradingView** | **Sells no data API at any price.** See §2. |
+| Unofficial "TradingView API" resellers | Scrapers. Violate TradingView ToS, banned by both source PRDs. |
+
+### Phase 2 — Indonesia
+
+**EODHD "EOD Historical Data — All World", $19.99/mo.** Confirmed IDX coverage
+(exchange code `JK`, MIC `XIDX`, ~962 tickers), splits and dividends, history mostly
+from Jan 2000, 100k calls/day. Implemented as another `MarketDataProvider` — the
+interface, schema, and validation in this document already accommodate it.
+
+---
+
+## 2. On TradingView specifically
+
+Worth stating plainly because it is a common and reasonable assumption:
+
+**TradingView does not sell data API access to developers, on any plan.** A paid
+TradingView subscription buys the *website and app*, not an API key. What they publish
+for developers is:
+
+- **Lightweight Charts** — MIT-licensed charting library. Free. **You supply the data.**
+- **Charting Library** — the full engine, free after approval. You supply the data.
+- **Datafeed API** — a *specification* brokers implement to push their own feed in.
+- **Widgets** — free embeds. Display only; the data inside cannot be read out, and
+  reading it out would breach their terms.
+
+So Sahamz gets TradingView's actual rendering engine, for free and legitimately, via
+Lightweight Charts — fed by Tiingo data we own and have validated. The chart looks like
+TradingView because it *is* TradingView's renderer. Only the data pipeline is ours.
+
+Third-party services advertising a "TradingView API" are scrapers of TradingView's
+private endpoints. Both source PRDs ban them; so does this document.
+
+---
+
+## 3. Ingestion protocol
+
+`MarketDataProvider` interface — the only place provider specifics may exist:
+
+```ts
+interface MarketDataProvider {
+  readonly id: string                     // 'tiingo' | 'yahoo' | 'eodhd'
+  getDailyBars(symbol: SymbolRef, from?: Date, to?: Date): Promise<RawBar[]>
+  getCorporateActions?(symbol: SymbolRef): Promise<CorporateAction[]>
+  getDelayedQuote?(symbol: SymbolRef): Promise<DelayedQuote>
+}
+```
+
+No provider type, field name, or quirk may leak past the adapter. `HIST-*`, `PROB-*`
+and `UI-*` code must be unable to tell which provider ran.
+
+**Pipeline** — every stage is idempotent and independently re-runnable:
+
+```
+fetch → parse → validate(row) → derive(split_adj, total_adj)
+      → validate(series) → upsert → verify(post-write) → mark run
+```
+
+**Idempotency.** `UPSERT ON CONFLICT (stock_id, date)`. Re-running a completed
+ingestion must produce **zero** row modifications — asserted by comparing a checksum of
+the affected range before and after (`DATA-005`). Not "should be" — asserted.
+
+**Rate limiting.** Token bucket per provider, configured below the published limit:
+Tiingo 40/hour (limit 50), Yahoo 1/second. On HTTP 429, exponential backoff
+(1s, 2s, 4s, 8s, 16s), max 5 attempts, then fail the run loudly. Never silently partial.
+
+**Atomicity.** A run either commits all validated rows for a ticker or none. A run that
+fails mid-ticker leaves no partial history, and `ingestion_runs.status = 'failed'` with
+the error retained.
+
+---
+
+## 4. Validation
+
+### 4.1 Row invariants — hard reject
+
+A row failing any of these is **rejected, never stored, never repaired**, and written
+to `data_quarantine` with the raw payload:
+
+```
+low  ≤ open   ≤ high
+low  ≤ close  ≤ high
+low  ≤ high
+open, high, low, close  >  0
+volume ≥ 0
+date is a trading day (§4.4) and date ≤ today
+no NULL / NaN / Infinity in any OHLCV field
+```
+
+Repairing a bad row by interpolation is forbidden. A hole is honest; an invented bar
+is not, and it would silently poison every downstream statistic.
+
+### 4.2 Series anomalies — flag and quarantine, do not auto-reject
+
+Real markets produce extreme days. The job here is to separate *real* extremes from
+*data errors*, which requires a human decision, not a threshold.
+
+| Check | Condition | Action |
+|---|---|---|
+| Probable unrecorded split | `|log return| > 0.40` and `splitFactor = 1` | **Block the run.** Almost certainly a missing corporate action. |
+| Large move | `|log return| > 0.20` and `splitFactor = 1` | Flag. Requires a logged acknowledgement before promotion. |
+| Zero volume | `volume = 0` on a trading day | Flag. Usually a halt; sometimes bad data. |
+| Volume spike | `volume > 20 × SMA(volume,50)` | Flag, informational. |
+| Flat bar | `open = high = low = close` | Flag. Legitimate on thin names, suspicious on mega-caps. |
+| Stale repeat | identical OHLCV on ≥ 3 consecutive days | Flag. Classic frozen-feed signature. |
+
+Acknowledgements are rows in `data_quality_events` with a reason. `/data` shows every
+unacknowledged flag. **The backtest refuses to run while a blocking flag is open.**
+
+### 4.3 Adjustment assertions — the highest-value checks here
+
+`METHODOLOGY.md §1` defines the three series. These assertions prove the derivation is
+right, and they are the difference between "we used adjusted prices" and "our price
+movements match reality".
+
+1. **Factor continuity.** For consecutive bars where `splitFactor = 1`:
+   `|split_adj[t]/close[t] − split_adj[t−1]/close[t−1]| < 1e-9`.
+   The ratio may change *only* on a split date. This one assertion catches nearly every
+   adjustment bug.
+2. **Split magnitude.** On a bar with `splitFactor = F ≠ 1`, that same ratio must change
+   by exactly `F`, within 1e-9.
+3. **Anchoring.** On the most recent bar, `split_adj = close` and `total_adj = adjClose`,
+   both within float tolerance. Adjusted series converge to raw at the present.
+4. **Monotone factor.** The cumulative adjustment factor is non-decreasing forward in
+   time and reaches 1.0 at the latest bar. A factor above 1.0 anywhere means the series
+   was adjusted twice.
+5. **No double adjustment.** Re-running derivation on already-derived data must be a
+   no-op. Tested explicitly by feeding derived output back in (`DATA-004`).
+
+**Golden split fixtures** (`DATA-004`) — committed, exact, regression-tested:
+
+| Ticker | Date | Split |
+|---|---|---|
+| NVDA | 2024-06-10 | 10:1 |
+| NVDA | 2021-07-20 | 4:1 |
+| AMZN | 2022-06-06 | 20:1 |
+| GOOGL | 2022-07-18 | 20:1 |
+| TSLA | 2022-08-25 | 3:1 |
+| AAPL | 2020-08-31 | 4:1 |
+| TSLA | 2020-08-31 | 5:1 |
+
+For each: `split_adj` must be continuous across the split date, and `raw` must show the
+discontinuity. **Verify these dates against the provider when building the fixture** —
+commit what the data says, with a note, rather than trusting this table. If the provider
+disagrees with a date here, that disagreement is itself a finding worth investigating.
+
+### 4.4 Trading calendar — derived, not hardcoded
+
+Rather than maintain a holiday table that silently rots:
+
+**Expected trading days = the union of dates present across the whole universe.**
+If 11 of 12 tickers have a bar for 2024-03-15 and one does not, that ticker has a gap.
+If no ticker has a bar, it was a market holiday. Self-correcting, zero maintenance, and
+automatically right for IDX later without writing an Indonesian holiday calendar.
+
+Cross-checked once at ingestion against a static US market holiday list as a sanity
+test. Disagreement is a flag, not an error — the data wins, the list is the suspect.
+
+**Coverage requirement:** ≥ 99.5% of expected trading days present per ticker, from its
+first bar to the latest. Below that, the ticker is marked `INCOMPLETE` and is excluded
+from analysis until resolved. It is not silently analysed with holes.
+
+---
+
+## 5. Reconciliation against Yahoo
+
+Weekly, and after every full backfill. This is what turns "we trust Tiingo" into
+"we checked".
+
+**Sample.** Every trading day in the last 24 months, plus 200 dates drawn uniformly
+from older history using a **fixed seed** (so runs are comparable over time).
+
+**Comparisons and tolerances:**
+
+| Field | Tolerance | Rationale |
+|---|---|---|
+| `close` (raw) | relative diff ≤ **0.1%** | Same consolidated tape; should be near-exact |
+| `open`/`high`/`low` (raw) | ≤ **0.2%** | Slightly looser — venue-dependent extremes |
+| `volume` | ≤ **2%** | Feeds legitimately differ on consolidated volume |
+| adjusted-close *ratio change* | ≤ **0.1%** | Compares adjustment *behaviour*, not absolute level — the two vendors anchor differently |
+
+Comparing absolute `adjClose` between vendors is a mistake: they anchor and round
+differently, so it produces false alarms. Compare the **day-over-day ratio** of adjusted
+to raw — that isolates the corporate-action handling, which is the thing worth checking.
+
+**Thresholds.**
+- Divergence rate on `close` > **0.5%** of sampled dates → ticker marked
+  `RECONCILIATION_FAILED`, banner on `/data`, **excluded from analysis**.
+- Any single date diverging > **5%** → blocking flag, investigate individually.
+- Yahoo unreachable → status `SKIPPED`, previous result retained with its age shown.
+  Never silently treated as a pass.
+
+Every run is a row in `reconciliation_runs`: sample size, divergence count, worst
+divergence with its date, and outcome. Full history kept — a rising divergence rate is
+an early warning that a feed is degrading.
+
+---
+
+## 6. Delayed quotes
+
+Latest price on top of EOD analysis. Rules:
+
+- Cached ≥ 60s server-side. No client polling faster than 60s.
+- Rendered **only** through `<DelayedQuote>`, which always shows the source and the
+  actual measured age: `● DELAYED · Tiingo · 14 menit lalu`.
+- Age > 30 minutes during market hours → badge turns amber, label `TERTUNDA LAMA`.
+- Market closed → `● TUTUP` with the last close date. Never a live indicator on a
+  closed market.
+- **A delayed quote never feeds analysis.** Direction score, probabilities, and
+  indicators come from committed EOD bars only. The quote is decoration on top of a
+  computation that does not know it exists.
+
+---
+
+## 7. `/data` — integrity made visible
+
+Per ticker: first bar, last bar, bar count, coverage %, gap count, last successful
+ingest, last reconciliation with divergence rate, open quality flags, status
+(`OK` / `INCOMPLETE` / `RECONCILIATION_FAILED` / `STALE`).
+
+System-wide: last run per source, quarantine count, unacknowledged flags, dataset version.
+
+If this page looks bad, the product looks bad. That is the intent — data quality is not
+allowed to be invisible.
+
+---
+
+## 8. Non-negotiables
+
+1. Never invent, interpolate, forward-fill, or "repair" a price bar.
+2. Never store a row that failed §4.1.
+3. Never analyse a ticker marked `INCOMPLETE` or `RECONCILIATION_FAILED`.
+4. Never let a delayed quote enter a calculation.
+5. Never adjust an already-adjusted series.
+6. Never present data whose age you have not measured.
+7. Never let a provider's field names, quirks, or errors escape its adapter.
+8. When the pipeline cannot produce a trustworthy number, the product says
+   **"Data tidak tersedia"** and explains why. It never guesses, and it never renders
+   a zero where a number should be.

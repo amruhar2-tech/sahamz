@@ -1,0 +1,257 @@
+# Design System — "Quiet Terminal"
+
+**Thesis.** The interface is an instrument, not a presentation. Nothing on screen exists
+to impress; everything on screen exists because a number needs a place to be read. When
+in doubt, remove it.
+
+The brief was explicit: **do not let this become AI slop.** Prose cannot enforce that —
+"be tasteful" is not a constraint a model can fail loudly. So this document is written
+as **hard limits with CI enforcement**. A violation breaks the build, not someone's mood.
+
+---
+
+## 1. Hard bans — enforced, not advised
+
+`FOUND-006` adds a CI step that greps `packages/web/src/**` and fails on any hit.
+
+| Banned | Why | Detection |
+|---|---|---|
+| `gradient` of any kind | The single strongest slop marker | grep `gradient` |
+| `backdrop-blur`, `bg-opacity`, glassmorphism | Decoration pretending to be depth | grep |
+| `shadow-*` except `shadow-overlay` | Cards do not float. Borders separate. | grep `shadow-` allowlist |
+| `rounded-lg` `rounded-xl` `rounded-2xl` `rounded-full`\* | Radius > 3px reads consumer-app | grep |
+| Emoji in UI source | PRD2 §30, explicit | unicode range grep |
+| `animate-pulse`, `animate-bounce`, `animate-spin`\*\* | Motion as decoration | grep |
+| Arbitrary Tailwind values `[13px]`, `[#hex]` | Escape hatch out of the token system | regex `\[[^\]]*\]` in `class` |
+| Raw hex colours in components | Same | regex `#[0-9a-fA-F]{3,8}` outside tokens |
+| `AI-powered`, `magic`, `guaranteed`, `pasti`, `dijamin`, `cuan` | `PRD.md §7` | grep, case-insensitive |
+| Purple / violet / indigo hues | The AI-dashboard cliché. Not in the palette. | palette is closed |
+
+\* `rounded-full` permitted **only** on the live/status dot, which is genuinely a circle.
+\*\* `animate-spin` permitted **only** in `<Spinner>`, which is one file.
+
+**Also banned, by review rather than grep:** hero sections · marketing copy ·
+onboarding modals · decorative icons next to every label · a card wrapper around a
+single number · "Insights" or "Overview" as a section title when the section has a real
+name · any chart that does not answer a stated question.
+
+---
+
+## 2. Colour
+
+A closed palette. Adding a colour is a change to this file, reviewed — not a decision
+made inside a component.
+
+```css
+/* Ground */
+--bg:              #0B0D0F;   /* near-black, faintly cool. Not #000 (harsh), not #0A0A0A (default) */
+--surface:         #111417;   /* panels */
+--surface-raised:  #171B1F;   /* hover, active row, popover */
+
+/* Lines. There are no shadows; borders do all separation. */
+--border:          #1F2429;   /* default hairline */
+--border-strong:   #2A3138;   /* section boundary */
+--border-interactive: #5A626A;/* control boundary — 3.14:1, meets WCAG 1.4.11 */
+
+/* Text */
+--text-primary:    #E6E9EC;   /* 15.97:1  AAA */
+--text-secondary:  #9AA4AD;   /*  7.68:1  AAA */
+--text-muted:      #78828B;   /*  4.97:1  AA — labels and meta only, never a number */
+
+/* Semantic. Exactly four. */
+--up:              #3FB950;   /*  7.66:1  AAA */
+--down:            #F85149;   /*  5.81:1  AA  */
+--warning:         #D8A227;   /*  8.45:1  AAA — stale data, limited evidence */
+--accent:          #5B9BD5;   /*  6.58:1  AA  — see budget below */
+--focus:           #58A6FF;   /*  7.71:1  AAA */
+```
+
+Every ratio above is measured against `--bg`, not estimated. Re-verify with
+`npm run check:contrast` after any change (`FOUND-006`).
+
+**Accent budget: two uses per screen, maximum.** Accent marks the active nav item and
+the primary interactive affordance. Nothing else. A colour used everywhere marks nothing.
+
+**Colour is never the only signal.** `--up`/`--down` always ship with a sign (`+`/`−`)
+and a direction glyph (`▲`/`▼`). Enforced inside `<Delta>`, which is the only component
+permitted to use those two tokens — so an author cannot colour a number green by hand.
+
+No light theme in MVP. A half-hearted light theme is worse than one good dark theme.
+The tokens are structured so adding one later is a `:root` block, not a refactor.
+
+---
+
+## 3. Typography
+
+Two families. No third.
+
+```css
+--font-ui:  'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+--font-num: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+```
+
+**Every number renders in `--font-num` with `font-variant-numeric: tabular-nums`.**
+Prices, percentages, counts, dates, sample sizes, axis labels. No exceptions. This is
+the single choice that makes the product read as an instrument: digits align in columns
+and a changing price does not reflow its neighbours.
+
+**Six sizes. That is the whole scale.**
+
+| Token | Size / line-height | Use |
+|---|---|---|
+| `--text-xs` | 11px / 16px | table meta, axis labels, footnotes |
+| `--text-sm` | 12px / 18px | labels, secondary values, badges |
+| `--text-base` | 13px / 20px | body, table cells |
+| `--text-md` | 15px / 22px | section headings, emphasised values |
+| `--text-lg` | 20px / 26px | the headline verdict |
+| `--text-xl` | 32px / 36px | current price. **One per screen.** |
+
+Labels: `--text-xs`, `--text-muted`, `letter-spacing: 0.06em`, uppercase.
+Sentence case everywhere else — no Title Case Headings.
+Weights: 400 body, 500 emphasis, 600 headline. **No 700, no 800.**
+
+---
+
+## 4. Space and line
+
+4px base. Seven values, and no others: `4 · 8 · 12 · 16 · 24 · 32 · 48`.
+
+```css
+--radius: 2px;   /* the only radius. Not a scale — a value. */
+```
+
+**No shadows** except `--shadow-overlay: 0 8px 24px rgba(0,0,0,0.5)` for popovers and
+dialogs, which genuinely float. Panels are separated by a 1px `--border` and background
+difference. Nothing else.
+
+**Layout.** 12-column grid, 16px gutters, page max-width 1600px, page padding 24px
+(16px below 768px). Density target: the stock detail page shows **sections 1–3 above
+the fold at 1440×900** (`PRD.md §5.2`). Measured in `UI-004`, not eyeballed.
+
+---
+
+## 5. Components — the four that carry the product
+
+Specified because getting these wrong is how the product becomes dishonest, not just ugly.
+
+### `<Delta>` — any change value
+
+```
+▲ +2,41%      colour --up,   glyph ▲, explicit +
+▼ −1,08%      colour --down, glyph ▼, explicit −
+  0,00%       colour --text-secondary, no glyph
+```
+Monospace, tabular. **The only component allowed to use `--up`/`--down`.**
+
+### `<Probability>` — every probability, everywhere
+
+Props are all required; omitting one is a TypeScript error, so a bare percentage is
+unrepresentable (`PRD.md §6`).
+
+```
+KEMUNGKINAN MENYENTUH +5%                  ← what, including the target
+64,2%                                       ← --text-lg, mono
+dalam 30 hari bursa                         ← horizon. Never separated from the number.
+Rentang 95%: 48,7% – 76,9%                      ← --text-xs, --text-muted
+187 hari serupa · 41 episode · Bukti kuat   ← n, n_eff, badge
+```
+
+The confidence interval also renders as a **thin horizontal band** with a tick at the
+point estimate — the width of that band is the honest visual, and a wide band should
+look uncertain at a glance, before any number is read.
+
+At `evidence === 'INSUFFICIENT'` the component renders the analogue count and the
+sentence *"Bukti belum cukup untuk menyebut angka."* — **and no percentage reaches
+the DOM.**
+
+### `<EvidenceBadge>`
+
+`Bukti kuat` (n_eff ≥ 30) `--text-secondary` · `Bukti terbatas` (10–29) `--warning` ·
+`Bukti tidak cukup` (<10) `--text-muted`. 11px, uppercase, 1px border, 2px radius,
+no fill. Never a pill, never a coloured chip.
+
+### `<DirectionScore>`
+
+A 20-segment horizontal bar, filled to the score, plus the number and the headline.
+Neutral 50 is marked with a tick so a score's *distance from neutral* is visible.
+Bar is `--text-secondary`, **not** up/down coloured — the score is evidence strength,
+not a market call, and colouring it green would restate the headline in a way that
+overstates it.
+
+**Tables** are the primary layout, not a fallback. Zebra striping is banned; a 1px
+`--border` between rows and a `--surface-raised` hover is enough. Numeric columns are
+right-aligned and monospace. Headers are `--text-xs` uppercase `--text-muted`. Sortable
+headers carry a real `aria-sort`.
+
+---
+
+## 6. Charts
+
+TradingView Lightweight Charts, restyled to these tokens — its defaults are not ours.
+
+Candles: up `--up`, down `--down`, **no border, no wick colour variation.** Volume: a
+histogram in `--border-strong` at 15% of pane height, not coloured by direction —
+direction is already in the candle, and doubling it is noise. Grid: horizontal lines
+only, `--border`, no verticals. Crosshair: 1px `--text-muted` dashed. SMA overlays:
+1px, `--text-secondary` at 20/40/60% opacity for 20/50/200 — no separate hues.
+
+Analogue episode dates are marked as **small ticks on the time axis**, not as flags or
+labels on the price pane. They are context, not annotation.
+
+Every chart has a text alternative: a `<figcaption>`, visually hidden, stating the range
+and the net change. A chart is not the only carrier of any fact.
+
+---
+
+## 7. Motion
+
+Duration ≤ 150ms. Properties: `opacity` and `transform` only. Easing:
+`cubic-bezier(0.2, 0, 0, 1)`. No spring, no bounce, no stagger, no entrance animation
+on page load, no number count-up.
+
+A price that updates flashes its background at 8% `--up`/`--down` for 400ms, then
+returns. That is the only animation tied to data, and it exists because a change that
+happens silently gets missed.
+
+`@media (prefers-reduced-motion: reduce)` disables all of it, including the flash.
+
+---
+
+## 8. Accessibility — acceptance criteria, not aspirations
+
+Keyboard reachable in a sensible order · visible focus everywhere:
+`outline: 2px solid var(--focus); outline-offset: 2px` — **never `outline: none`** ·
+semantic HTML (`<table>` for tables, `<button>` for buttons, one `<h1>`) ·
+`aria-live="polite"` on the quote so updates are announced without stealing focus ·
+all text ≥ 4.5:1 (§2, measured) · **axe-core reports zero violations in CI** (`UX-006`) ·
+44×44px minimum touch targets on mobile.
+
+## 9. Responsive
+
+**Desktop (≥1280px)** is the primary experience: two-column detail layout, full tables.
+**Tablet (768–1279px)**: single column, tables keep all columns and scroll horizontally
+inside their own container — the page body never scrolls sideways.
+**Mobile (<768px)**: recomposed, not shrunk. The answer (§2 of the detail page) becomes
+a full-width block; the chart drops to 240px; tables become stacked label/value rows;
+the technical drawer stays collapsed. Nothing is removed — a phone user gets every
+number a desktop user gets.
+
+---
+
+## 10. Review gate
+
+Before any UI task is `DONE`, answer these. A "no" means it is not done.
+
+1. Would this look at home in a professional trading terminal, or in an AI product launch?
+2. Is there a card wrapper around something that is just a number?
+3. Count the colours on screen. More than four semantic hues?
+4. Is every number monospaced and tabular?
+5. Does any element exist only for decoration?
+6. Is any information carried by colour alone?
+7. Does every probability show its horizon and effective sample size?
+8. Can a beginner state the headline correctly in 5 seconds?
+9. Can a technical user reach raw analogue dates in two clicks?
+10. Does the page still make sense with CSS disabled?
+
+If the honest answer to #1 is "AI product launch", redesign. Do not ship it and plan to
+fix it later — visual debt in this product is not repaid, it is normalised.

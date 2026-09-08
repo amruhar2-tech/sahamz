@@ -1,0 +1,301 @@
+# Sahamz — Task Board
+
+**The single source of task status.** Update the status line as you go; do not track
+progress anywhere else.
+
+**Status:** `BACKLOG` → `PLANNED` → `IN_PROGRESS` → `BLOCKED` → `REVIEW` → `DONE`
+**Model:** `SONNET` (default) · `OPUS` (silently-wrong-able — see `docs/AI_DEVELOPMENT.md §3`)
+
+Only the planner changes a task's scope. An implementer may set `BLOCKED` with a reason
+at any time, and should rather than guess.
+
+| Phase | Tasks | Done | Gate |
+|---|---|---|---|
+| 0 Foundation | 8 | 0 | — |
+| 1 Data | 8 | 0 | **G1** |
+| 2 Indicators | 4 | 0 | — |
+| 3 Similarity | 6 | 0 | **G2** |
+| 4 Probability | 4 | 0 | — |
+| 5 Backtest | 8 | 0 | **G3** |
+| 6 API + UI | 14 | 0 | — |
+| 7 UX | 6 | 0 | **G4** |
+| 8 Deploy | 7 | 0 | — |
+| Ongoing | 3 | 0 | — |
+| **Total** | **68** | **0** | |
+
+---
+
+## Phase 0 — Foundation
+
+**FOUND-001** · Monorepo scaffold · `SONNET` · deps: — · `BACKLOG`
+npm workspaces per `ARCHITECTURE.md §2`; TS strict everywhere; shared tsconfig; Vitest.
+✔ `npm run typecheck` and `npm test` pass at root and in every workspace.
+
+**FOUND-002** · Docker + Postgres · `SONNET` · deps: 001 · `BACKLOG`
+`docker/compose.dev.yml`, `compose.prod.yml`, `Dockerfile.api` (multi-stage), tuned
+`postgres.conf` (`shared_buffers=192MB`, `work_mem=8MB`, `max_connections=20`).
+✔ `docker compose up -d db` works; **bound to `127.0.0.1:5433`**; healthcheck green; data persists across restart.
+
+**FOUND-003** · Migration runner + schema · `SONNET` · deps: 002 · `BACKLOG`
+All DDL from `docs/DATA_MODEL.md` as numbered SQL. `npm run db:migrate`, idempotent.
+✔ Fresh DB migrates clean; re-run is a no-op; every CHECK constraint present; `UPDATE`/`DELETE` revoked on `predictions` and `prediction_outcomes`.
+
+**FOUND-004** · Config + secrets · `SONNET` · deps: 001 · `BACKLOG`
+Zod-validated env loader; `.env.example` with placeholders only; `.gitignore`.
+✔ Missing required var fails at boot with a named error, not at first use.
+
+**FOUND-005** · Core purity guard · `SONNET` · deps: 001 · `BACKLOG`
+ESLint `no-restricted-imports` banning `pg`, `node:fs`, `fetch`, `Date.now` in `packages/core`.
+✔ A deliberate violation fails CI. Include that test.
+
+**FOUND-006** · Design-system + language enforcement · `SONNET` · deps: 001 · `BACKLOG`
+CI greps for every ban in `DESIGN_SYSTEM.md §1` and `PRD.md §7`; `npm run check:contrast`
+recomputes every token ratio against `--bg`.
+✔ A planted `bg-gradient-to-r` fails CI. A planted contrast regression fails CI.
+
+**FOUND-007** · CI pipeline · `SONNET` · deps: 001–006 · `BACKLOG`
+`.github/workflows/ci.yml` per `DEPLOYMENT.md §8`, Postgres service container,
+`MARKET_DATA_PROVIDER=mock`. Greps the built bundle for the Tiingo token pattern.
+✔ CI green on a clean checkout with **no API key present**.
+
+**FOUND-008** · Mock provider + fixtures · `SONNET` · deps: 001 · `BACKLOG`
+`MarketDataProvider` interface (`DATA_INTEGRITY.md §3`) + mock backed by committed
+fixtures, including the seven golden splits and known-bad rows for validator tests.
+✔ Full pipeline runs offline. **Fixtures are real recorded data, never invented numbers.**
+
+---
+
+## Phase 1 — Data · Gate **G1**
+
+**DATA-001** · Tiingo adapter · `SONNET` · deps: FOUND-008 · `BACKLOG`
+Token bucket 40/hr; 429 backoff 1→16s ×5; no Tiingo field name escapes the adapter.
+✔ Contract tests against fixtures; rate limiter unit-tested; adapter swap changes nothing downstream.
+
+**DATA-002** · Row validation · `SONNET` · deps: DATA-001, FOUND-003 · `BACKLOG`
+All of `DATA_INTEGRITY.md §4.1`; failures → `data_quarantine` with raw payload.
+✔ Every rule has a failing-case test. **No repair path exists in the code.**
+
+**DATA-003** · Series anomaly detection · `SONNET` · deps: DATA-002 · `BACKLOG`
+`§4.2` table → `data_quality_events`. Unrecorded-split detection blocks the run.
+✔ Synthetic 45% jump with `splitFactor=1` blocks; a real earnings gap flags without blocking.
+
+**DATA-004** · Adjustment engine · **`OPUS`** · deps: DATA-002 · `BACKLOG`
+Derive `sa_*` and `ta_close` per `METHODOLOGY.md §1`; store `cum_*_factor`; all five
+assertions from `DATA_INTEGRITY.md §4.3`.
+✔ Seven golden splits continuous in `sa_close`, discontinuous in `close` · factor continuity holds to 1e-9 across the full history · **feeding derived output back in is a no-op** · assertions runnable as SQL against production.
+
+**DATA-005** · Ingestion pipeline · `SONNET` · deps: DATA-001…004 · `BACKLOG`
+`--full` / `--daily`; upsert; per-ticker atomic; `ingestion_runs` row per run.
+✔ **Re-running changes zero rows (checksum before/after)** · interrupted run leaves no partial ticker · run recorded with counts and timing.
+
+**DATA-006** · Trading calendar + coverage · `SONNET` · deps: DATA-005 · `BACKLOG`
+Derived calendar (`§4.4`); per-ticker coverage; `<99.5%` → `INCOMPLETE`.
+✔ Analysis queries exclude non-`OK` tickers · **adding a ticker is a DB row + one ingest, no code change** (test it).
+
+**DATA-007** · Yahoo reconciliation · `SONNET` · deps: DATA-005 · `BACKLOG`
+`DATA_INTEGRITY.md §5` — seeded sampling, ratio-based adjusted comparison, thresholds,
+`reconciliation_runs`.
+✔ Injected 1% divergence is caught · Yahoo down → `SKIPPED`, never a false pass · **compares adjusted-ratio change, not absolute adjClose**.
+
+**DATA-008** · Backfill 12 tickers · `SONNET` · deps: DATA-006, 007 · `BACKLOG`
+✔ All 12 `OK` · full history · zero unacknowledged blocking flags · reconciliation passed or every divergence individually explained in the log.
+
+> **G1 review** — reconciliation actually ran against real data; adjustment assertions
+> pass on the real series, not only on fixtures.
+
+---
+
+## Phase 2 — Indicators
+
+**IND-001** · Indicator core · **`OPUS`** · deps: FOUND-001 · `BACKLOG`
+Every indicator in `METHODOLOGY.md §2`, pure, in `packages/core`.
+✔ **RSI/ATR use Wilder's RMA, not EMA** · **Bollinger uses population stdev** · EMA seeded with SMA · warm-up returns `null`, never `0` · no clock, no IO.
+
+**IND-002** · Reference vectors · `OPUS` · deps: IND-001 · `BACKLOG`
+Committed CSV: 300 real bars + expected outputs, generated from an independent
+reference implementation and **manually spot-checked against a TradingView chart**.
+✔ Every indicator matches to **1e-6** · the provenance of the vectors is documented in the fixture file.
+
+**IND-003** · Indicator persistence · `SONNET` · deps: IND-001, FOUND-003 · `BACKLOG`
+Compute on `sa_*`, store per `feature_version`, incremental.
+✔ Recompute is deterministic and idempotent · `NULL` stored during warm-up.
+
+**IND-004** · Forward outcomes · `SONNET` · deps: IND-003 · `BACKLOG`
+Populate `outcomes` for H ∈ {7,14,30,60} per `DATA_MODEL.md §4`.
+✔ **Row exists only when the horizon is fully realised** · touch flags from `sa_high`/`sa_low` · `fwd_return_ta` from `ta_close` · `end_date` stored, not derived.
+
+---
+
+## Phase 3 — Similarity · Gate **G2**
+
+**HIST-001** · Feature construction · `SONNET` · deps: IND-003 · `BACKLOG`
+The ten features of `METHODOLOGY.md §3`; unit-range CHECK enforced.
+✔ All in `[0,1]` · rows only where every feature is non-null.
+
+**HIST-002** · Point-in-time percentile ranking · **`OPUS`** · deps: HIST-001 · `BACKLOG`
+Expanding-window rank using dates ≤ t **only**.
+✔ **Truncating the dataset at t yields a bit-identical vector for t** · efficient over ~6k bars · a deliberately leaky implementation fails the test (write that test first).
+
+**HIST-003** · Similarity search · **`OPUS`** · deps: HIST-002, IND-004 · `BACKLOG`
+Weighted Euclidean, `sim = 1 − d/√10`, top-250, drop `<0.80`, all four candidate
+conditions — **including `d + H < q`**.
+✔ No returned analogue has `end_date ≥ query_date` · same-stock pool only · returns real n, and **the threshold is not tuned to inflate it**.
+
+**HIST-004** · Episode clustering / `n_eff` · **`OPUS`** · deps: HIST-003 · `BACKLOG`
+`METHODOLOGY.md §5.2`: cluster on gaps > H; `p̂` = mean over episodes; `n_eff` = episode count.
+✔ Worked example from the doc reproduces exactly · `n_eff ≤ n` always · consecutive dates collapse to one episode · **`p̂` is episode-weighted, not day-weighted**.
+
+**HIST-005** · Levels engine · `SONNET` · deps: IND-003 · `BACKLOG`
+`METHODOLOGY.md §8` swing detection + 1.5×ATR clustering, ≥3 touches.
+✔ Deterministic · no level implies an action anywhere in the output.
+
+**HIST-006** · Leakage tests (features) · **`OPUS`** · deps: HIST-002, 003 · `BACKLOG`
+Truncation test, shuffle-future test, analogue-date assertion.
+✔ **A deliberately leaky variant fails these tests** — demonstrate it, don't assume it.
+
+> **G2 review** — confirm the leakage suite genuinely tests leakage rather than passing
+> vacuously. Introduce a leak on purpose and watch it fail.
+
+---
+
+## Phase 4 — Probability
+
+**PROB-001** · Outcome frequency · `SONNET` · deps: HIST-004 · `BACKLOG`
+Touch and end-above, per horizon and target, episode-weighted.
+✔ **Touch and end-above never share a code path or a field name** · touch ≥ end-above always holds.
+
+**PROB-002** · Wilson interval + direction score · **`OPUS`** · deps: PROB-001 · `BACKLOG`
+`METHODOLOGY.md §5.3` and §6, both on `n_eff`.
+✔ Wilson matches a reference table · **CI uses `n_eff`, never `n`** · score example (0.64, 41) → 59 · `n_eff=0` → 50 · score reversible.
+
+**PROB-003** · Evidence gates · `SONNET` · deps: PROB-002 · `BACKLOG`
+✔ `n_eff<10` → probability and score **absent from the payload**, not nulled or hidden by CSS.
+
+**PROB-004** · Base rate + edge · `SONNET` · deps: IND-004 · `BACKLOG`
+`base_rates` materialised view; `edge = p̂ − base_rate` with CI.
+✔ Refreshed after ingest · **backtest never reads this view** (`BACK-004` asserts it).
+
+---
+
+## Phase 5 — Backtest · Gate **G3**
+
+**BACK-001** · Walk-forward harness · **`OPUS`** · deps: PROB-002 · `BACKLOG`
+`METHODOLOGY.md §9`: step 5 bars, start bar 1000, store with all three versions.
+✔ Live and backtest call the **same** core functions · every prediction stores its `analogue_dates` · seeded and reproducible.
+
+**BACK-002** · Leakage test suite · **`OPUS`** · deps: BACK-001 · `BACKLOG`
+All four tests from `METHODOLOGY.md §9`.
+✔ **Bit-identical prediction from truncated vs full dataset** · shuffling the future changes nothing · no analogue with `d+H ≥ t` · every feature's source bar index ≤ t.
+
+**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BACKLOG`
+✔ Append-only · evaluated only after the horizon closes.
+
+**BACK-004** · Point-in-time base rate · `SONNET` · deps: BACK-001 · `BACKLOG`
+✔ Backtest base rate uses only data ≤ t · **asserted that `base_rates` is never queried during a backtest run**.
+
+**BACK-005** · Metrics · `SONNET` · deps: BACK-003 · `BACKLOG`
+Accuracy, precision, recall, Brier, ECE, calibration bins.
+✔ Each verified against a hand-computed small example.
+
+**BACK-006** · Benchmarks · `SONNET` · deps: BACK-005 · `BACKLOG`
+Base rate, always-up, always-down, seeded random, buy & hold.
+✔ All computed on identical prediction dates · **base rate is the stated bar, not 50%**.
+
+**BACK-007** · Weight validation · `OPUS` · deps: BACK-005 · `BACKLOG`
+Test whether non-equal feature weights improve out-of-sample calibration.
+✔ Produces `features-v2` **only if it wins out-of-sample** · v1 untouched · negative result documented in `DECISIONS.md` and kept.
+
+**BACK-008** · Stability analysis · `SONNET` · deps: BACK-005 · `BACKLOG`
+By 3-year era and by ticker.
+✔ Published even where unflattering.
+
+> **G3 review** — the decisive gate. Is the edge real? Is calibration honest? **A near-zero
+> edge is a valid, publishable result. Tuning parameters until the backtest looks good is
+> forbidden and is the failure this gate exists to catch.**
+
+---
+
+## Phase 6 — API + Dashboard
+
+**API-001** · Fastify + health · `SONNET` · deps: FOUND-003 · `BACKLOG`
+✔ `/api/health` per `API.md §5`; 503 when DB down or data stale.
+
+**API-002** · Envelope, errors, LRU · `SONNET` · deps: API-001 · `BACKLOG`
+✔ `meta` on every success · cache key includes `datasetVersion` + `modelVersion`.
+
+**API-003** · `/api/stocks` · `SONNET` · deps: API-002, PROB-003 · `BACKLOG`
+✔ One request renders the dashboard · `INSUFFICIENT` omits the probability entirely.
+
+**API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003 · `BACKLOG`
+✔ Matches `API.md §4` exactly · **returns both `touch` and `endAbove`** · `episodes` grouped by episode, never by day.
+
+**API-005** · `/bars`, `/indicators` · `SONNET` · deps: API-002 · `BACKLOG`
+✔ Raw for candles, `sa_*` for overlays, each labelled · downsampled >2000 bars.
+
+**API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005 · `BACKLOG`
+✔ `/methodology` returns **live** engine params, not hardcoded copies.
+
+**API-007** · Rate limit + security headers · `SONNET` · deps: API-001 · `BACKLOG`
+✔ 60/min per IP · ticker validated against `^[A-Z]{1,6}$` and resolved via DB.
+
+**UI-001** · Design system + 3 reference components · **`OPUS`** · deps: FOUND-006 · `BACKLOG`
+Tokens as CSS vars + Tailwind config; `<Delta>`, `<Probability>`, `<EvidenceBadge>` per
+`DESIGN_SYSTEM.md §5`. *Invoke the `ui-ux-pro-max` skill for this task (PRD2 §32).*
+✔ `<Probability>` **cannot compile without horizon and `n_eff`** · `<Delta>` is the only user of up/down tokens · all bans pass · contrast verified.
+
+**UI-002** · App shell + routing · `SONNET` · deps: UI-001 · `BACKLOG`
+✔ No hero, no marketing copy, no onboarding · nav is text, not icons.
+
+**UI-003** · Dashboard table · `SONNET` · deps: UI-002, API-003 · `BACKLOG`
+✔ Sortable with real `aria-sort` · keyboard navigable · **no zebra striping** · numbers monospaced and right-aligned.
+
+**UI-004** · Stock detail layout · `SONNET` · deps: UI-002, API-004 · `BACKLOG`
+Section order fixed per `PRD.md §5.2`.
+✔ **Sections 1–3 above the fold at 1440×900 — measured in a test, not judged.**
+
+**UI-005** · Distribution + honesty row · `SONNET` · deps: UI-004 · `BACKLOG`
+✔ Edge shown **including when negative** · CI rendered as a band whose width reads as uncertainty.
+
+**UI-006** · Chart · `SONNET` · deps: UI-004, API-005 · `BACKLOG`
+Lightweight Charts restyled per `DESIGN_SYSTEM.md §6`.
+✔ Volume **not** direction-coloured · analogue dates as axis ticks only · `<figcaption>` alternative present.
+
+**UI-007** · Episodes, why, levels, technical drawer · `SONNET` · deps: UI-004 · `BACKLOG`
+✔ Raw analogue dates reachable in **two clicks** · drawer collapsed by default.
+
+---
+
+## Phase 7 — UX · Gate **G4**
+
+**UX-001** Methodology page (translation of `METHODOLOGY.md`, **including §11 limitations**) · `SONNET`
+**UX-002** Performance page — calibration curve, edge, baselines. **Bad results as prominent as good.** · `SONNET`
+**UX-003** Data status page · `SONNET`
+**UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET`
+**UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
+**UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`
+
+> **G4 review** — answer `DESIGN_SYSTEM.md §10` honestly. If #1 reads "AI product
+> launch", redesign before shipping.
+
+---
+
+## Phase 8 — Deploy
+
+**DEPLOY-001** Cloudflare DNS (`DEPLOYMENT.md §1`) — **user action** · `BACKLOG`
+**DEPLOY-002** Origin certificate + install (§3) — **user action**, key shown once · `BACKLOG`
+**DEPLOY-003** ufw 443 + nginx site (§4). **Never touch `portfolio-globe`.** `nginx -t` before reload. · `SONNET`
+**DEPLOY-004** Full (strict) + edge settings + `/api/*` cache bypass (§5) — **user action** · `BACKLOG`
+**DEPLOY-005** App deploy + systemd timers (§6) · `SONNET`
+**DEPLOY-006** `deploy.yml` with health gate and **automatic rollback** (§8) · `SONNET`
+**DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET`
+
+---
+
+## Ongoing
+
+**PERF-001** Bundle < 250 KB gzipped · **PERF-002** Dashboard and detail < 2s on cached data ·
+**PERF-003** **Edge vs base rate visible on every stock page and on `/performance`.**
+
+> `PERF-003` is listed as a task because omitting it is the most tempting failure this
+> project has. A dashboard that shows probabilities but hides whether they beat a base
+> rate is a confident-looking product with nothing behind it.
