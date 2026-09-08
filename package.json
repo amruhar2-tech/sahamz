@@ -25,7 +25,8 @@
     "coverage": "tsx packages/jobs/src/cli.ts coverage",
     "reconcile": "tsx packages/jobs/src/cli.ts reconcile",
     "compute": "tsx packages/jobs/src/cli.ts compute",
-    "analogues": "tsx packages/jobs/src/cli.ts analogues"
+    "analogues": "tsx packages/jobs/src/cli.ts analogues",
+    "levels": "tsx packages/jobs/src/cli.ts levels"
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",

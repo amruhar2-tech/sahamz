@@ -4,6 +4,7 @@ import { MockProvider, TiingoProvider, YahooReferenceSource, type MarketDataProv
 import { assessCoverage, formatCoverage } from './coverage.js'
 import { runCompute } from './compute.js'
 import { formatAnalogues, searchAnalogues } from './analogues.js'
+import { computeLevels, formatLevels } from './levels-job.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -170,7 +171,21 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=30]')
+    if (command === 'levels') {
+      const tickerArg = args.find((a) => a.startsWith('--tickers='))
+      const tickers = tickerArg?.slice('--tickers='.length).split(',')
+        ?? (await pool.query<{ ticker: string }>(
+          `SELECT ticker FROM stocks WHERE active AND status='OK' ORDER BY ticker`)).rows.map((r) => r.ticker)
+      for (const ticker of tickers) {
+        const report = await computeLevels(pool, ticker)
+        if (!report) { console.error(`${ticker}: unknown or not OK`); process.exitCode = 1; continue }
+        console.log(formatLevels(report))
+        console.log('')
+      }
+      return
+    }
+
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=30] | levels [--tickers=A,B]')
     process.exitCode = 1
   } finally {
     await pool.end()

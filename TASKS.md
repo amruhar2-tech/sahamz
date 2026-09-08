@@ -14,14 +14,14 @@ at any time, and should rather than guess.
 | 0 Foundation | 9 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 6 | **4** | **G2** |
+| 3 Similarity | 6 | **5** | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **24** | |
+| **Total** | **72** | **25** | |
 
 ---
 
@@ -294,9 +294,48 @@ conditions — **including `d + H < q`**.
 > a probability; it exists so the wrong number stays visible in tests and on
 > `/methodology` rather than being something that can quietly come back.
 
-**HIST-005** · Levels engine · `SONNET` · deps: IND-003 · `BACKLOG`
+**HIST-005** · Levels engine · `SONNET` · deps: IND-003 · `DONE`
 `METHODOLOGY.md §8` swing detection + 1.5×ATR clustering, ≥3 touches.
 ✔ Deterministic · no level implies an action anywhere in the output.
+> **Closed 2026-09-09.** `packages/core/src/levels.ts`, 21 tests.
+> `npm run levels -- --tickers=NVDA` (all `OK` tickers by default).
+>
+> **No level implies an action**, asserted on the output shape rather than by review: a
+> test scans every emitted key against `entry|target|stop|buy|sell|signal|recommend|`
+> `advice|action|zone|risk|reward` and every value against its allowed set. A level has a
+> `position` — `below` or `above`, a fact about arithmetic — not a role. `API.md §4`
+> maps `below` → `"support"` at the boundary, so the connotation is applied once, in one
+> place, rather than baked into the engine.
+>
+> Two choices §8 leaves open, decided and documented:
+> **Lookback is 756 trading bars**, not three calendar years — §2 pins that convention
+> and calendar dates would make the window vary with holidays.
+> **Linkage is centroid, not single.** §8 names agglomerative clustering and a threshold
+> but not the linkage, and it is load-bearing: under single linkage a run of gaps each
+> just under the threshold chains into one cluster many multiples of it wide. A test
+> pins 100/108/116 at threshold 9 producing two clusters, not one 16-wide "level".
+>
+> A swing is not confirmed in the last 5 bars — nothing has printed after it yet, and
+> treating it as confirmed would be a small look-ahead of the kind §9 forbids.
+
+> ⚠ **Finding for the planner — `METHODOLOGY.md §8` threshold, not a defect in this task.**
+> The merge threshold is an ABSOLUTE price distance, `1.5 × ATR14 **at current price**`,
+> applied to swings from dates when the price was a fraction of today's. Measured cluster
+> width as a share of the level's own price:
+>
+> | | top cluster spans |
+> |---|---|
+> | AAPL, NVDA (near where they traded) | **4–9%** — sensible |
+> | TSLA | 12–19% |
+> | **PLTR** | **68.4%** — $13.68–$27.50 reported as one level at "20.22", 29 touches |
+>
+> PLTR rose roughly 8x inside the lookback, so today's ATR of 8.53 is ±32% of its 2023
+> price. That is a price *region*, not a level, and because §8 step 3 ranks by touch
+> count it lands **first**, 88% below the current price, ahead of every nearby level.
+> Shipped to spec — changing the rule is not an implementer's call (`AI_DEVELOPMENT.md §4`
+> rule 5). A proportional threshold (ATR as a fraction of price *at the swing's own date*)
+> would make clusters uniformly ~5–10% wide, but it is a methodology change and needs an
+> ADR. Relevant to `UI-007`, which will render whatever ranking §8 produces.
 
 **HIST-006** · Leakage tests (features) · **`OPUS`** · deps: HIST-002, 003 · `BACKLOG`
 Truncation test, shuffle-future test, analogue-date assertion.
