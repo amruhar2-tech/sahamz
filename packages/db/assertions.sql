@@ -14,26 +14,36 @@
 -- amplification, and it is exact: two bars with the same true factor store the same
 -- value. Zero false positives across all 87,704 bars.
 
-\echo '=== 1. factor continuity: cum_split_factor is UNCHANGED on non-split bars ==='
+-- A SHARE-COUNT EVENT is a reported split OR a stock distribution (ADR-013). The latter
+-- arrives as a large divCash with split_factor = 1 -- Alphabet's 2014 Class C -- so
+-- testing split_factor alone would flag it as a continuity break.
+-- Threshold matches core/adjust.ts STOCK_DISTRIBUTION_THRESHOLD.
+
+\echo '=== 1. factor continuity: cum_split_factor is UNCHANGED except on share-count events ==='
 WITH r AS (
-  SELECT stock_id, date, split_factor, cum_split_factor,
+  SELECT stock_id, date, cum_split_factor,
+         (split_factor <> 1 OR (close > 0 AND div_cash / close > 0.5)) AS share_event,
          lag(cum_split_factor) OVER (PARTITION BY stock_id ORDER BY date) AS prev_cum
   FROM price_bars
 )
 SELECT coalesce(string_agg(s.ticker || ' ' || r.date, ', '), 'PASS') AS continuity
 FROM r JOIN stocks s ON s.id = r.stock_id
-WHERE r.prev_cum IS NOT NULL AND r.split_factor = 1 AND r.cum_split_factor <> r.prev_cum;
+WHERE r.prev_cum IS NOT NULL AND NOT r.share_event AND r.cum_split_factor <> r.prev_cum;
 
-\echo '=== 2. split magnitude: the factor changes by exactly split_factor ==='
+\echo '=== 2. share-count magnitude: the factor changes by exactly the share-count factor ==='
 WITH r AS (
-  SELECT stock_id, date, split_factor, cum_split_factor,
+  SELECT stock_id, date, close, div_cash, split_factor, cum_split_factor,
+         (split_factor <> 1 OR (close > 0 AND div_cash / close > 0.5)) AS share_event,
+         CASE WHEN close > 0 AND div_cash / close > 0.5
+              THEN split_factor * ((close + div_cash) / close)
+              ELSE split_factor END AS expected_factor,
          lag(cum_split_factor) OVER (PARTITION BY stock_id ORDER BY date) AS prev_cum
   FROM price_bars
 )
-SELECT coalesce(string_agg(s.ticker || ' ' || r.date, ', '), 'PASS') AS split_magnitude
+SELECT coalesce(string_agg(s.ticker || ' ' || r.date, ', '), 'PASS') AS share_magnitude
 FROM r JOIN stocks s ON s.id = r.stock_id
-WHERE r.prev_cum IS NOT NULL AND r.split_factor <> 1
-  AND abs(r.prev_cum * r.split_factor - r.cum_split_factor) / r.cum_split_factor > 1e-9;
+WHERE r.prev_cum IS NOT NULL AND r.share_event
+  AND abs(r.prev_cum * r.expected_factor - r.cum_split_factor) / r.cum_split_factor > 1e-9;
 
 \echo '=== 3. sa_close is reproducible from the stored factor ==='
 SELECT coalesce(count(*)::text || ' rows', 'PASS') AS reproducible
