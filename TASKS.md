@@ -13,7 +13,7 @@ at any time, and should rather than guess.
 |---|---|---|---|
 | 0 Foundation | 8 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
-| 2 Indicators | 4 | 0 | — |
+| 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 6 | 0 | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
@@ -21,7 +21,7 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **71** | **16** | |
+| **Total** | **71** | **20** | |
 
 ---
 
@@ -140,20 +140,20 @@ with no data loss — but the limiter is not account-wide.
 
 ## Phase 2 — Indicators
 
-**IND-001** · Indicator core · **`OPUS`** · deps: FOUND-001 · `BACKLOG`
+**IND-001** · Indicator core · **`OPUS`** · deps: FOUND-001 · `DONE`
 Every indicator in `METHODOLOGY.md §2`, pure, in `packages/core`.
 ✔ **RSI/ATR use Wilder's RMA, not EMA** · **Bollinger uses population stdev** · EMA seeded with SMA · warm-up returns `null`, never `0` · no clock, no IO.
 
-**IND-002** · Reference vectors · `OPUS` · deps: IND-001 · `BACKLOG`
+**IND-002** · Reference vectors · `OPUS` · deps: IND-001 · `DONE`
 Committed CSV: 300 real bars + expected outputs, generated from an independent
 reference implementation and **manually spot-checked against a TradingView chart**.
 ✔ Every indicator matches to **1e-6** · the provenance of the vectors is documented in the fixture file.
 
-**IND-003** · Indicator persistence · `SONNET` · deps: IND-001, FOUND-003 · `BACKLOG`
+**IND-003** · Indicator persistence · `SONNET` · deps: IND-001, FOUND-003 · `DONE`
 Compute on `sa_*`, store per `feature_version`, incremental.
 ✔ Recompute is deterministic and idempotent · `NULL` stored during warm-up.
 
-**IND-004** · Forward outcomes · `SONNET` · deps: IND-003 · `BACKLOG`
+**IND-004** · Forward outcomes · `SONNET` · deps: IND-003 · `DONE`
 Populate `outcomes` for H ∈ {7,14,30,60} per `DATA_MODEL.md §4`.
 ✔ **Row exists only when the horizon is fully realised** · touch flags from `sa_high`/`sa_low` · `fwd_return_ta` from `ta_close` · `end_date` stored, not derived.
 

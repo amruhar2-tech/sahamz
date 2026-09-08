@@ -2,6 +2,7 @@ import pg from 'pg'
 import { PgIngestRepository } from '@sahamz/db'
 import { MockProvider, TiingoProvider, YahooReferenceSource, type MarketDataProvider } from '@sahamz/providers'
 import { assessCoverage, formatCoverage } from './coverage.js'
+import { runCompute } from './compute.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -132,7 +133,21 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile')
+    if (command === 'compute') {
+      const tickerArg = args.find((a) => a.startsWith('--tickers='))
+      const tickers = tickerArg?.slice('--tickers='.length).split(',')
+      console.log('computing indicators and forward outcomes\n')
+      const started = Date.now()
+      const results = await runCompute(pool, { log: (m) => { console.log(m) }, ...(tickers ? { tickers } : {}) })
+      const ind = results.reduce((n, r) => n + r.indicatorRows, 0)
+      const out = results.reduce((n, r) => n + r.outcomeRows, 0)
+      console.log(`\n${results.length} stocks · ${ind} indicator rows · ${out} outcome rows · ${((Date.now() - started) / 1000).toFixed(1)}s`)
+      await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY base_rates')
+      console.log('base_rates refreshed')
+      return
+    }
+
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute')
     process.exitCode = 1
   } finally {
     await pool.end()
