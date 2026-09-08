@@ -86,10 +86,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # compose.prod.yml reads ../.env, which is gitignored and correctly absent here.
+      # A synthetic one lets CI validate the REAL production compose file rather than a
+      # weakened copy of it.
       - name: Validate compose files
         run: |
-          docker compose -f docker/compose.dev.yml config  > /dev/null
+          cp .env.example .env
+          echo "POSTGRES_PASSWORD=validation_only" >> .env
+          docker compose -f docker/compose.dev.yml  config > /dev/null
           docker compose -f docker/compose.prod.yml config > /dev/null
+          rm .env
+          echo "both compose files are valid"
         env:
           POSTGRES_PASSWORD: validation_only
       - name: Build API image
