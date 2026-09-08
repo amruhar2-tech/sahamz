@@ -1,4 +1,4 @@
-import pg from 'pg'
+import type pg from 'pg'
 import {
   adjustSeries, computeIndicators, computeOutcomes, HORIZONS,
   type AdjustedBar, type RawBar,
