@@ -14,14 +14,14 @@ at any time, and should rather than guess.
 | 0 Foundation | 8 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 6 | 0 | **G2** |
+| 3 Similarity | 6 | **1** | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **71** | **20** | |
+| **Total** | **71** | **21** | |
 
 ---
 
@@ -123,6 +123,10 @@ Today a date-level `BLOCKING` event is recorded but nothing downstream reads it.
 > META 2016-06-02 carries a phantom high of 135.60 against a 118.93 close. `sa_high`
 > drives probability-of-touch, so until this ships that bar can report "touched +5%" on
 > a day it did not.
+> **Widened 2026-09-09 by `HIST-001`:** `features` is now populated over every stored
+> bar, flagged ones included. Excluding a bar mid-series also shifts the expanding
+> percentile pool for every later date, so this task must re-run `npm run compute`, not
+> just filter at query time.
 
 **DATA-009** · Account-wide rate limiter · `SONNET` · deps: DATA-001 · `BACKLOG`
 Persist the token bucket (a `provider_requests` table) so the limit spans processes.
@@ -161,9 +165,25 @@ Populate `outcomes` for H ∈ {7,14,30,60} per `DATA_MODEL.md §4`.
 
 ## Phase 3 — Similarity · Gate **G2**
 
-**HIST-001** · Feature construction · `SONNET` · deps: IND-003 · `BACKLOG`
+**HIST-001** · Feature construction · `SONNET` · deps: IND-003 · `DONE`
 The ten features of `METHODOLOGY.md §3`; unit-range CHECK enforced.
 ✔ All in `[0,1]` · rows only where every feature is non-null.
+> **Closed 2026-09-09.** 84,691 feature rows over all 12 tickers. Every ticker yields
+> exactly `bars − 251` rows — the 252-bar warm-up — except INTC, which yields one fewer:
+> **1981-08-10 traded zero volume**, so `ln(RVOL)` does not exist and the bar is
+> correctly ineligible rather than defaulted. `bar_index` verified against the full-history
+> ordinal on all 84,691 rows (0 mismatches). Recompute changed **0 feature values**
+> (checksum before/after). A planted `f_momentum = 1.5` is refused by the CHECK.
+>
+> **The percentile mapping is point-in-time from the start.** Writing a full-history
+> ranker as an interim step and fixing it in `HIST-002` was rejected: the leak leaves
+> every value inside `[0,1]`, so the unit-range CHECK passes and nothing downstream
+> could tell the difference. Verified on production data — 24 stored vectors across
+> AAPL/INTC/PLTR/GOOGL reproduce **bit-identically** from a dataset truncated at their
+> own date, including AAPL bar 252 with 11,271 later bars removed. A deliberately leaky
+> ranker fails 8 of the 17 unit tests, demonstrated rather than assumed.
+> `HIST-002` still owns the exhaustive proof and the efficiency work; `HIST-006` owns
+> the shuffle-future and analogue-date tests.
 
 **HIST-002** · Point-in-time percentile ranking · **`OPUS`** · deps: HIST-001 · `BACKLOG`
 Expanding-window rank using dates ≤ t **only**.

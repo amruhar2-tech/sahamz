@@ -136,12 +136,13 @@ async function main(): Promise<void> {
     if (command === 'compute') {
       const tickerArg = args.find((a) => a.startsWith('--tickers='))
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
-      console.log('computing indicators and forward outcomes\n')
+      console.log('computing indicators, forward outcomes and features\n')
       const started = Date.now()
       const results = await runCompute(pool, { log: (m) => { console.log(m) }, ...(tickers ? { tickers } : {}) })
       const ind = results.reduce((n, r) => n + r.indicatorRows, 0)
       const out = results.reduce((n, r) => n + r.outcomeRows, 0)
-      console.log(`\n${results.length} stocks · ${ind} indicator rows · ${out} outcome rows · ${((Date.now() - started) / 1000).toFixed(1)}s`)
+      const feat = results.reduce((n, r) => n + r.featureRows, 0)
+      console.log(`\n${results.length} stocks · ${ind} indicator rows · ${out} outcome rows · ${feat} feature rows · ${((Date.now() - started) / 1000).toFixed(1)}s`)
       await pool.query('REFRESH MATERIALIZED VIEW CONCURRENTLY base_rates')
       console.log('base_rates refreshed')
       return

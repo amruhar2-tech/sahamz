@@ -1,0 +1,233 @@
+import type { AdjustedBar } from './types.js'
+import type { IndicatorRow } from './indicators/compute.js'
+
+/**
+ * The ten similarity features (HIST-001). See docs/METHODOLOGY.md §3.
+ *
+ * Two things here decide whether the whole product is honest.
+ *
+ * ONE — the percentile mapping is POINT-IN-TIME. The percentile of a value at date t is
+ * its rank among that same stock's values on dates <= t ONLY. Ranking against the full
+ * history includes the future, and that leak is invisible: the numbers stay in [0,1],
+ * the charts look right, and apparent backtest results IMPROVE. `expandingPercentileRank`
+ * streams strictly forward so a future value cannot be reached, structurally rather than
+ * by discipline. HIST-002 hardens and proves this; HIST-006 tries to break it.
+ *
+ * TWO — a feature row exists only where every one of the ten is computable. A missing
+ * row means "not eligible", which is exactly the semantics the similarity search needs,
+ * so there is no null handling in the hot path (docs/DATA_MODEL.md §3). Nothing is
+ * defaulted, forward-filled, or zeroed to make a row appear.
+ *
+ * All inputs are the SPLIT-ADJUSTED series, matching the indicators (METHODOLOGY.md §1).
+ */
+
+/** The ten features of METHODOLOGY.md §3, each in [0,1], plus its bar ordinal. */
+export interface FeatureRow {
+  readonly date: string
+  /** RSI(14)/100 */
+  readonly fMomentum: number
+  /** percentile of close/SMA50 - 1 */
+  readonly fTrendMid: number
+  /** percentile of close/SMA200 - 1 */
+  readonly fTrendLong: number
+  /** percentile of SMA50/SMA200 - 1 */
+  readonly fTrendStruct: number
+  /** percentile of ROC(21) */
+  readonly fRetShort: number
+  /** percentile of ROC(63) */
+  readonly fRetMid: number
+  /** percentile of ln(RVOL) */
+  readonly fVolume: number
+  /** percentile of ATR(14)/close */
+  readonly fVolatility: number
+  /** (close - low252)/(high252 - low252), clamped */
+  readonly fPos52w: number
+  /** (close - BB_lower)/(BB_upper - BB_lower), clamped */
+  readonly fBbPos: number
+  /**
+   * ORDINAL OF THIS BAR IN THE STOCK'S FULL HISTORY, 1-BASED. The first bar ever
+   * recorded for the stock is 1, so METHODOLOGY.md §4 condition 2 — "at least the 500th
+   * bar" — is literally `bar_index >= 500`. It counts price bars, not feature rows:
+   * the 500 exists to give the expanding percentile window enough history to be stable,
+   * and that history is bars, not eligible dates.
+   */
+  readonly barIndex: number
+}
+
+/** The seven features that are percentile-ranked, in vector order. */
+export const RANKED_FEATURES = [
+  'fTrendMid', 'fTrendLong', 'fTrendStruct', 'fRetShort', 'fRetMid', 'fVolume', 'fVolatility',
+] as const
+
+/** All ten, in the order the distance metric uses them (METHODOLOGY.md §3). */
+export const FEATURE_KEYS = [
+  'fMomentum', 'fTrendMid', 'fTrendLong', 'fTrendStruct', 'fRetShort',
+  'fRetMid', 'fVolume', 'fVolatility', 'fPos52w', 'fBbPos',
+] as const
+
+export type FeatureKey = (typeof FEATURE_KEYS)[number]
+
+/**
+ * Expanding-window percentile rank: `count(values <= v among dates <= t) / count(dates <= t)`,
+ * exactly as specified in METHODOLOGY.md §3.1.
+ *
+ * THE WINDOW ENDS AT t AND INCLUDES IT. Including t is what makes the result well
+ * defined on the very first observation (rank 1/1 = 1.0) and keeps every output in
+ * (0, 1] — never 0, which would be indistinguishable from a genuine minimum.
+ *
+ * NULL INPUTS DO NOT JOIN THE POOL and produce a null output. The pool for a feature is
+ * every date <= t at which that raw quantity exists — not every date, and not only the
+ * dates that end up eligible. Ranking only among eligible dates would make the first
+ * eligible row's percentile 1.0 for every feature by construction, which is an artefact,
+ * not a measurement.
+ *
+ * Implementation is a sorted array with binary insertion: forward-only by construction,
+ * so there is no code path by which a value from t+1 can influence the rank at t.
+ */
+export function expandingPercentileRank(values: readonly (number | null)[]): (number | null)[] {
+  const out = new Array<number | null>(values.length).fill(null)
+  const seen: number[] = []
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]
+    if (v == null || !Number.isFinite(v)) continue
+    // Upper bound: the count of stored values <= v. Ties count as "<=", so identical
+    // readings share the same rank rather than depending on insertion order.
+    let lo = 0
+    let hi = seen.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (seen[mid]! <= v) lo = mid + 1
+      else hi = mid
+    }
+    seen.splice(lo, 0, v)
+    // After the insertion, `lo + 1` values are <= v and `seen.length` is the pool size.
+    out[i] = (lo + 1) / seen.length
+  }
+  return out
+}
+
+/** Raw, pre-mapping values of the seven ranked features, aligned 1:1 with the bars. */
+interface RawSeries {
+  readonly fTrendMid: (number | null)[]
+  readonly fTrendLong: (number | null)[]
+  readonly fTrendStruct: (number | null)[]
+  readonly fRetShort: (number | null)[]
+  readonly fRetMid: (number | null)[]
+  readonly fVolume: (number | null)[]
+  readonly fVolatility: (number | null)[]
+}
+
+/** Guards every division and every logarithm. A non-finite feature is not a feature. */
+function ratio(numerator: number | null, denominator: number | null): number | null {
+  if (numerator == null || denominator == null || denominator === 0) return null
+  const v = numerator / denominator
+  return Number.isFinite(v) ? v : null
+}
+
+function clamp01(value: number | null): number | null {
+  if (value == null || !Number.isFinite(value)) return null
+  return value < 0 ? 0 : value > 1 ? 1 : value
+}
+
+/**
+ * Builds the feature rows for one stock's full history.
+ *
+ * `indicators` must be the output of `computeIndicators` for the SAME bars, aligned by
+ * index — passing them in rather than recomputing guarantees the numbers stored in
+ * `features` are the numbers stored in `indicators`, not a second, subtly different
+ * evaluation of the same definitions.
+ */
+export function computeFeatures(
+  bars: readonly AdjustedBar[],
+  indicators: readonly IndicatorRow[],
+): FeatureRow[] {
+  if (bars.length !== indicators.length) {
+    throw new Error(`features: ${bars.length} bars but ${indicators.length} indicator rows`)
+  }
+
+  const n = bars.length
+  const raw: RawSeries = {
+    fTrendMid: new Array<number | null>(n).fill(null),
+    fTrendLong: new Array<number | null>(n).fill(null),
+    fTrendStruct: new Array<number | null>(n).fill(null),
+    fRetShort: new Array<number | null>(n).fill(null),
+    fRetMid: new Array<number | null>(n).fill(null),
+    fVolume: new Array<number | null>(n).fill(null),
+    fVolatility: new Array<number | null>(n).fill(null),
+  }
+  const pos52w = new Array<number | null>(n).fill(null)
+  const bbPos = new Array<number | null>(n).fill(null)
+  const momentum = new Array<number | null>(n).fill(null)
+
+  for (let i = 0; i < n; i++) {
+    const ind = indicators[i]!
+    const close = bars[i]!.saClose
+    if (close <= 0 || !Number.isFinite(close)) continue
+
+    const rsi = ind.rsi14
+    momentum[i] = rsi == null ? null : rsi / 100
+
+    const r1 = ratio(close, ind.sma50)
+    raw.fTrendMid[i] = r1 == null ? null : r1 - 1
+    const r2 = ratio(close, ind.sma200)
+    raw.fTrendLong[i] = r2 == null ? null : r2 - 1
+    const r3 = ratio(ind.sma50, ind.sma200)
+    raw.fTrendStruct[i] = r3 == null ? null : r3 - 1
+
+    raw.fRetShort[i] = ind.roc21
+    raw.fRetMid[i] = ind.roc63
+
+    // ln(RVOL). RVOL is a ratio of volumes, so it is 0 only on a zero-volume bar and
+    // ln(0) is not a volume regime — it is a halted session.
+    const rvol = ind.rvol
+    raw.fVolume[i] = rvol == null || rvol <= 0 ? null : Math.log(rvol)
+
+    raw.fVolatility[i] = ratio(ind.atr14, close)
+
+    // A zero-width 52-week range or a zero-width Bollinger band means position within it
+    // is undefined. Undefined is a missing row, not 0.5 — inventing a midpoint would
+    // put a fabricated number into the distance metric.
+    const { high252, low252, bbUpper, bbLower } = ind
+    pos52w[i] = high252 == null || low252 == null
+      ? null
+      : clamp01(ratio(close - low252, high252 - low252))
+    bbPos[i] = bbUpper == null || bbLower == null
+      ? null
+      : clamp01(ratio(close - bbLower, bbUpper - bbLower))
+  }
+
+  const ranked = {
+    fTrendMid: expandingPercentileRank(raw.fTrendMid),
+    fTrendLong: expandingPercentileRank(raw.fTrendLong),
+    fTrendStruct: expandingPercentileRank(raw.fTrendStruct),
+    fRetShort: expandingPercentileRank(raw.fRetShort),
+    fRetMid: expandingPercentileRank(raw.fRetMid),
+    fVolume: expandingPercentileRank(raw.fVolume),
+    fVolatility: expandingPercentileRank(raw.fVolatility),
+  }
+
+  const out: FeatureRow[] = []
+  for (let i = 0; i < n; i++) {
+    const row = {
+      fMomentum: momentum[i],
+      fTrendMid: ranked.fTrendMid[i],
+      fTrendLong: ranked.fTrendLong[i],
+      fTrendStruct: ranked.fTrendStruct[i],
+      fRetShort: ranked.fRetShort[i],
+      fRetMid: ranked.fRetMid[i],
+      fVolume: ranked.fVolume[i],
+      fVolatility: ranked.fVolatility[i],
+      fPos52w: pos52w[i],
+      fBbPos: bbPos[i],
+    }
+    // Every feature or no row. This is the eligibility rule of METHODOLOGY.md §2/§3 and
+    // it is the only place it is applied.
+    if (FEATURE_KEYS.some((k) => row[k] == null)) continue
+    out.push({
+      date: bars[i]!.date,
+      ...(row as { [K in FeatureKey]: number }),
+      barIndex: i + 1,
+    })
+  }
+  return out
+}

@@ -1,11 +1,12 @@
 import type pg from 'pg'
 import {
-  adjustSeries, computeIndicators, computeOutcomes, HORIZONS,
-  type AdjustedBar, type RawBar,
+  adjustSeries, computeFeatures, computeIndicators, computeOutcomes, HORIZONS,
+  type AdjustedBar, type FeatureRow, type RawBar,
 } from '@sahamz/core'
 
 /**
- * Computes and stores indicators and forward outcomes (IND-003, IND-004).
+ * Computes and stores indicators, forward outcomes and similarity features
+ * (IND-003, IND-004, HIST-001).
  *
  * Reads RAW bars and re-derives the adjusted series in memory rather than reading the
  * stored sa_* columns. Same reason as everywhere else: the raw tape is the source of
@@ -19,6 +20,7 @@ export interface ComputeResult {
   readonly bars: number
   readonly indicatorRows: number
   readonly outcomeRows: number
+  readonly featureRows: number
 }
 
 export async function runCompute(
@@ -45,12 +47,15 @@ export async function runCompute(
 
     const indicators = computeIndicators(bars)
     const outcomes = HORIZONS.flatMap((h) => computeOutcomes(bars, h))
+    // The SAME indicator rows that get stored, so the two tables cannot disagree.
+    const features = computeFeatures(bars, indicators)
 
     const client = await pool.connect()
     try {
       await client.query('BEGIN')
       await writeIndicators(client, stock.id, indicators)
       await writeOutcomes(client, stock.id, outcomes)
+      await writeFeatures(client, stock.id, features)
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK')
@@ -60,8 +65,12 @@ export async function runCompute(
     }
 
     log(`  ${stock.ticker.padEnd(6)} ${String(bars.length).padStart(6)} bars  ` +
-        `${String(indicators.length).padStart(6)} indicator rows  ${String(outcomes.length).padStart(7)} outcome rows`)
-    results.push({ ticker: stock.ticker, bars: bars.length, indicatorRows: indicators.length, outcomeRows: outcomes.length })
+        `${String(indicators.length).padStart(6)} indicator rows  ${String(outcomes.length).padStart(7)} outcome rows  ` +
+        `${String(features.length).padStart(6)} feature rows`)
+    results.push({
+      ticker: stock.ticker, bars: bars.length, indicatorRows: indicators.length,
+      outcomeRows: outcomes.length, featureRows: features.length,
+    })
   }
   return results
 }
@@ -144,6 +153,47 @@ async function writeOutcomes(
          end_up0=EXCLUDED.end_up0, end_up5=EXCLUDED.end_up5, end_up10=EXCLUDED.end_up10,
          end_dn5=EXCLUDED.end_dn5, end_dn10=EXCLUDED.end_dn10,
          end_date=EXCLUDED.end_date, computed_at=now()`,
+      values,
+    )
+  }
+}
+
+/**
+ * Stores the ten similarity features (HIST-001).
+ *
+ * There is deliberately no null handling: `computeFeatures` emits a row only when all
+ * ten are computable, so the NOT NULL columns are the schema restating the eligibility
+ * rule. The unit-range CHECK is the tripwire for a broken percentile mapping — this
+ * writer does not clamp or sanitise on the way in, because a value outside [0,1] means
+ * the ranking is wrong and the write must fail rather than round the evidence away.
+ */
+async function writeFeatures(
+  client: pg.PoolClient, stockId: number, rows: readonly FeatureRow[],
+): Promise<void> {
+  const COLS = 14
+  const CHUNK = 400
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK)
+    const values: unknown[] = []
+    const tuples = chunk.map((r, j) => {
+      const o = j * COLS
+      values.push(stockId, r.date, FEATURE_VERSION,
+        r.fMomentum, r.fTrendMid, r.fTrendLong, r.fTrendStruct, r.fRetShort,
+        r.fRetMid, r.fVolume, r.fVolatility, r.fPos52w, r.fBbPos, r.barIndex)
+      return `(${Array.from({ length: COLS }, (_, k) => `$${o + k + 1}`).join(',')})`
+    })
+    await client.query(
+      `INSERT INTO features (stock_id, date, feature_version,
+         f_momentum, f_trend_mid, f_trend_long, f_trend_struct, f_ret_short,
+         f_ret_mid, f_volume, f_volatility, f_pos_52w, f_bb_pos, bar_index)
+       VALUES ${tuples.join(',')}
+       ON CONFLICT (stock_id, date, feature_version) DO UPDATE SET
+         f_momentum=EXCLUDED.f_momentum, f_trend_mid=EXCLUDED.f_trend_mid,
+         f_trend_long=EXCLUDED.f_trend_long, f_trend_struct=EXCLUDED.f_trend_struct,
+         f_ret_short=EXCLUDED.f_ret_short, f_ret_mid=EXCLUDED.f_ret_mid,
+         f_volume=EXCLUDED.f_volume, f_volatility=EXCLUDED.f_volatility,
+         f_pos_52w=EXCLUDED.f_pos_52w, f_bb_pos=EXCLUDED.f_bb_pos,
+         bar_index=EXCLUDED.bar_index, computed_at=now()`,
       values,
     )
   }
