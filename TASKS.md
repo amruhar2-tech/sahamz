@@ -14,14 +14,14 @@ at any time, and should rather than guess.
 | 0 Foundation | 9 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 6 | **5** | **G2** |
+| 3 Similarity | 7 | **6** | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **25** | |
+| **Total** | **73** | **26** | |
 
 ---
 
@@ -337,12 +337,72 @@ conditions — **including `d + H < q`**.
 > would make clusters uniformly ~5–10% wide, but it is a methodology change and needs an
 > ADR. Relevant to `UI-007`, which will render whatever ranking §8 produces.
 
-**HIST-006** · Leakage tests (features) · **`OPUS`** · deps: HIST-002, 003 · `BACKLOG`
+**HIST-006** · Leakage tests (features) · **`OPUS`** · deps: HIST-002, 003 · `DONE`
 Truncation test, shuffle-future test, analogue-date assertion.
 ✔ **A deliberately leaky variant fails these tests** — demonstrate it, don't assume it.
+> **Closed 2026-09-09.** `packages/core/src/leakage.test.ts`, 14 tests.
+>
+> **The suite runs the whole chain**, not one stage at a time —
+> `bars → indicators → features → candidates → analogues → episodes`. The per-stage
+> suites (`features.leakage.test.ts`, `similarity.test.ts`) both pass while a leak lives
+> in the seam between them, which is why this one exists on top of them.
+>
+> The future is destroyed four ways — **truncated, scaled ×5, reversed, flattened** —
+> and the result for `t` must be identical every time. Analogue *dates* are compared, not
+> counts: a count can coincide, an identity list cannot.
+>
+> **`packages/jobs/src/analogues.ts` is unchanged by all of this**, because the filter it
+> depends on lives in core (`HIST-003`) — which is the point of putting it there.
+
+**HIST-007** · Levels merge threshold — absolute or proportional · **`OPUS`** · deps: HIST-005 · `BACKLOG`
+**Needs an ADR before any code.** `METHODOLOGY.md §8` merges swing prices at
+`1.5 × ATR14` **at current price** — an absolute distance applied to swings from dates
+when the price was a fraction of today's. Measured by `HIST-005` on production: cluster
+width as a share of the level's own price is 4–9% for AAPL and NVDA, 12–19% for TSLA,
+and **68.4% for PLTR**, whose top "level" at 20.22 spans $13.68–$27.50 from 29 touches
+and ranks first at 88% below the current price.
+✔ Decide, in `DECISIONS.md`, between keeping the absolute threshold and moving to a
+proportional one (ATR as a fraction of price **at the swing's own date**) · whichever
+wins, the losing option's measured behaviour is recorded, not deleted · if it changes,
+`METHODOLOGY.md §8` is edited first and `HIST-005` re-run.
+> This is silently-wrong-able, which is why it is `OPUS`: the absolute threshold looks
+> entirely correct on nine of twelve tickers. It only misbehaves where a stock has moved
+> a long way inside the lookback, which is exactly where a user would most want the
+> levels to be right.
 
 > **G2 review** — confirm the leakage suite genuinely tests leakage rather than passing
 > vacuously. Introduce a leak on purpose and watch it fail.
+>
+> **Evidence assembled 2026-09-09. The gate decision is the planner's.**
+>
+> *Does the suite actually fail?* Four leaks were introduced into the **shipped source**
+> — not into a test fixture — and the suite run each time:
+>
+> | Mutation | Tests that failed |
+> |---|---|
+> | `similarity.ts` — condition 4 becomes the obvious `d < q` | **10** |
+> | `features.ts` — percentile ranks against the full history | **14** |
+> | `episodes.ts` — gap measured in calendar days, not trading bars | **7** |
+> | `episodes.ts` — `p̂` weighted by day, not by episode | **2** |
+>
+> Source restored: **233/233 pass**. The last row is the thinnest coverage in the suite
+> and is worth knowing; both failing tests are direct and targeted, but a fifth
+> independent check on `p̂` weighting would not be wasted.
+>
+> *Is it real on real data?* The full pipeline was rebuilt from raw bars, truncated at
+> the query date, for **24 query dates across all 12 tickers**: every analogue set,
+> similarity, `n`, `n_eff` and `p̂` came back **bit-identical**, and **no analogue's
+> outcome window reached the query date**. Separately, feeding the core the leaky
+> `d < q` pool over 48 production searches admitted **1,413** not-yet-closed candidates
+> and the core rejected every one (`HIST-003`).
+>
+> *Is `n_eff` real?* Measured, not asserted: mean `n / n_eff` is **15.0x** over 36
+> production searches and reaches **99x** on PLTR. Under the `n_eff < 10` gate 11 of 36
+> queries are suppressed where raw `n` would have suppressed 2 (`HIST-004`).
+>
+> **Open going into the gate:** `HIST-007` (levels merge threshold — needs an ADR). It
+> does not bear on any G2 criterion; G2 covers leakage and `n_eff`, and levels are
+> neither.
 
 ---
 

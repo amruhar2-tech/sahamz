@@ -69,19 +69,31 @@ Gate **G1 passed** 2026-09-09. Phase 0 and Phase 1 complete: 87,704 real bars fo
 tickers (1980–2026) in Postgres on vps5, all adjustment assertions passing, reconciled
 against Yahoo at 0.00% divergence on the recent 500-day census.
 
-Phase 2 complete. Phase 3 underway: `HIST-001` and `HIST-002` done 2026-09-09.
-Production now holds 87,704 indicator rows, 349,484 outcome rows and **84,691 feature
-rows** at `features-v1`. The point-in-time percentile ranking is in and proved — 348
-stored vectors across all 12 tickers reproduce bit-identically from a dataset truncated
-at their own date, and three deliberately leaky rankers each fail the suite.
+Phase 2 complete. **Phase 3 complete except `HIST-007`** (2026-09-09): `HIST-001`
+through `HIST-006` are `DONE`. Production holds 87,704 indicator rows, 349,484 outcome
+rows and **84,691 feature rows** at `features-v1`.
 
-Next: **`HIST-003`, similarity search** — marked `OPUS`. The trap is `METHODOLOGY.md §4`
-condition 4: the candidate filter is **`d + H < q`**, not the obvious `d < q`. With
-`d < q` an analogue from ten days ago still has an outcome window running into the
-future relative to the query date, which is a direct leak that passes every naive test.
-Same rule live and in backtest, no special cases.
+**G2 evidence is assembled in `TASKS.md`; the gate decision has not been taken.** The
+short version: four leaks introduced into the shipped source each turn the suite red
+(10, 14, 7 and 2 failures), the full pipeline rebuilt from raw bars and truncated at the
+query date is bit-identical for 24 dates across all 12 tickers, and mean `n / n_eff` is
+15.0x — so `n_eff` is doing real work, not decorating.
 
-Two things now exist that `HIST-003` should use rather than rebuild: `outcomes.end_date`
-is stored precisely so condition 4 is a stored-column comparison rather than an
-off-by-one at query time, and `features.bar_index` is 1-based so condition 2 ("at least
-the 500th bar") is literally `bar_index >= 500`.
+Next: **Phase 4, `PROB-001`** — outcome frequency, episode-weighted. Then `PROB-002`
+(`OPUS`), the Wilson interval, whose committed test vectors include the **wrong** answer
+computed on `n` so a regression toward it fails loudly (`METHODOLOGY.md §5.3`).
+
+What already exists and should not be rebuilt:
+- `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
+  `pHatDayWeighted` — the last one carried *only* so the wrong number stays visible.
+  Nothing may publish it as a probability.
+- `packages/jobs/src/analogues.ts` already joins `outcomes` and clusters two flags
+  (`touch_up5`, `end_up0`) as a demonstration. `PROB-001` generalises that to the full
+  horizon × target × metric surface — **`touch` and `end_above` must never share a code
+  path or a field name** (`METHODOLOGY.md §5.1`).
+- `npm run analogues -- --ticker=NVDA --date=2026-09-04` and `npm run levels` both run
+  against production today.
+
+Two open items carried forward, neither blocking: **`FOUND-009`** (a CLI job can run
+against a stale `core` build) and **`HIST-007`** (levels merge threshold — needs an ADR
+before code).
