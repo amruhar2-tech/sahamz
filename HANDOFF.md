@@ -81,20 +81,32 @@ real work, not decorating.
 threshold is now **proportional** to price. Found only by running the engine on real
 data — the absolute form produced a WDC "level" spanning 107% of its own price.
 
-Next: **Phase 4, `PROB-001`** — outcome frequency, episode-weighted. Then `PROB-002`
-(`OPUS`), the Wilson interval, whose committed test vectors include the **wrong** answer
-computed on `n` so a regression toward it fails loudly (`METHODOLOGY.md §5.3`).
+**`PROB-001` closed 2026-09-09.** Outcome frequency now covers the whole surface:
+4 horizons × 9 cells, episode-weighted, `touch ≥ end_above` checked on every call and
+measured clean over 1,120 production pairs.
+
+Next: **`PROB-002`** (`OPUS`), the Wilson interval, whose committed test vectors include
+the **wrong** answer computed on `n` so a regression toward it fails loudly
+(`METHODOLOGY.md §5.3`).
 
 What already exists and should not be rebuilt:
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
   `pHatDayWeighted` — the last one carried *only* so the wrong number stays visible.
   Nothing may publish it as a probability.
-- `packages/jobs/src/analogues.ts` already joins `outcomes` and clusters two flags
-  (`touch_up5`, `end_up0`) as a demonstration. `PROB-001` generalises that to the full
-  horizon × target × metric surface — **`touch` and `end_above` must never share a code
-  path or a field name** (`METHODOLOGY.md §5.1`).
-- `npm run analogues -- --ticker=NVDA --date=2026-09-04` and `npm run levels` both run
-  against production today.
+- `packages/core/src/probability.ts` owns the surface. `outcomeFrequencies(days, H)`
+  returns `{ n, nEff, touch[], endAbove[] }` — **two arrays, two cell types, no merged
+  `probability` field**, and `flag` is `keyof TouchFlags` so serving a touch cell from an
+  ending flag does not compile. `PROB-002` adds the interval **on `nEff`** to each cell;
+  it does not restructure this.
+- Every cell of one horizon carries the same `n` and `n_eff` — episodes depend on the
+  dates and `H`, never on the outcome. That is asserted, and it is why one interval
+  formula applies uniformly across the surface.
+- **`assertTouchDominates` cannot see a touch cell served from its own paired ending
+  flag** — that reads as equality, which is legal. Two tests cover it instead. Do not
+  "simplify" the audit-trail test that compares each cell's episode count against the
+  days whose named flag is true.
+- `npm run analogues -- --ticker=NVDA --date=2026-09-04` prints all four horizons;
+  `--horizon=30` prints one. `npm run levels` also runs against production today.
 
 Nothing is open in Phases 0–3. `FOUND-009` was closed 2026-09-09, so a job now refuses
 to run against a stale `core` build rather than silently using it.

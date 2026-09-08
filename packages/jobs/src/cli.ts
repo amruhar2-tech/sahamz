@@ -5,7 +5,7 @@ import { PgIngestRepository } from '@sahamz/db'
 import { MockProvider, TiingoProvider, YahooReferenceSource, type MarketDataProvider } from '@sahamz/providers'
 import { assessCoverage, formatCoverage } from './coverage.js'
 import { runCompute } from './compute.js'
-import { formatAnalogues, searchAnalogues } from './analogues.js'
+import { formatAnalogues, formatSurface, searchAnalogues, searchAnalogueSurface } from './analogues.js'
 import { computeLevels, formatLevels } from './levels-job.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
@@ -169,20 +169,28 @@ async function main(): Promise<void> {
     if (command === 'analogues') {
       const get = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
       const ticker = get('ticker'), date = get('date')
-      const horizon = Number(get('horizon') ?? 30)
+      const horizonArg = get('horizon')
       if (!ticker || !date) {
         console.error('usage: analogues --ticker=NVDA --date=2026-09-04 [--horizon=30]')
         process.exitCode = 1
         return
       }
-      const lookup = await searchAnalogues(pool, { ticker, queryDate: date, horizon })
-      if (!lookup) {
-        // Not "no matches" — the date itself is not analysable. Different failure,
-        // different message (docs/PRD.md §7: never render a blank where a reason exists).
-        console.error(`${ticker} ${date}: no feature vector — not an eligible date, or unknown ticker`)
-        process.exitCode = 1
+      // Not "no matches" — the date itself is not analysable. Different failure,
+      // different message (docs/PRD.md §7: never render a blank where a reason exists).
+      const unanalysable = `${ticker} ${date}: no feature vector — not an eligible date, or unknown ticker`
+
+      // No --horizon means the whole surface: four horizons, four searches, four
+      // candidate pools (PROB-001). One horizon is still available, because a single
+      // cell is what you want when you are checking one number by hand.
+      if (horizonArg === undefined) {
+        const surface = await searchAnalogueSurface(pool, { ticker, queryDate: date })
+        if (!surface) { console.error(unanalysable); process.exitCode = 1; return }
+        console.log(formatSurface(surface))
         return
       }
+
+      const lookup = await searchAnalogues(pool, { ticker, queryDate: date, horizon: Number(horizonArg) })
+      if (!lookup) { console.error(unanalysable); process.exitCode = 1; return }
       console.log(formatAnalogues(lookup))
       return
     }
@@ -201,7 +209,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=30] | levels [--tickers=A,B]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B]')
     process.exitCode = 1
   } finally {
     await pool.end()

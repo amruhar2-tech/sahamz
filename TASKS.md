@@ -15,13 +15,13 @@ at any time, and should rather than guess.
 | 1 Data | 9 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
-| 4 Probability | 4 | 0 | — |
+| 4 Probability | 4 | **1** | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **73** | **28** | |
+| **Total** | **73** | **29** | |
 
 ---
 
@@ -446,9 +446,74 @@ not deleted · if it changes, `METHODOLOGY.md §8` is edited first and `HIST-005
 
 ## Phase 4 — Probability
 
-**PROB-001** · Outcome frequency · `SONNET` · deps: HIST-004 · `BACKLOG`
+**PROB-001** · Outcome frequency · `SONNET` · deps: HIST-004 · `DONE`
 Touch and end-above, per horizon and target, episode-weighted.
 ✔ **Touch and end-above never share a code path or a field name** · touch ≥ end-above always holds.
+> **Closed 2026-09-09.** `packages/core/src/probability.ts` + 25 tests;
+> `packages/jobs/src/analogues.ts` generalised from its two-flag demonstration.
+> `npm run analogues -- --ticker=NVDA --date=2026-09-04` now prints all four horizons;
+> `--horizon=30` still prints one.
+>
+> **The surface is 4 horizons × 9 cells.** Touch carries ±5% and ±10%; ending carries
+> those four plus **0**, which is `end_up0` and is what the direction score is built on
+> (§6). There is no touch cell at 0 — "did it touch 0%" is not a question.
+>
+> **Separation is structural, not a convention.** Two target tables written out
+> separately, two cell types discriminated by a `metric` literal, two arrays on the
+> result, and two flag interfaces whose keys (`touchUp5` / `endUp5`) cannot collide.
+> There is **no merged `probability` field** for a caller to read without having decided
+> which question it asked. Serving a touch cell from an ending flag is a **compile
+> error**: `flag` is `keyof TouchFlags`, and the attempt produces three TS2322/TS2345s.
+>
+> **What is shared, deliberately, is the episode partition.** Episodes depend on the
+> analogue dates and `H`, never on the outcome, so every cell of one horizon has the same
+> `n` and the same `n_eff` — asserted, because two cells of one horizon that disagree on
+> `n_eff` were clustered over different day sets and are not comparable.
+>
+> **`touch ≥ end_above` is checked on every call**, not only in tests — a day that
+> closed at or beyond the target must have traded there, so the ending flag implies the
+> touch flag on the same row. No tolerance is used and none is needed: the per-episode
+> rates share a denominator and IEEE addition is monotone, so an ordering that holds term
+> by term survives the sum.
+>
+> *Measured on production*, 288 searches over all 12 tickers × 6 dates × 4 horizons =
+> 2,592 cells, **1,120 touch/ending pairs, 0 violations**, mean slack 0.198 and **min
+> slack exactly 0** — equality does occur, so the check is tight rather than trivially
+> satisfied. Mean `n` 197.3, mean `n_eff` 25.0, ratio **7.9x**.
+>
+> **Four mutations, each shown to fail** — the acceptance criteria are not taken on
+> trust:
+>
+> | Mutation | Result |
+> |---|---|
+> | `TOUCH_CELLS` reads `endUp5` | **does not compile** — 3 type errors |
+> | `p̂` weighted by day, not episode (`episodes.ts`) | **3 tests fail** |
+> | touch cells count their paired ending flag, labels unchanged | **2 tests fail** |
+> | *(the same, seen by `assertTouchDominates`)* | **passes** — see below |
+>
+> The third row is the one worth knowing. That substitution compiles, and the runtime
+> dominance guard **cannot** see it: it turns every pair into equality, and equality is
+> legal — a flat series or a single episode legitimately produces it. It is caught in
+> tests two other ways instead, and the limitation is written into the guard's docstring
+> rather than left to be rediscovered: each cell's episode count must match the days
+> whose *named* flag is true, and each target must answer strictly larger somewhere
+> (measured 38, 40, 40, 40 of 40 walks; **0 of 40** under the substitution).
+>
+> The p̂-weighting mutation failing 3 tests here partly answers the G2 note above that
+> "a fifth independent check on `p̂` weighting would not be wasted" — that mutation now
+> fails 5 tests across the repository, not 2.
+>
+> **Nothing is written to `predictions`.** That table requires `probability`, `ci_low`,
+> `ci_high` and `edge`, which are `PROB-002` and `PROB-004`. This task computes and
+> reports the frequencies; it does not publish them.
+>
+> **A naming point for `PROB-002`/`API-00x`, flagged not decided.** `predictions.metric`
+> is `'touch' | 'end_above'` (`DATA_MODEL.md §5`) and that vocabulary is kept. But for a
+> negative target the ending question reads in the target's **own direction** — `end_dn5`
+> is "finished at or **below** −5%" — because that is what the column stores and it is
+> the only pairing under which touch dominates. Every cell therefore carries an explicit
+> `direction`, so nothing downstream has to infer it from a sign, and the UI must not
+> render "end_above −5%" literally.
 
 **PROB-002** · Wilson interval + direction score · **`OPUS`** · deps: PROB-001 · `BACKLOG`
 `METHODOLOGY.md §5.3` and §6, both on `n_eff`.
