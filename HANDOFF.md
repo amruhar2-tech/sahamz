@@ -98,6 +98,5 @@ What already exists and should not be rebuilt:
 - `npm run analogues -- --ticker=NVDA --date=2026-09-04` and `npm run levels` both run
   against production today.
 
-One open item carried forward, not blocking: **`FOUND-009`** — a CLI job can run against
-a stale `core` build. `npm run check:all` builds first so the documented workflow is
-safe; running a job on its own is not.
+Nothing is open in Phases 0–3. `FOUND-009` was closed 2026-09-09, so a job now refuses
+to run against a stale `core` build rather than silently using it.

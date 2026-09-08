@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import pg from 'pg'
 import { PgIngestRepository } from '@sahamz/db'
 import { MockProvider, TiingoProvider, YahooReferenceSource, type MarketDataProvider } from '@sahamz/providers'
@@ -8,6 +10,7 @@ import { computeLevels, formatLevels } from './levels-job.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
+import { assertFreshBuild } from './build-guard.js'
 
 /** CLI for the data pipeline. Commands: seed | ingest. */
 
@@ -39,6 +42,19 @@ async function seed(pool: pg.Pool): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  // FOUND-009. Before anything touches the database: these jobs import @sahamz/* from
+  // dist/, so an unbuilt edit to packages/core would compute with the old code and
+  // write the result to production. Checked here rather than in an npm `pre` script,
+  // because a direct `npx tsx .../cli.ts` walks past those.
+  try {
+    assertFreshBuild(resolve(dirname(fileURLToPath(import.meta.url)), '../../'))
+  } catch (error) {
+    // The message is the whole point of this failure; a stack trace pointing at the
+    // guard tells the reader nothing about what they need to do.
+    console.error((error as Error).message)
+    process.exit(1)
+  }
+
   const [command, ...args] = process.argv.slice(2)
   const pool = new pg.Pool({ connectionString: requireEnv('DATABASE_URL'), max: 4 })
 

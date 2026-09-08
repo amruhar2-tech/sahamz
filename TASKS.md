@@ -11,7 +11,7 @@ at any time, and should rather than guess.
 
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
-| 0 Foundation | 9 | **8** | — |
+| 0 Foundation | 9 | **9** | — |
 | 1 Data | 9 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
@@ -21,7 +21,7 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **73** | **27** | |
+| **Total** | **73** | **28** | |
 
 ---
 
@@ -70,7 +70,7 @@ recomputes every token ratio against `--bg`.
 fixtures, including the seven golden splits and known-bad rows for validator tests.
 ✔ Full pipeline runs offline. **Fixtures are real recorded data, never invented numbers.**
 
-**FOUND-009** · A job must never run against a stale `core` build · `SONNET` · deps: 001 · `BACKLOG`
+**FOUND-009** · A job must never run against a stale `core` build · `SONNET` · deps: 001 · `DONE`
 `@sahamz/core` resolves to `dist/`, so `npm run compute` after editing `packages/core`
 silently computes with the **old** code and writes the result to production. Vitest
 imports core by relative path and therefore cannot see the problem — the tests are green
@@ -78,13 +78,27 @@ on the new code while the job runs the old.
 ✔ A job run against an out-of-date `dist` either rebuilds first or **fails loudly** ·
 never computes silently with stale code · demonstrate it: edit core, run the job without
 building, watch it refuse.
-> Found 2026-09-09 during `HIST-002`, where it made a leakage probe report a clean
-> result that was not real. `npm run check:all` builds first, so the documented workflow
-> is safe and no production data is known to be affected — the trap is running a job on
-> its own. Approaches, in the implementer's judgement: a `pre*` script per job, a
-> `development` export condition pointing tsx at `src`, or an mtime staleness check.
-> The `pre*` script is the smallest change; the export condition removes the class of
-> bug entirely and is worth the larger diff if it does not disturb the built API image.
+> **Closed 2026-09-09.** `packages/jobs/src/build-guard.ts`, 15 tests. Every CLI command
+> calls `assertFreshBuild()` before it opens a connection.
+>
+> **A `pre*` npm script was rejected as the fix.** `precompute` fires for
+> `npm run compute` and is walked straight past by
+> `npx tsx packages/jobs/src/cli.ts compute` — which is how these jobs actually get run
+> while developing, and is how the original bug was hit. The guard has to sit where the
+> job does, so it is a runtime check.
+>
+> **It refuses rather than rebuilding.** An implicit rebuild fixes the symptom and hides
+> the cause, and a job that occasionally takes twenty silent extra seconds is its own
+> small mystery. The message names the stale package, both timestamps, `npm run typecheck`
+> and this task. No environment-variable escape hatch — that is how this comes back.
+>
+> Test files are excluded from the source side, because `tsc --build` does not emit for
+> them and a guard that fires on every touched test gets an escape hatch added within a
+> week. A tree with no `src` — a built image — passes.
+>
+> Demonstrated end to end: fresh build runs; `touch packages/core/src/features.ts` then
+> the same job **exits 1** with the message, via `npx tsx` and via `npm run` alike;
+> `npm run typecheck` restores it.
 
 ---
 
