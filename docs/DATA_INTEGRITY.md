@@ -316,6 +316,47 @@ Every run is a row in `reconciliation_runs`: sample size, divergence count, wors
 divergence with its date, and outcome. Full history kept — a rising divergence rate is
 an early warning that a feed is degrading.
 
+### The rate is split by regime, because the sample is deliberately unbalanced
+
+The sample is ~500 recent days (a **census** — every trading day) plus 200 drawn from
+decades of older history. An old bar is therefore roughly 40× over-represented, and
+judging both at one threshold turns a handful of 1990s vendor disagreements into a
+failing grade: WDC has 8 bad bars from 1994–96, which is 4% of its older sample but
+**0.08% of its 9,995-bar history**.
+
+So two thresholds. Recent divergence must be under **0.5%** — that window is unbiased
+and recent data should be near-perfect. Older divergence must be under **10%** — only
+*systematic* old divergence condemns a ticker. GOOGL's convention difference hits 55% of
+its older sample; WDC's noise hits 4%.
+
+### Results of the first full reconciliation, 2026-09-09
+
+**Every one of the 12 tickers showed 0.00% divergence across the recent 500-day census.**
+Two findings came out of the older sample:
+
+1. **GOOGL, 55% of older sample.** The ADR-013 convention difference — a ~0.2% constant
+   offset on all pre-2014 bars. Constant over a contiguous span, so it cancels in every
+   return and ratio. Investigated, acknowledged with a reason, ticker restored to `OK`.
+2. **Six isolated bad bars in Tiingo**, which is what this whole exercise is for:
+
+   | | field | ours | Yahoo | |
+   |---|---|---|---|---|
+   | AMZN 2001-09-21 | `open` | 0.3860 | 0.3475 | equals our own high; post-9/11 reopening |
+   | META 2016-06-02 | `high` | **135.60** | 119.44 | day closed at 118.93 |
+   | WDC 1996-05-01 | `high` | | | +5.0% |
+   | WDC 1996-06-27 | `close` | | | +6.2% |
+   | WDC 1996-07-31 | `low` | | | +6.1% |
+   | WDC 1996-10-25 | `low` | | | +7.5% |
+
+   META's matters most: `sa_high` drives **probability of touch**, so a phantom 135.60
+   would report "touched +5%" on a day it did not. No internal assertion could have
+   found this — the bar is perfectly self-consistent, just wrong.
+
+**A ticker is condemned only for systematic divergence.** An isolated bad bar becomes a
+date-level `BLOCKING` event instead; disabling META's entire 3,595-bar history over one
+bar would be wildly disproportionate. Excluding the flagged *bars* from analysis is
+`DATA-010`.
+
 ---
 
 ## 6. Delayed quotes

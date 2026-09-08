@@ -21,7 +21,9 @@
     "dev": "npm run dev -w @sahamz/web",
     "seed:stocks": "tsx packages/jobs/src/cli.ts seed",
     "ingest": "tsx packages/jobs/src/cli.ts ingest",
-    "rederive": "tsx packages/jobs/src/cli.ts rederive"
+    "rederive": "tsx packages/jobs/src/cli.ts rederive",
+    "coverage": "tsx packages/jobs/src/cli.ts coverage",
+    "reconcile": "tsx packages/jobs/src/cli.ts reconcile"
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",

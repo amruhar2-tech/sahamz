@@ -213,3 +213,77 @@ can always look useful.
 **This number is allowed to be bad. It is not allowed to be hidden.** It has a database
 column (`backtest_metrics.mean_edge`), an API field, a UI slot, and a task (`PERF-003`),
 specifically so that dropping it requires deliberately deleting all four.
+
+---
+
+### ADR-013 · `split_adj` adjusts for share-count events, not just reported splits
+**Accepted** · 2026-09-09 · *Found by reconciliation, which is the point of reconciliation.*
+
+Alphabet's April 2014 Class C distribution gave holders one Class C share per Class A
+share. Tiingo reports it as `divCash = 567.97` against a `close` of 571.50 — a
+**stock** distribution wearing a cash dividend's clothing. Yahoo reports the same event
+as a 2:1 split.
+
+Adjusting only for `splitFactor` therefore left a **phantom −49.65% day** in GOOGL's
+split-adjusted series. Since `METHODOLOGY.md §1` uses `split_adj` for indicators,
+features and price-path outcomes, every RSI, ATR and touch-probability around April 2014
+was being computed off a crash that never economically happened — and the similarity
+engine would have found "analogues" of it.
+
+**Decision.** `split_adj` exists for *price-path continuity*, so it adjusts for anything
+that changes the share count: reported splits **and** stock distributions. Ordinary cash
+dividends stay out — those are a real, if small, price drop the market actually
+experienced. The correction takes GOOGL's 2014-04-03 from −49.65% to **+0.39%**, which
+is the true economic return.
+
+**Threshold, calibrated against the whole dataset rather than chosen.** Ranking every
+bar with `divCash > 0` by `divCash / close` gives three regimes with two enormous gaps:
+
+| | ratio | |
+|---|---|---|
+| GOOGL 2014-04-03 | **0.9938** | 1-for-1 Class C distribution |
+| MSFT 2004-11-15 | **0.1124** | the $3.08 special **cash** dividend |
+| all 87,702 others | **≤ 0.0169** | ordinary dividends |
+
+`0.5` sits in the wider gap with an 8× margin below and 2× above.
+
+**The first attempt was wrong, and reconciliation caught it.** It used 10% of the
+*prior* close, which swept up MSFT's special dividend and silently rescaled MSFT's entire
+1986–2004 history by a constant 0.8989. Nothing in the internal assertions could see
+this — the series was perfectly self-consistent, just wrong. The Yahoo comparison
+returned 113 divergences all sharing that identical constant ratio, which is what made
+it findable. Measuring against the *same-day* close is what separates the regimes: a
+1-for-1 distribution makes `divCash ≈ close`.
+
+**Known limitation, accepted.** We derive the factor as `(close + divCash) / close`
+= 1.9938, from the provider's own reported value. The true share ratio was exactly 2.0,
+which is what Yahoo uses, so our pre-2014 GOOGL levels sit ~0.2% below theirs. This is a
+**constant scale factor over a contiguous span**, so it cancels in every return, ratio
+and normalised indicator — the analytics are unaffected. Only the one cross-boundary
+day differs (+0.39% ours vs +0.70% theirs), and ours is the one consistent with the
+provider's own valuation of the distribution. Reconciliation flags the ~110 affected
+GOOGL dates; they are acknowledged rather than suppressed.
+
+**Alternatives rejected.** Rounding the implied factor to a "plausible" ratio (fragile,
+and absorbs real market movement into the adjustment). Deriving it from the price move
+(circular — it would erase the day's genuine return). Switching GOOGL to a provider that
+reports the event as a split (does not generalise, and gives up the auditability that
+ADR-001 was chosen for).
+
+---
+
+### ADR-014 · A failing reconciliation is confirmed before it is acted on
+**Accepted** · 2026-09-09
+
+Yahoo is an undocumented endpoint and is not stable between calls. During development
+MSFT returned 0 close divergences on one run and 113 on the next, against unchanged
+stored data.
+
+**Decision.** A `FAILED` verdict triggers one re-fetch. If both fetches agree, the
+divergence is real and the ticker is marked `RECONCILIATION_FAILED`. If they disagree,
+the reference is unstable for that run and the result becomes `SKIPPED` — **never
+silently promoted to `PASSED`**. A checker that disagrees with itself cannot condemn a
+ticker, and it also cannot clear one.
+
+This is why `SKIPPED` is a first-class status rather than an error: absence of a
+comparison is not evidence of agreement.

@@ -111,6 +111,84 @@ describe('crossCheckAgainstProvider — two independent computations must agree'
   })
 })
 
+/**
+ * ADR-013. Alphabet's 2014 Class C distribution is reported by Tiingo as
+ * divCash = 567.97 against a 1135.10 close — a stock distribution wearing a dividend's
+ * clothing. Adjusting only for splitFactor left a phantom -49.65% day in the
+ * split-adjusted series, which indicators and touch-probabilities read as a real crash.
+ *
+ * Found by reconciliation against Yahoo, which treats the same event as a 2:1 split.
+ */
+describe('stock distributions reported as large dividends', () => {
+  it('removes the phantom crash from the split-adjusted series', () => {
+    const series = adjustSeries([
+      bar({ date: '2014-04-02', close: 1135.10 }),
+      bar({ date: '2014-04-03', close: 571.50, divCash: 567.97166850 }),
+      bar({ date: '2014-04-04', close: 545.25 }),
+    ])
+    const before = series[0]!, event = series[1]!
+    // The economic return is (571.50 + 567.97) / 1135.10 - 1 = +0.38%, not -49.65%.
+    expect(event.saClose / before.saClose - 1).toBeCloseTo(0.0038, 3)
+  })
+
+  it('leaves an ordinary cash dividend out of the split-adjusted series', () => {
+    // 1% of price: a real dividend, and a real (small) price drop the market saw.
+    const series = adjustSeries([
+      bar({ date: '2026-01-02', close: 100 }),
+      bar({ date: '2026-01-05', close: 99, divCash: 1 }),
+    ])
+    expect(series[0]!.saClose).toBeCloseTo(100, 9)      // untouched by the dividend
+    expect(series[0]!.taClose).toBeCloseTo(99, 9)       // total-return series adjusts it
+  })
+
+  it('does not adjust the same event twice', () => {
+    const series = adjustSeries([
+      bar({ date: '2014-04-02', close: 1135.10 }),
+      bar({ date: '2014-04-03', close: 571.50, divCash: 567.97166850 }),
+    ])
+    // saClose and taClose must land on the same factor: the distribution is a
+    // share-count event, so the total-return series must not also apply it as a dividend.
+    expect(series[0]!.saClose).toBeCloseTo(series[0]!.taClose, 6)
+  })
+
+  it('passes verification — the distribution is not a continuity break', () => {
+    const series = adjustSeries([
+      bar({ date: '2014-04-01', close: 1134.89 }),
+      bar({ date: '2014-04-02', close: 1135.10 }),
+      bar({ date: '2014-04-03', close: 571.50, divCash: 567.97166850 }),
+      bar({ date: '2014-04-04', close: 545.25 }),
+    ])
+    expect(verifyAdjustment(series)).toEqual([])
+  })
+
+  /**
+   * The threshold is calibrated against the whole dataset, and this is the case that
+   * proves it must be: MSFT's November 2004 special dividend was $3.08 on a $27.39
+   * close — 11% of price, and unambiguously CASH. An earlier 10%-of-prior-close
+   * threshold swept it up and rescaled MSFT's entire 1986-2004 history by 0.8989.
+   */
+  it('treats MSFT 2004 $3.08 special dividend as cash, not a share-count event', () => {
+    const series = adjustSeries([
+      bar({ date: '2004-11-12', close: 27.39 }),
+      bar({ date: '2004-11-15', close: 27.39, divCash: 3.08 }),
+    ])
+    expect(series[0]!.saClose).toBeCloseTo(27.39, 9)   // split-adjusted: untouched
+    expect(series[0]!.taClose).toBeLessThan(27.39)     // total-return: adjusted
+  })
+
+  it('separates the three real regimes with margin', () => {
+    // ordinary dividend (<=1.7% observed) -> cash
+    const ordinary = adjustSeries([bar({ date: '2026-01-02', close: 100 }), bar({ date: '2026-01-05', close: 100, divCash: 1.7 })])
+    expect(ordinary[0]!.saClose).toBeCloseTo(100, 9)
+    // special cash dividend (11% observed) -> still cash
+    const special = adjustSeries([bar({ date: '2026-01-02', close: 100 }), bar({ date: '2026-01-05', close: 100, divCash: 11 })])
+    expect(special[0]!.saClose).toBeCloseTo(100, 9)
+    // 1-for-1 stock distribution (99% observed) -> share-count event
+    const distribution = adjustSeries([bar({ date: '2026-01-02', close: 200 }), bar({ date: '2026-01-05', close: 100, divCash: 99 })])
+    expect(distribution[0]!.saClose).toBeLessThan(200)
+  })
+})
+
 describe('adjustSeries — properties', () => {
   it('is idempotent in the sense that re-deriving from raw gives the same answer', () => {
     const raw = load('nvda-split-2024.json')

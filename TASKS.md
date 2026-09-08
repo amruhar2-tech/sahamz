@@ -12,7 +12,7 @@ at any time, and should rather than guess.
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
 | 0 Foundation | 8 | **8** | — |
-| 1 Data | 8 | 5 (+1 REVIEW) | **G1** |
+| 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | 0 | — |
 | 3 Similarity | 6 | 0 | **G2** |
 | 4 Probability | 4 | 0 | — |
@@ -21,7 +21,7 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **69** | **13** | |
+| **Total** | **71** | **16** | |
 
 ---
 
@@ -101,21 +101,28 @@ split row.** Never round a split factor (AAPL 2014 is `7.000007`).
 ✔ **Re-running changes zero rows (checksum before/after)** · interrupted run leaves no partial ticker · run recorded with counts and timing.
 ✔ **A new split in a daily run triggers full-history re-derivation of `cum_*_factor`**, not just the appended bars. Test: ingest history up to the day before a known split, then ingest the split day, then assert factor continuity across the *whole* series. Appending naively leaves every older bar wrong by the split factor while `raw` stays correct — so charts look fine and every return statistic is silently broken. See `DATA_INTEGRITY.md §3`.
 
-**DATA-006** · Trading calendar + coverage · `SONNET` · deps: DATA-005 · `BACKLOG`
+**DATA-006** · Trading calendar + coverage · `SONNET` · deps: DATA-005 · `DONE`
 Derived calendar (`§4.4`); per-ticker coverage; `<99.5%` → `INCOMPLETE`.
 ✔ Analysis queries exclude non-`OK` tickers · **adding a ticker is a DB row + one ingest, no code change** (test it).
 
-**DATA-007** · Yahoo reconciliation · `SONNET` · deps: DATA-005 · `BACKLOG`
+**DATA-007** · Yahoo reconciliation · `SONNET` · deps: DATA-005 · `DONE`
 `DATA_INTEGRITY.md §5` — seeded sampling, ratio-based adjusted comparison, thresholds,
 `reconciliation_runs`.
 ✔ Injected 1% divergence is caught · Yahoo down → `SKIPPED`, never a false pass · **compares adjusted-ratio change, not absolute adjClose**.
 
-**DATA-008** · Backfill 12 tickers · `SONNET` · deps: DATA-006, 007 · `REVIEW`
+**DATA-008** · Backfill 12 tickers · `SONNET` · deps: DATA-006, 007 · `DONE`
 ✔ All 12 `OK` · full history · zero unacknowledged blocking flags · reconciliation passed or every divergence individually explained in the log.
-> **REVIEW.** Backfill done and verified: 87,704 bars, 12/12 `OK`, 0 quarantined, 0
-> unacknowledged blocking flags, all seven SQL assertions PASS, and a third consecutive
-> run changed **0 rows**. Still open: DATA-007 reconciliation has not run, so the
-> independent cross-check against Yahoo is outstanding. G1 is not passed until it does.
+> **Closed 2026-09-09.** 87,704 bars, 12/12 `OK`, 0 quarantined, all seven SQL assertions
+> PASS, a repeat run changes **0 rows**, and reconciliation against Yahoo shows
+> **0.00% divergence on the recent 500-day census for every ticker**.
+
+**DATA-010** · Exclude flagged bars from analysis · `SONNET` · deps: DATA-007 · `BACKLOG`
+Reconciliation found six isolated bad bars in Tiingo (see `DATA_INTEGRITY.md §5`).
+Today a date-level `BLOCKING` event is recorded but nothing downstream reads it.
+✔ A bar with an unacknowledged blocking event is excluded from indicators, features and outcomes · the exclusion is visible on `/data` · a ticker is NOT disabled wholesale for one bad bar.
+> META 2016-06-02 carries a phantom high of 135.60 against a 118.93 close. `sa_high`
+> drives probability-of-touch, so until this ships that bar can report "touched +5%" on
+> a day it did not.
 
 **DATA-009** · Account-wide rate limiter · `SONNET` · deps: DATA-001 · `BACKLOG`
 Persist the token bucket (a `provider_requests` table) so the limit spans processes.

@@ -1,6 +1,8 @@
 import pg from 'pg'
 import { PgIngestRepository } from '@sahamz/db'
-import { MockProvider, TiingoProvider, type MarketDataProvider } from '@sahamz/providers'
+import { MockProvider, TiingoProvider, YahooReferenceSource, type MarketDataProvider } from '@sahamz/providers'
+import { assessCoverage, formatCoverage } from './coverage.js'
+import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
 
@@ -92,7 +94,45 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B]')
+    if (command === 'coverage') {
+      const { rows } = await pool.query<{ ticker: string; dates: string[] }>(
+        `SELECT s.ticker, array_agg(to_char(b.date,'YYYY-MM-DD') ORDER BY b.date) AS dates
+           FROM stocks s JOIN price_bars b ON b.stock_id = s.id
+          GROUP BY s.ticker ORDER BY s.ticker`,
+      )
+      const report = assessCoverage(rows.map((r) => ({ ticker: r.ticker, dates: r.dates })))
+      console.log(formatCoverage(report))
+
+      // Persist the verdict: analysis filters on status='OK', so a ticker with holes
+      // stops being analysed automatically.
+      for (const c of report.coverage) {
+        await pool.query(`UPDATE stocks SET status = $2, updated_at = now() WHERE ticker = $1`,
+          [c.ticker, c.status])
+      }
+      const incomplete = report.coverage.filter((c) => c.status === 'INCOMPLETE')
+      console.log(`\n${report.coverage.length - incomplete.length} OK, ${incomplete.length} INCOMPLETE`)
+      if (incomplete.length > 0) process.exitCode = 1
+      return
+    }
+
+    if (command === 'reconcile') {
+      const tickerArg = args.find((a) => a.startsWith('--tickers='))
+      const tickers = tickerArg?.slice('--tickers='.length).split(',')
+      // 24 months of daily comparison plus a seeded sample of older history.
+      const recentFrom = new Date(Date.now() - 730 * 86_400_000).toISOString().slice(0, 10)
+      console.log(`reconcile against yahoo · daily from ${recentFrom} + 200 seeded older dates\n`)
+      const results = await runReconciliation(pool, new YahooReferenceSource(), {
+        recentFrom, log: (m) => { console.log(m) }, ...(tickers ? { tickers } : {}),
+      })
+      console.log(formatReconciliation(results))
+      const failed = results.filter((r) => r.status === 'FAILED')
+      const skipped = results.filter((r) => r.status === 'SKIPPED')
+      console.log(`\n${results.length - failed.length - skipped.length} passed, ${failed.length} failed, ${skipped.length} skipped`)
+      if (failed.length > 0) process.exitCode = 1
+      return
+    }
+
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile')
     process.exitCode = 1
   } finally {
     await pool.end()

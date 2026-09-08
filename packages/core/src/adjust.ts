@@ -16,6 +16,44 @@ import type { AdjustedBar, RawBar } from './types.js'
  *   ta_close -> return statistics only                      (split + dividend adjusted)
  */
 
+/**
+ * A "dividend" worth more than this fraction of the SAME-DAY close is not a cash
+ * dividend — it is a stock distribution that changed the share count. See ADR-013.
+ *
+ * CALIBRATED AGAINST THE FULL DATASET, not chosen by intuition. Every bar in the
+ * universe with divCash > 0, ranked by divCash/close:
+ *
+ *   GOOGL 2014-04-03   0.9938   1-for-1 Class C distribution  <- share-count event
+ *   MSFT  2004-11-15   0.1124   the $3.08 special CASH dividend
+ *   everything else   <=0.0169   ordinary dividends
+ *
+ * Three regimes, two enormous gaps. 0.5 sits in the wider one with an 8x margin below
+ * and a 2x margin above.
+ *
+ * The first attempt used 0.10 against the PRIOR close, which swept up MSFT's special
+ * dividend and silently rescaled its entire 1986-2004 history by 0.8989. Reconciliation
+ * against Yahoo caught it: 113 divergences, all with that identical constant ratio.
+ * A 1-for-1 distribution makes divCash approximately equal to the same-day close, so
+ * measuring against that close — not the prior one — is what makes the regimes separate.
+ */
+export const STOCK_DISTRIBUTION_THRESHOLD = 0.5
+
+/**
+ * The share-count factor for a bar: its reported split, times any implied factor from a
+ * stock distribution.
+ *
+ * sa_* exists for PRICE-PATH CONTINUITY, so it must adjust for anything that changes the
+ * share count — splits and stock distributions alike. Cash dividends stay out: those are
+ * a real, small price drop that the market actually experienced.
+ */
+export function shareCountFactor(bar: RawBar, _priorClose?: number | undefined): number {
+  if (bar.divCash <= 0 || bar.close <= 0) return bar.splitFactor
+  if (bar.divCash / bar.close <= STOCK_DISTRIBUTION_THRESHOLD) return bar.splitFactor
+  // Implied from the provider's own reported value, not from the price move — so the
+  // day's genuine return survives the adjustment instead of being absorbed by it.
+  return bar.splitFactor * ((bar.close + bar.divCash) / bar.close)
+}
+
 /** Bars must be ascending by date and cover the full history to the present. */
 export function adjustSeries(bars: readonly RawBar[]): AdjustedBar[] {
   if (bars.length === 0) return []
@@ -52,8 +90,11 @@ export function adjustSeries(bars: readonly RawBar[]): AdjustedBar[] {
       cumTotalFactor: totalF,
     }
 
-    // Update for the NEXT (older) bar.
-    splitF = splitF / bar.splitFactor
+    // Update for the NEXT (older) bar. Uses the share-count factor, not the raw
+    // splitFactor, so a stock distribution reported as a large divCash is handled.
+    const prevClose = i > 0 ? bars[i - 1]!.close : undefined
+    const shareFactor = shareCountFactor(bar, prevClose)
+    splitF = splitF / shareFactor
 
     // Dividend adjustment, applied to bars strictly older than the ex-date. The
     // standard back-adjustment scales prior prices by (1 - div/prevClose): a holder of
@@ -63,10 +104,14 @@ export function adjustSeries(bars: readonly RawBar[]): AdjustedBar[] {
     // prevClose is the close of the bar BEFORE the ex-date, which in a newest->oldest
     // walk is the bar we are about to visit.
     const prev = i > 0 ? bars[i - 1]! : undefined
-    if (bar.divCash > 0 && prev !== undefined && prev.close > 0) {
+    if (bar.divCash > 0 && prev !== undefined && prev.close > 0
+        && bar.divCash / bar.close <= STOCK_DISTRIBUTION_THRESHOLD) {
+      // Ordinary cash dividend.
       totalF = (totalF / bar.splitFactor) * (1 - bar.divCash / (prev.close * bar.splitFactor))
     } else {
-      totalF = totalF / bar.splitFactor
+      // No dividend, or a stock distribution already handled by shareCountFactor.
+      // Double-counting it here would adjust the same event twice.
+      totalF = totalF / shareFactor
     }
   }
 
@@ -111,19 +156,25 @@ export function verifyAdjustment(bars: readonly AdjustedBar[], tolerance = 1e-9)
       const prev = bars[i - 1]!
       const prevRatio = prev.saClose / prev.close
 
-      if (bar.splitFactor === 1) {
-        // 1. Factor continuity: the ratio may change ONLY on a split date.
+      const isDistribution = bar.divCash > 0 && bar.close > 0
+        && bar.divCash / bar.close > STOCK_DISTRIBUTION_THRESHOLD
+
+      if (bar.splitFactor === 1 && !isDistribution) {
+        // 1. Factor continuity: the ratio may change ONLY on a share-count event.
         //    This single assertion catches nearly every adjustment bug.
         if (Math.abs(ratio - prevRatio) > tolerance) {
           push('factor_continuity', bar.date,
             `ratio moved ${prevRatio} -> ${ratio} on a non-split bar`)
         }
       } else {
-        // 2. Split magnitude: on a split bar the ratio changes by exactly splitFactor.
+        // 2. Share-count magnitude: on a split OR distribution bar the ratio changes by
+        //    exactly the share-count factor. Comparing against splitFactor alone would
+        //    flag every stock distribution, whose reported splitFactor is 1.
+        const expected = shareCountFactor(bar, prev.close)
         const jump = ratio / prevRatio
-        if (Math.abs(jump - bar.splitFactor) > 1e-6) {
+        if (Math.abs(jump - expected) / expected > 1e-6) {
           push('split_magnitude', bar.date,
-            `ratio jumped ${jump}, expected splitFactor ${bar.splitFactor}`)
+            `ratio jumped ${jump}, expected share-count factor ${expected}`)
         }
       }
     }
