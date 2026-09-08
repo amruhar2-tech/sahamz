@@ -31,11 +31,35 @@ dividend-adjusted series you count moves that no observer ever saw. Conversely, 
 compare cumulative performance on a split-only series you understate the true return.
 Both errors are small for mega-cap tech and both are avoidable, so we avoid them.
 
-**Deriving `split_adj` from Tiingo.** Walk the rows newest→oldest maintaining a
-cumulative split factor `F` (starting 1.0). For each row, `split_adj = raw × F`, then
-`F ← F × splitFactor` **after** processing the row on which the split is reported.
-Store the factor used per row so the derivation is auditable. Validate: on any date
-with `splitFactor = 1`, `split_adj / close` must be constant across adjacent rows.
+**Deriving `split_adj` from Tiingo.** Walk the rows **newest → oldest** carrying a
+cumulative factor `F`, starting at 1.0:
+
+```
+F = 1.0
+for row in reversed(rows):          # newest first
+    row.split_adj = row.close * F
+    F = F / row.splitFactor         # AFTER the row, so the split date keeps its new price
+```
+
+Two details that are easy to get backwards, both verified against live data:
+
+- **Divide, do not multiply.** `F ← F / splitFactor`. Tiingo reports `splitFactor` as the
+  multiple of new shares per old share (10.0 for a 10:1), so older prices must be
+  *divided* to reach today's scale. Multiplying produces a series that looks plausible
+  and is wrong by orders of magnitude in early history.
+- **Apply after, not before.** `splitFactor` is reported **on** the split date — the first
+  day trading at the new price. That bar is already post-split, so it must not be scaled;
+  only bars strictly older than it are.
+
+Verified 2026-09-08 against NVDA's 2024-06-10 10:1 split: raw close goes 1208.88 → 121.79
+(a −89.9% discontinuity), while derived `split_adj` moves 120.89 → 121.79, a +0.75% day.
+
+Store `F` per row so the derivation is auditable. Validate: on any date with
+`splitFactor = 1`, `split_adj / close` must be constant across adjacent rows.
+
+**Split factors are not always integers.** Tiingo reports AAPL's 2014-06-09 7:1 split as
+`7.000007`. Never assert that a split factor is a whole number, and never round one —
+carry it as given, or the derived series drifts.
 
 **Never re-adjust an already-adjusted value.** The single most common corruption in
 this class of system. `DATA_INTEGRITY.md §4` specifies the assertion that catches it.

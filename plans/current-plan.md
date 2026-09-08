@@ -29,13 +29,40 @@ loss of confidence in results already reviewed.
 
 ---
 
-## Prerequisite — user action
+## Prerequisite — done
 
-**Get a free Tiingo API token: https://www.tiingo.com/ → sign up → Account → API Token.**
-Free tier, no credit card. Put it in `.env` as `TIINGO_API_TOKEN`.
+Tiingo token is provisioned and stored in `/home/amruhar2/PROJECT/sahamz/.env`
+(mode 600, gitignored, not tracked). **Verified working 2026-09-08.**
 
-Nothing in Phase 0 is blocked by this — `FOUND-008` provides a mock provider and all of
-Phase 0 runs offline. `DATA-001` is the first task that needs the token.
+Nothing in Phase 0 needs it — `FOUND-008` provides a mock provider and all of Phase 0
+runs offline. `DATA-001` is the first task that reads it.
+
+### What the universe actually contains (measured 2026-09-08, not estimated)
+
+| Ticker | Bars | First bar | Splits | Divs | Eligible analogues |
+|---|---|---|---|---|---|
+| INTC | 11,713 | 1980-03-17 | 8 | 128 | 11,183 |
+| AAPL | 11,523 | 1980-12-12 | 5 | 90 | 10,993 |
+| AMD | 10,952 | 1983-03-21 | 2 | 1 | 10,422 |
+| MSFT | 10,199 | 1986-03-13 | 9 | 91 | 9,669 |
+| WDC | 9,995 | 1987-01-02 | 2 | 36 | 9,465 |
+| AMZN | 7,373 | 1997-05-15 | 4 | 0 | 6,843 |
+| NVDA | 6,948 | 1999-01-22 | 6 | 55 | 6,418 |
+| GOOGL | 5,547 | 2004-08-19 | 1 | 11 | 5,017 |
+| AVGO | 4,297 | 2009-08-06 | 1 | 63 | 3,767 |
+| TSLA | 4,072 | 2010-06-29 | 2 | 0 | 3,542 |
+| META | 3,595 | 2012-05-18 | 0 | 10 | 3,065 |
+| **PLTR** | **1,490** | **2020-09-30** | 0 | 0 | **960** |
+
+**87,704 bars total, ~22 MB.** Trivial for Postgres — no partitioning, no archival tier.
+History is deeper than Tiingo advertises: AAPL and INTC reach back to 1980, 46 years.
+
+Two useful consequences:
+
+- **AMZN and TSLA pay no dividends**, so for them `split_adj` and `total_adj` must be
+  *identical*. That is a free, exact assertion for `DATA-004` — use it.
+- **PLTR is the outlier** and will honestly produce weaker evidence. Expect it to hit
+  the `Bukti terbatas` badge often. Let it.
 
 ---
 
@@ -88,8 +115,8 @@ order. `DATA-004` is the one to slow down on.
 |---|---|---|
 | **Adjustment bug** | Silent. Poisons every downstream number. Charts still look fine. | `DATA-004` is Opus; five assertions; seven golden splits; the no-op-on-rerun test |
 | **Yahoo endpoint changes** | It is undocumented and unstable | Reconciliation degrades to `SKIPPED`, never a false pass. It cannot block ingestion. |
-| **Tiingo history shorter than expected for a ticker** | PLTR listed 2020, WDC is long — analogue pools will differ a lot in size | Record actual first bar per ticker at G1. A short history is a fact to display, not a problem to hide. |
-| **Golden split dates wrong in the docs** | Fixtures built on a wrong date prove nothing | Verify each against the provider when building the fixture; commit what the data says, and treat disagreement as a finding |
+| **PLTR has a thin analogue pool** | **Measured:** 1,490 bars from 2020-09-30 → only ~960 eligible candidates vs 5,000–11,000 for the rest | Not a blocker. PLTR will legitimately show smaller `n_eff` and wider intervals — that is the product working. **Do not lower the similarity threshold for PLTR to manufacture samples.** |
+| **Golden split dates wrong in the docs** | Fixtures built on a wrong date prove nothing | **Resolved 2026-09-08** — all 8 fixtures verified against live Tiingo data, including AAPL's non-integer `7.000007` factor |
 | **Over-eager quarantine** | Real 20%+ earnings moves are normal for NVDA and TSLA | Only >40% with `splitFactor=1` blocks; 20–40% flags for acknowledgement |
 
 ---

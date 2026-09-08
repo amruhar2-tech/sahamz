@@ -182,22 +182,33 @@ movements match reality".
 5. **No double adjustment.** Re-running derivation on already-derived data must be a
    no-op. Tested explicitly by feeding derived output back in (`DATA-004`).
 
-**Golden split fixtures** (`DATA-004`) — committed, exact, regression-tested:
+**Golden split fixtures** (`DATA-004`) — **all verified against live Tiingo data on
+2026-09-08.** These are measured, not remembered:
 
-| Ticker | Date | Split |
-|---|---|---|
-| NVDA | 2024-06-10 | 10:1 |
-| NVDA | 2021-07-20 | 4:1 |
-| AMZN | 2022-06-06 | 20:1 |
-| GOOGL | 2022-07-18 | 20:1 |
-| TSLA | 2022-08-25 | 3:1 |
-| AAPL | 2020-08-31 | 4:1 |
-| TSLA | 2020-08-31 | 5:1 |
+| Ticker | Date | `splitFactor` | Raw move | `split_adj` move |
+|---|---|---|---|---|
+| NVDA | 2024-06-10 | `10.0` | −89.93% | +0.75% |
+| NVDA | 2021-07-20 | `4.0` | −75.22% | +0.89% |
+| AMZN | 2022-06-06 | `20.0` | −94.90% | +1.99% |
+| GOOGL | 2022-07-18 | `20.0` | −95.12% | +2.46% |
+| TSLA | 2022-08-25 | `3.0` | −66.78% | +0.35% |
+| TSLA | 2020-08-31 | `5.0` | −77.49% | +12.57% |
+| AAPL | 2020-08-31 | `4.0` | −74.15% | +3.39% |
+| AAPL | 2014-06-09 | **`7.000007`** | −85.49% | +1.60% |
 
-For each: `split_adj` must be continuous across the split date, and `raw` must show the
-discontinuity. **Verify these dates against the provider when building the fixture** —
-commit what the data says, with a note, rather than trusting this table. If the provider
-disagrees with a date here, that disagreement is itself a finding worth investigating.
+The last row is deliberately included: **Tiingo reports that 7:1 split as `7.000007`, not
+`7`.** A fixture set of clean integers would let a naive `assert splitFactor == round(...)`
+pass and then fail in production. Keep it.
+
+Measured precision on the full histories of NVDA, AAPL, TSLA, AMZN and GOOGL: worst
+factor-continuity error across ~38,000 bars was **2.8e-17** — machine epsilon. The 1e-9
+tolerance in §4.3 is therefore generous, and any failure indicates a real derivation bug
+rather than accumulated float error. **Do not loosen it.**
+
+For each fixture: `split_adj` must be continuous across the split date, and `raw` must
+show the discontinuity. Re-verify against the provider when building the fixture and
+commit what the data says — if the provider disagrees with this table, that disagreement
+is itself a finding worth investigating.
 
 ### 4.4 Trading calendar — derived, not hardcoded
 

@@ -76,7 +76,7 @@ means editing [docs/DECISIONS.md](docs/DECISIONS.md) first.
 ## Getting started (once implementation begins)
 
 ```bash
-cp .env.example .env      # then add TIINGO_API_TOKEN — free at tiingo.com
+cp .env.example .env      # TIINGO_API_TOKEN is already provisioned in .env (gitignored)
 docker compose up -d db
 npm install
 npm run db:migrate

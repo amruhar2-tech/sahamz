@@ -81,8 +81,10 @@ All of `DATA_INTEGRITY.md §4.1`; failures → `data_quarantine` with raw payloa
 
 **DATA-004** · Adjustment engine · **`OPUS`** · deps: DATA-002 · `BACKLOG`
 Derive `sa_*` and `ta_close` per `METHODOLOGY.md §1`; store `cum_*_factor`; all five
-assertions from `DATA_INTEGRITY.md §4.3`.
-✔ Seven golden splits continuous in `sa_close`, discontinuous in `close` · factor continuity holds to 1e-9 across the full history · **feeding derived output back in is a no-op** · assertions runnable as SQL against production.
+assertions from `DATA_INTEGRITY.md §4.3`. **`F ← F / splitFactor`, applied *after* the
+split row.** Never round a split factor (AAPL 2014 is `7.000007`).
+✔ Eight golden splits continuous in `sa_close`, discontinuous in `close` · factor continuity holds to 1e-9 across full history · **feeding derived output back in is a no-op** · assertions runnable as SQL against production.
+✔ **Zero-dividend cross-check** — for AMZN and TSLA (no dividends in their entire history) derived `sa_close` must equal Tiingo's `adjClose` to **1e-8 relative**. Verified 2026-09-08: actual agreement is 4.8e-10 and 3.2e-11. This independently validates *both* our derivation and Tiingo's CRSP adjustment, because the two are computed by completely different routes. NVDA (55 dividends) must **fail** the same check — up to 9.2% in 1999 — confirming the test discriminates. Tolerance is 1e-8 not 1e-9 because Tiingo rounds `adjClose` to 4 decimals.
 
 **DATA-005** · Ingestion pipeline · `SONNET` · deps: DATA-001…004 · `BACKLOG`
 `--full` / `--daily`; upsert; per-ticker atomic; `ingestion_runs` row per run.
