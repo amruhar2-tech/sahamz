@@ -11,17 +11,17 @@ at any time, and should rather than guess.
 
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
-| 0 Foundation | 8 | **8** | — |
+| 0 Foundation | 9 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 6 | **2** | **G2** |
+| 3 Similarity | 6 | **3** | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **71** | **22** | |
+| **Total** | **72** | **23** | |
 
 ---
 
@@ -69,6 +69,22 @@ recomputes every token ratio against `--bg`.
 `MarketDataProvider` interface (`DATA_INTEGRITY.md §3`) + mock backed by committed
 fixtures, including the seven golden splits and known-bad rows for validator tests.
 ✔ Full pipeline runs offline. **Fixtures are real recorded data, never invented numbers.**
+
+**FOUND-009** · A job must never run against a stale `core` build · `SONNET` · deps: 001 · `BACKLOG`
+`@sahamz/core` resolves to `dist/`, so `npm run compute` after editing `packages/core`
+silently computes with the **old** code and writes the result to production. Vitest
+imports core by relative path and therefore cannot see the problem — the tests are green
+on the new code while the job runs the old.
+✔ A job run against an out-of-date `dist` either rebuilds first or **fails loudly** ·
+never computes silently with stale code · demonstrate it: edit core, run the job without
+building, watch it refuse.
+> Found 2026-09-09 during `HIST-002`, where it made a leakage probe report a clean
+> result that was not real. `npm run check:all` builds first, so the documented workflow
+> is safe and no production data is known to be affected — the trap is running a job on
+> its own. Approaches, in the implementer's judgement: a `pre*` script per job, a
+> `development` export condition pointing tsx at `src`, or an mtime staleness check.
+> The `pre*` script is the smallest change; the export condition removes the class of
+> bug entirely and is worth the larger diff if it does not disturb the built API image.
 
 ---
 
@@ -218,10 +234,36 @@ Expanding-window rank using dates ≤ t **only**.
 > 4.4x, correctly — the implementation is quadratic in memmove. Widening the threshold
 > would have made a false claim pass.
 
-**HIST-003** · Similarity search · **`OPUS`** · deps: HIST-002, IND-004 · `BACKLOG`
+**HIST-003** · Similarity search · **`OPUS`** · deps: HIST-002, IND-004 · `DONE`
 Weighted Euclidean, `sim = 1 − d/√10`, top-250, drop `<0.80`, all four candidate
 conditions — **including `d + H < q`**.
 ✔ No returned analogue has `end_date ≥ query_date` · same-stock pool only · returns real n, and **the threshold is not tuned to inflate it**.
+> **Closed 2026-09-09.** `packages/core/src/similarity.ts` + `packages/jobs/src/analogues.ts`,
+> 18 tests. `npm run analogues -- --ticker=T --date=YYYY-MM-DD [--horizon=30]`.
+>
+> **The leak-critical filter is enforced in the pure core, not in the SQL.** The query
+> pre-filters on `bar_index` and `end_date` only so a 46-year history does not cross the
+> process boundary in full; `findAnalogues` re-asserts both conditions on everything it
+> is handed. `BACK-001` runs the same core function from the backtest, and a predicate
+> that lives only in a WHERE clause is one that has to be written correctly twice.
+> Verified by feeding the core the deliberately leaky `d < q` pool on production data:
+> **48 searches across all 12 tickers admitted 1,413 candidates whose outcome window was
+> still open, and the core rejected every one. 0 violations.** Condition 4 is strict —
+> a window closing *on* the query date is rejected, and a test pins that boundary.
+>
+> **n is reported as it is.** NVDA 2026-09-04 returns the full 250 from a 6,418 pool;
+> PLTR 2026-03-11 returns **8**, PLTR 2025-03-19 returns 20, META 2018-12-04 returns 58.
+> Nothing widens the 0.80 floor to fill those out. Pool sizes reproduce the "eligible
+> analogues" column measured in `plans/current-plan.md` exactly (NVDA 6,418, PLTR 960).
+>
+> Two things settled while implementing:
+> **Similarity normalises by `√(Σw)`, not a hardcoded `√10`.** Identical for v1, where
+> all ten weights are 1 and `Σw = 10` exactly — so this is not a methodology change —
+> but it stops a future `features-v2` with unequal weights from silently producing a
+> "similarity" outside `[0,1]`.
+> **Take-then-drop and drop-then-take cannot disagree.** `sim` is strictly decreasing in
+> `d`, so the distance sort already separates above-floor from below-floor. The doc's
+> order is followed anyway; no test claims to distinguish them, because none can.
 
 **HIST-004** · Episode clustering / `n_eff` · **`OPUS`** · deps: HIST-003 · `BACKLOG`
 `METHODOLOGY.md §5.2`: cluster on gaps > H; `p̂` = mean over episodes; `n_eff` = episode count.
