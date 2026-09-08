@@ -11,8 +11,8 @@ at any time, and should rather than guess.
 
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
-| 0 Foundation | 8 | 6 (+2 REVIEW) | — |
-| 1 Data | 8 | 2 (+1 REVIEW) | **G1** |
+| 0 Foundation | 8 | 7 (+1 REVIEW) | — |
+| 1 Data | 8 | 3 (+1 REVIEW) | **G1** |
 | 2 Indicators | 4 | 0 | — |
 | 3 Similarity | 6 | 0 | **G2** |
 | 4 Probability | 4 | 0 | — |
@@ -21,7 +21,7 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **68** | **8** | |
+| **Total** | **68** | **10** | |
 
 ---
 
@@ -59,14 +59,13 @@ CI greps for every ban in `DESIGN_SYSTEM.md §1` and `PRD.md §7`; `npm run chec
 recomputes every token ratio against `--bg`.
 ✔ A planted `bg-gradient-to-r` fails CI. A planted contrast regression fails CI.
 
-**FOUND-007** · CI pipeline · `SONNET` · deps: 001–006 · `REVIEW`
+**FOUND-007** · CI pipeline · `SONNET` · deps: 001–006 · `DONE`
 `.github/workflows/ci.yml` per `DEPLOYMENT.md §8`, Postgres service container,
 `MARKET_DATA_PROVIDER=mock`. Greps the built bundle for the Tiingo token pattern.
 ✔ CI green on a clean checkout with **no API key present**.
-> **REVIEW, not DONE.** `ci.yml` is written and its YAML parses; every step it runs was
-> executed locally and passes; the secret-scan step was verified against a planted token.
-> But **the workflow has never run on GitHub** — there is no remote yet. Close this after
-> the first green run.
+> **Closed 2026-09-08.** CI is green on GitHub: run `34243826187`, both jobs.
+> Its first two runs failed for real reasons — `compose.prod.yml` reads a gitignored
+> `.env`, and a lint error — which is what a CI that actually checks things looks like.
 
 **FOUND-008** · Mock provider + fixtures · `SONNET` · deps: 001 · `DONE`
 `MarketDataProvider` interface (`DATA_INTEGRITY.md §3`) + mock backed by committed
@@ -85,7 +84,7 @@ Token bucket 40/hr; 429 backoff 1→16s ×5; no Tiingo field name escapes the ad
 All of `DATA_INTEGRITY.md §4.1`; failures → `data_quarantine` with raw payload.
 ✔ Every rule has a failing-case test. **No repair path exists in the code.**
 
-**DATA-003** · Series anomaly detection · `SONNET` · deps: DATA-002 · `BACKLOG`
+**DATA-003** · Series anomaly detection · `SONNET` · deps: DATA-002 · `DONE`
 `§4.2` table → `data_quality_events`. Unrecorded-split detection blocks the run.
 ✔ Synthetic 45% jump with `splitFactor=1` blocks; a real earnings gap flags without blocking.
 

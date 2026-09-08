@@ -13,4 +13,5 @@
 export * from './types.js'
 export * from './validation.js'
 export * from './adjust.js'
+export * from './anomaly.js'
 export const CORE_VERSION = '0.0.0'
