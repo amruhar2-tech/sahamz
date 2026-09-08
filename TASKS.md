@@ -14,14 +14,14 @@ at any time, and should rather than guess.
 | 0 Foundation | 9 | **8** | — |
 | 1 Data | 9 | **8** | **G1** |
 | 2 Indicators | 4 | **4** | — |
-| 3 Similarity | 6 | **3** | **G2** |
+| 3 Similarity | 6 | **4** | **G2** |
 | 4 Probability | 4 | 0 | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **23** | |
+| **Total** | **72** | **24** | |
 
 ---
 
@@ -265,9 +265,34 @@ conditions — **including `d + H < q`**.
 > `d`, so the distance sort already separates above-floor from below-floor. The doc's
 > order is followed anyway; no test claims to distinguish them, because none can.
 
-**HIST-004** · Episode clustering / `n_eff` · **`OPUS`** · deps: HIST-003 · `BACKLOG`
+**HIST-004** · Episode clustering / `n_eff` · **`OPUS`** · deps: HIST-003 · `DONE`
 `METHODOLOGY.md §5.2`: cluster on gaps > H; `p̂` = mean over episodes; `n_eff` = episode count.
 ✔ Worked example from the doc reproduces exactly · `n_eff ≤ n` always · consecutive dates collapse to one episode · **`p̂` is episode-weighted, not day-weighted**.
+> **Closed 2026-09-09.** `packages/core/src/episodes.ts`, 13 tests. The §5.2 figure —
+> six dates, H=30, three episodes — is reproduced as a test rather than paraphrased.
+>
+> **The gap is measured in TRADING BARS.** `Analogue` now carries `bar_index` for this.
+> Thirty trading bars is about forty-two calendar days, so a date-subtraction rule with
+> a threshold of 30 splits episodes that belong together, inflates `n_eff`, and narrows
+> every interval — ADR-007's failure reached by a different route. A test pins a pair
+> 25 bars but 37 calendar days apart as **one** episode.
+>
+> **Measured on production, 36 searches across 12 tickers, H=30:**
+> | | |
+> |---|---|
+> | mean `n / n_eff` | **15.0x** (max **99x** — PLTR, where 198 analogue days are one 197-day run) |
+> | CI narrowing avoided | **√15.0 ≈ 3.9x**. ADR-007's `√H` = 5.5x is the maximal-overlap bound; 3.9x is what the real data does |
+> | mean \|p̂ episode − p̂ day-weighted\| | **7.5 pp**, max **30.6 pp** (META: 44.1% episode-weighted vs 74.7% day-weighted) |
+> | `n_eff < 10` gate | **11 of 36 suppressed.** On raw `n` only 2 of 36 would have been — 34 would have read "Bukti kuat" |
+>
+> The last row is the whole product. Day-weighting would have shown a confident
+> probability on 34 of 36 queries; the honest count is four. The difference runs in
+> **both** directions (WDC +16.4pp, META −30.6pp) — episode weighting is not a haircut,
+> it stops one long cluster outvoting every other event.
+>
+> `EpisodeStatistics` carries `pHatDayWeighted` alongside `pHat`. Nothing may use it as
+> a probability; it exists so the wrong number stays visible in tests and on
+> `/methodology` rather than being something that can quietly come back.
 
 **HIST-005** · Levels engine · `SONNET` · deps: IND-003 · `BACKLOG`
 `METHODOLOGY.md §8` swing detection + 1.5×ATR clustering, ≥3 touches.

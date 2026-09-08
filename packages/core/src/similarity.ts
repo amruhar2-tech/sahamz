@@ -62,7 +62,14 @@ export interface Candidate {
 
 export interface Analogue {
   readonly date: string
+  /** The date this analogue's outcome window CLOSED. Not the episode boundary. */
   readonly endDate: string
+  /**
+   * 1-based ordinal in the stock's bar history. Carried through because episode
+   * clustering measures gaps in TRADING BARS, not calendar days (METHODOLOGY.md §5.2)
+   * — see `clusterEpisodes`, where using dates instead is a real and costly mistake.
+   */
+  readonly barIndex: number
   readonly distance: number
   readonly similarity: number
 }
@@ -167,6 +174,7 @@ export function findAnalogues(
     eligible.push({
       date: candidate.date,
       endDate: candidate.endDate,
+      barIndex: candidate.barIndex,
       distance,
       similarity: similarityFromDistance(distance, weights),
     })

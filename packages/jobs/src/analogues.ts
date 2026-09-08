@@ -1,7 +1,8 @@
 import type pg from 'pg'
 import {
-  FEATURE_KEYS, findAnalogues, toFeatureVector,
-  type AnalogueSearchResult, type Candidate, type FeatureVector,
+  FEATURE_KEYS, episodeStatistics, findAnalogues, toFeatureVector,
+  type AnalogueOutcome, type AnalogueSearchResult, type Candidate,
+  type EpisodeStatistics, type FeatureVector,
 } from '@sahamz/core'
 import { FEATURE_VERSION } from './compute.js'
 
@@ -25,7 +26,10 @@ const COLUMNS: Record<(typeof FEATURE_KEYS)[number], string> = {
 
 const SELECT_FEATURES = FEATURE_KEYS.map((k) => `f.${COLUMNS[k]} AS "${k}"`).join(', ')
 
-type FeatureRowResult = Record<string, number> & { date: string; barIndex: number; endDate: string }
+type FeatureRowResult = Record<string, number> & {
+  date: string; barIndex: number; endDate: string
+  touchUp5?: boolean; endUp0?: boolean
+}
 
 const rowToCandidate = (r: FeatureRowResult): Candidate => ({
   date: r.date, endDate: r.endDate, barIndex: Number(r.barIndex),
@@ -45,6 +49,16 @@ export interface AnalogueLookup extends AnalogueSearchResult {
   readonly query: FeatureVector
   /** Candidates the SQL returned, before the core re-asserted the conditions. */
   readonly poolSize: number
+  /**
+   * Episode statistics for the returned analogues (HIST-004), on two outcomes.
+   *
+   * Two only, as a demonstration that the clustering runs on real data — `PROB-001`
+   * owns the full horizon x target x metric surface. `touch` and `endAbove` are kept
+   * apart here for the same reason they are kept apart everywhere: they answer
+   * different questions and METHODOLOGY.md §5.1 forbids conflating them.
+   */
+  readonly touchUp5: EpisodeStatistics
+  readonly endUp0: EpisodeStatistics
 }
 
 /** Returns null when the query date has no feature vector — not an empty result. */
@@ -66,7 +80,8 @@ export async function searchAnalogues(
 
   const { rows } = await pool.query<FeatureRowResult>(
     `SELECT to_char(f.date,'YYYY-MM-DD') AS date, f.bar_index AS "barIndex",
-            to_char(o.end_date,'YYYY-MM-DD') AS "endDate", ${SELECT_FEATURES}
+            to_char(o.end_date,'YYYY-MM-DD') AS "endDate",
+            o.touch_up5 AS "touchUp5", o.end_up0 AS "endUp0", ${SELECT_FEATURES}
        FROM features f
        JOIN outcomes o ON o.stock_id = f.stock_id AND o.date = f.date AND o.horizon = $3
       WHERE f.stock_id = $1 AND f.feature_version = $2
@@ -80,8 +95,18 @@ export async function searchAnalogues(
     rows.map(rowToCandidate),
     request.queryDate,
   )
+
+  // Clustered over the analogues the search RETURNED, not the whole pool.
+  const byDate = new Map(rows.map((r) => [r.date, r]))
+  const outcomesFor = (pick: (r: FeatureRowResult) => boolean): AnalogueOutcome[] =>
+    result.analogues.map((a) => ({
+      date: a.date, barIndex: a.barIndex, success: pick(byDate.get(a.date)!),
+    }))
+
   return {
     ...result,
+    touchUp5: episodeStatistics(outcomesFor((r) => r.touchUp5 === true), request.horizon),
+    endUp0: episodeStatistics(outcomesFor((r) => r.endUp0 === true), request.horizon),
     ticker: request.ticker,
     queryDate: request.queryDate,
     horizon: request.horizon,
@@ -105,5 +130,17 @@ export function formatAnalogues(lookup: AnalogueLookup): string {
     lines.push(`    ${a.date}  sim ${(a.similarity * 100).toFixed(1)}%  d ${a.distance.toFixed(4)}  window closed ${a.endDate}`)
   }
   if (lookup.n > 10) lines.push(`    … ${lookup.n - 10} more`)
+
+  lines.push('  episodes (HIST-004) — every interval is computed on n_eff, never n:')
+  for (const [label, stats] of [['touch +5%', lookup.touchUp5], ['end above 0%', lookup.endUp0]] as const) {
+    const pct = (v: number | null) => v === null ? '  -  ' : `${(v * 100).toFixed(1)}%`
+    lines.push(
+      `    ${label.padEnd(13)} n ${String(stats.n).padStart(3)} · n_eff ${String(stats.nEff).padStart(3)}` +
+      `   p̂ ${pct(stats.pHat)} episode-weighted   (${pct(stats.pHatDayWeighted)} day-weighted — not used)`)
+  }
+  const longest = [...lookup.touchUp5.episodes].sort((a, b) => b.days - a.days)[0]
+  if (longest) {
+    lines.push(`    longest episode ${longest.startDate} → ${longest.endDate}, ${longest.days} days, counted once`)
+  }
   return lines.join('\n')
 }
