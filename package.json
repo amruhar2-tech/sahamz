@@ -30,6 +30,7 @@
     "evaluate": "tsx packages/jobs/src/cli.ts evaluate",
     "metrics": "tsx packages/jobs/src/cli.ts metrics",
     "weights": "tsx packages/jobs/src/cli.ts weights",
+    "neighbourhood": "tsx packages/jobs/src/cli.ts neighbourhood",
     "levels": "tsx packages/jobs/src/cli.ts levels"
   },
   "devDependencies": {

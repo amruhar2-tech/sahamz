@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **8** | **G3** |
+| 5 Backtest | 9 | **8** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **40** | |
+| **Total** | **73** | **40** | |
 
 ---
 
@@ -1448,12 +1448,72 @@ By 3-year era and by ticker.
 > 378; both are printed with their `n` so the reader can weigh them. Dropping them would be
 > a choice about which evidence counts, made silently.
 
+**BACK-009** · Neighbourhood tightness validation · **`OPUS`** · deps: BACK-008 · `PLANNED`
+Does a tighter analogue neighbourhood carry information the shipped one does not?
+✔ Grid and decision rule **pre-registered before the first run** · one pass · result published in an ADR either way · nothing written.
+> ⚠ **PROPOSED, AND BLOCKING `G3`. NOT YET RUN — awaiting the planner's sign-off on the
+> rule below.** Code committed 2026-09-10: `packages/core/src/neighbourhood.ts` (the grid),
+> `packages/jobs/src/neighbourhood.ts` (the rule), `npm run neighbourhood`. 19 tests.
+>
+> **Why this exists.** `BACK-006` measured skill of −5.09%, uniform across every ticker and
+> era. A diagnostic of the stored run shows why that may not mean what it appears to:
+>
+> | | |
+> |---|---|
+> | predictions at the `k = 250` cap | **72.1%** (mean `n` 224) |
+> | mean similarity of the WEAKEST analogue used | **0.828** (the floor is 0.80) |
+> | predictions reaching below similarity 0.85 | **77.3%** |
+>
+> At 0.828 an analogue differs by roughly **17 percentile points on every one of the ten
+> features at once**. A loose enough neighbourhood reproduces the unconditional
+> distribution by construction — so edge ≈ 0 is what one would *predict* from this
+> configuration. **Phase 5 has therefore not shown that market conditions carry no
+> information; it has shown that conditioning at `k = 250` with a 0.80 floor carries none.
+> Publishing the stronger claim would be overclaiming a negative.**
+>
+> **THE PRE-REGISTERED GRID** — five configurations, one axis plus one control:
+> `k` ∈ {250, 150, 100, 50} at floor 0.80, plus `k = 250` at floor 0.85 so the two
+> mechanisms can be told apart. It stops at `k = 50` because `n_eff ≈ k / 10` on this data
+> and `METHODOLOGY.md §7` publishes nothing below `n_eff = 10`.
+>
+> **THE PRE-REGISTERED DECISION RULE.** Weights chosen on predictions before `2017-01-01`
+> and judged from it onward. A configuration is adopted only if, on the TEST period, it
+> **(a)** beats the shipped one on Brier, **(b)** beats it on ECE, **(c)** has **POSITIVE
+> skill against the point-in-time base rate** — §10's actual bar, and far stricter than
+> `BACK-007`'s, because losing by less is not a claim — and **(d)** still publishes ≥50% of
+> what the shipped configuration does, since a narrower product is not a better one. Each
+> candidate is paired against the shipped one on **its own published set**, because `k`
+> moves `n_eff` by design and an intersection would let the tightest candidate decide the
+> comparison for everyone. **One pass.**
+>
+> ⚠ **The most likely outcome is that this fails, and the reason is worth stating in
+> advance.** Episode clustering divides `n` by ~10, so a neighbourhood tight enough to be
+> meaningful may not clear the evidence gate at all. **That would itself be the finding:
+> this universe does not contain enough genuinely similar days to support the claim** —
+> a stronger and more defensible conclusion than the one available today.
+>
+> **Why this is validation and not tuning** (`AI_DEVELOPMENT.md §6`, `METHODOLOGY.md §4`'s
+> "do not tune the threshold to make n look impressive"): the grid and the rule are fixed
+> in source before any number exists, the bar is the base rate rather than the incumbent,
+> the split is by time, the result is published either way, and it is **one pass**. A
+> second grid chosen after seeing these numbers would be the search this is designed not
+> to be. `k` and the floor are `METHODOLOGY.md §4` parameters, so adopting a change needs
+> an ADR and is the planner's decision, not an implementer's.
+
+---
+
 > **G3 review** — the decisive gate. Is the edge real? Is calibration honest? **A near-zero
 > edge is a valid, publishable result. Tuning parameters until the backtest looks good is
 > forbidden and is the failure this gate exists to catch.**
 >
-> **Evidence assembled 2026-09-10. Phase 5 is complete — `BACK-001` … `BACK-008` all
-> `DONE`. The gate decision is the planner's.**
+> **Evidence assembled 2026-09-10. `BACK-001` … `BACK-008` all `DONE`. The gate decision
+> is the planner's.**
+>
+> ⚠ **`BACK-009` is proposed and blocks this gate.** The evidence below supports "this
+> configuration adds nothing", not "conditioning adds nothing" — 72.1% of predictions take
+> the maximum 250 neighbours down to a mean similarity of 0.828, which is loose enough to
+> reproduce the unconditional distribution by construction. Passing `G3` on the stronger
+> reading would overclaim a negative. `BACK-009` is one pre-registered pass to settle it.
 >
 > 🔴 **IS THE EDGE REAL? No.** Over **421,659** stored walk-forward predictions (12 tickers,
 > 15,148 prediction dates, 1984–2026), measured against a **point-in-time** base rate that
