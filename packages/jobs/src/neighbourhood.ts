@@ -291,16 +291,29 @@ export function formatNeighbourhood(summary: NeighbourhoodSummary): string {
     '',
     // Coverage first: a configuration that publishes little is a narrower product, and
     // reading its score before its coverage is how that gets missed.
-    '  candidate            k   floor   coverage   fit Brier  test Brier   test ECE   skill vs base',
+    // ⚠ Each candidate's Brier is on ITS OWN published set, so the column is NOT
+    // comparable down the page — a tighter configuration publishes an easier subset and
+    // scores better on it while being worse on the same dates. The paired column beside
+    // it is v1 re-scored on exactly that subset, and that is the comparison the verdict
+    // uses. Printed together because the first read of the first column is wrong.
+    '  candidate            k   floor   coverage   fit Brier  test Brier  v1 SAME set    Δ vs v1   test ECE  v1 ECE here   skill vs base',
   ]
   for (const r of summary.results) {
+    const delta = r.test.v1BrierHere - r.test.brier
     lines.push(
       `  ${r.name.padEnd(16)}${String(r.k).padStart(5)}${r.minSimilarity.toFixed(2).padStart(8)}` +
       `${`${(r.coverageVsV1 * 100).toFixed(1)}%`.padStart(11)}` +
-      `${num(r.fit.brier)}${num(r.test.brier)}${num(r.test.ece)}` +
+      `${num(r.fit.brier)}${num(r.test.brier)}${num(r.test.v1BrierHere)}` +
+      `   ${Number.isNaN(delta) ? '   -   ' : `${(delta > 0 ? '+' : '')}${(delta * 1e4).toFixed(2)}e-4`.padStart(11)}` +
+      `${num(r.test.ece)}${num(r.test.v1EceHere)}` +
       `   ${r.test.skill === null ? '   -  '
         : `${(r.test.skill >= 0 ? '+' : '')}${(r.test.skill * 100).toFixed(2)}%`.padStart(8)}`)
   }
+  lines.push(
+    '',
+    '  "test Brier" is each candidate on its OWN published set and is NOT comparable down',
+    '  the column. "v1 SAME set" is the shipped configuration on that identical subset —',
+    '  Δ is the only honest comparison, and it is what the verdict uses.')
   lines.push(
     '',
     `  best on FIT: ${verdict.fitWinner}`,

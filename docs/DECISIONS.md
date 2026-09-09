@@ -409,3 +409,70 @@ that would justify pruning.
 more than the field spread, on both Brier and ECE — or a proper significance test, once
 the independence question under `BACK-005` is settled, showing that a margin this size is
 not chance. Either reopens this as a new entry; neither edits `features-v1`.
+
+---
+
+### ADR-017 · The analogue neighbourhood stays at `k = 250`, floor `0.80`
+**Accepted** · 2026-09-10 · *Closes the "the configuration is too loose" reading of Phase 5's null result.*
+*A negative result, kept. Pre-registered before the run.*
+
+`BACK-006` measured a skill of −5.09% against the point-in-time base rate, uniform across
+12 tickers and 15 eras. Before that could be published as *"conditioning on market
+conditions adds nothing"*, one confound had to be removed: the search was barely
+conditioning at all.
+
+**The diagnostic that motivated the test.** Over the 423,657 stored predictions, **72.1%
+take the maximum `k = 250` neighbours** and reach down to a mean similarity of **0.828**
+against a floor of 0.80 — an "analogue" differing by roughly 17 percentile points on every
+one of the ten features simultaneously. A loose enough neighbourhood reproduces the
+unconditional distribution by construction, so edge ≈ 0 was what that configuration would
+*predict*. Publishing the strong negative without testing this would have been overclaiming.
+
+**The test.** Five pre-registered configurations — `k` ∈ {250, 150, 100, 50} at floor 0.80,
+plus `k = 250` at floor 0.85 to separate the two mechanisms — each re-running the entire
+walk over 12 tickers and 4 horizons. Chosen on predictions before **2017-01-01**, judged
+from it onward. Each candidate paired against the shipped configuration **on its own
+published set**, because `k` moves `n_eff` by design.
+
+| | k | floor | coverage | test Brier | v1, same set | Δ | test ECE | v1 ECE here | skill |
+|---|---|---|---|---|---|---|---|---|---|
+| shipped | 250 | 0.80 | 100% | 0.19224 | 0.19224 | — | 0.01765 | 0.01765 | **−4.72%** |
+| | 150 | 0.80 | 98.3% | 0.19122 | 0.19152 | +3.02e-4 | 0.01928 | 0.01775 | **−4.42%** |
+| | 100 | 0.80 | 94.0% | 0.19084 | 0.19028 | −5.68e-4 | 0.02178 | 0.01766 | **−4.74%** |
+| | 50 | 0.80 | 73.6% | 0.18876 | **0.18609** | **−26.66e-4** | 0.02936 | 0.01871 | **−5.28%** |
+| | 250 | 0.85 | 78.7% | 0.19016 | 0.18933 | −8.31e-4 | 0.02008 | 0.01791 | **−4.52%** |
+
+**Decision.** `k = 250` and floor `0.80` stand. `METHODOLOGY.md §4` is unchanged.
+
+**Three findings, in order of importance.**
+
+1. **Tightening does not help.** Skill against the base rate stays between **−4.42% and
+   −5.28%** across a fivefold range of neighbourhood size. It never approaches zero, and
+   there is no trend toward it. The loose-neighbourhood explanation is refuted, and Phase
+   5's null result can now be stated in its strong form.
+2. **Tightening makes calibration WORSE.** Every configuration's ECE is worse than the
+   shipped one's on the same predictions — 0.01765 → 0.01928 → 0.02178 → 0.02936 as `k`
+   falls. Fewer analogues means fewer episodes, and a probability from 5 episodes is
+   noisier than one from 26. The evidence gate and neighbourhood tightness pull against
+   each other, and `ADR-007`'s correction is what makes that visible.
+3. ⚠ **The paired comparison changed the sign of the conclusion, and would have been
+   missed.** `k = 50` scores **0.18876** against the shipped configuration's global
+   **0.19224** — read down the column, a 1.8% improvement worth shipping. It is not. That
+   number is scored on `k = 50`'s own published set, 73.6% of dates and a systematically
+   *easier* subset: the dense regions where 50 tight analogues exist at all. On those same
+   dates the shipped configuration scores **0.18609** — `k = 50` is **26.66e-4 worse**.
+
+**What was rejected.** Comparing candidates on a common intersection, as `BACK-007` did.
+`k` moves `n_eff` by design, so the intersection would collapse to whatever the tightest
+configuration publishes and let the smallest candidate decide the comparison for everyone.
+
+**Both guards earned their place.** The fit/test split caught a textbook overfit — `k = 50`
+is clearly best on the fit period (0.19439) and worst on test. The pairing caught the
+easier-subset confound. Either alone would have produced the wrong answer.
+
+**What would change the answer.** A configuration with **positive** skill against the
+point-in-time base rate, out of sample, paired, without losing more than half its
+coverage. Nothing in a fivefold range of tightness comes close, so the next candidate
+would need a different mechanism — a different feature set, a different universe, or a
+different definition of similarity — not a different setting of this one. That is a new
+entry, not an edit to this one.

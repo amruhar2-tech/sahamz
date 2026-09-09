@@ -252,6 +252,23 @@ carry no information about the outcome. **So §10's "edge ≈ 0 means the engine
 nothing" understates it** — the engine moves away from the base rate without information.
 `/performance` should report skill beside edge.
 
+🔴 **`BACK-009` closed 2026-09-10 — the last alternative explanation is gone.** It tested
+whether the null result was an artefact of a loose neighbourhood (72.1% of predictions take
+the maximum 250 analogues, mean similarity 0.828). It is not: **skill stays between −4.42%
+and −5.28% across a fivefold range of tightness, and tightening makes calibration worse**
+(ECE 0.0177 → 0.0294 as `k` falls, because fewer analogues means fewer episodes). `ADR-017`.
+
+⚠ **The paired comparison changed the sign of the conclusion.** `k = 50` looks 1.8% better
+than the shipped configuration read down the column — and is 26.66e-4 **worse** on the same
+dates, because it publishes an easier 73.6% subset. Both pre-registered guards fired and
+either alone would have given the wrong answer. **Read `ADR-017` before touching `k` or the
+similarity floor.**
+
+**So `G3` may now state the strong form**: not "this configuration adds nothing" but
+"conditioning as this product defines it adds nothing" — across 16 weightings, 5
+neighbourhood configurations, 12 tickers, 15 eras and 421,659 predictions. The finding is
+no longer vulnerable to *"you just didn't tune it right."*
+
 **Next: `G3`. The evidence is assembled under the gate in `TASKS.md`; the decision is the
 planner's and no implementer may make it.** Do not start Phase 6 before it. What the gate
 has to settle: whether the product ships with a central claim the backtest does not

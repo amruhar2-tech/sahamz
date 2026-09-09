@@ -7,7 +7,7 @@
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
 **Status: Phases 0–5 complete, gates G1 and G2 passed. Gate G3 is open — the decision is the planner's.**
-40 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+41 of 73 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -24,8 +24,8 @@ walk-forward predictions the model scores a Brier of **0.1987 against the base r
 0.1890** — **skill −5.09%, negative in 34 of 36 cells** — with a mean edge of −0.30pp and
 systematic overconfidence above 50%. `METHODOLOGY.md §10` anticipated this: *"if edge ≈ 0
 across the backtest, the similarity engine is adding nothing and the product's central
-claim is empty."* It is a finding to publish, not a parameter to tune. Re-weighting does not rescue it — sixteen candidate weightings were validated
-out-of-sample and `features-v1` stands ([ADR-016](docs/DECISIONS.md)) — and the result is
+claim is empty."* It is a finding to publish, not a parameter to tune. Neither re-weighting the features ([ADR-016](docs/DECISIONS.md)) nor tightening the
+analogue neighbourhood ([ADR-017](docs/DECISIONS.md)) rescues it, and the result is
 **uniform**: positive skill in **0 of 12 tickers and 0 of 15 three-year eras**. See the
 `G3` evidence in [TASKS.md](TASKS.md); the decision is open. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
 that tests whether any of it beats a base rate is Phase 5.
@@ -105,7 +105,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 710 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 729 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers

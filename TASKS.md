@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 9 | **8** | **G3** |
+| 5 Backtest | 9 | **9** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **73** | **40** | |
+| **Total** | **73** | **41** | |
 
 ---
 
@@ -1448,11 +1448,50 @@ By 3-year era and by ticker.
 > 378; both are printed with their `n` so the reader can weigh them. Dropping them would be
 > a choice about which evidence counts, made silently.
 
-**BACK-009** · Neighbourhood tightness validation · **`OPUS`** · deps: BACK-008 · `PLANNED`
+**BACK-009** · Neighbourhood tightness validation · **`OPUS`** · deps: BACK-008 · `DONE`
 Does a tighter analogue neighbourhood carry information the shipped one does not?
 ✔ Grid and decision rule **pre-registered before the first run** · one pass · result published in an ADR either way · nothing written.
-> ⚠ **PROPOSED, AND BLOCKING `G3`. NOT YET RUN — awaiting the planner's sign-off on the
-> rule below.** Code committed 2026-09-10: `packages/core/src/neighbourhood.ts` (the grid),
+> 🔴 **CLOSED 2026-09-10. It does not. `ADR-017` keeps the negative result.** The
+> loose-neighbourhood explanation for Phase 5's null result is **refuted**, which means
+> `G3` can now state the strong form honestly.
+>
+> | | k | floor | coverage | Δ Brier vs v1, **same dates** | test ECE | skill vs base |
+> |---|---|---|---|---|---|---|
+> | shipped | 250 | 0.80 | 100% | — | 0.01765 | **−4.72%** |
+> | | 150 | 0.80 | 98.3% | +3.02e-4 | 0.01928 | **−4.42%** |
+> | | 100 | 0.80 | 94.0% | −5.68e-4 | 0.02178 | **−4.74%** |
+> | | 50 | 0.80 | 73.6% | **−26.66e-4** | 0.02936 | **−5.28%** |
+> | | 250 | 0.85 | 78.7% | −8.31e-4 | 0.02008 | **−4.52%** |
+>
+> **Skill stays between −4.42% and −5.28% across a fivefold range of neighbourhood size.**
+> It never approaches zero and there is no trend toward it. **And tightening makes
+> calibration WORSE** — ECE 0.01765 → 0.02936 as `k` falls, because fewer analogues means
+> fewer episodes and a probability from 5 episodes is noisier than one from 26. The
+> evidence gate and neighbourhood tightness pull against each other.
+>
+> ⚠ **THE PAIRED COMPARISON CHANGED THE SIGN OF THE CONCLUSION.** `k = 50` scores
+> **0.18876** against the shipped configuration's global **0.19224** — read down the
+> column, a 1.8% improvement worth shipping. It is not: that number is on `k = 50`'s own
+> published set, 73.6% of dates and a systematically *easier* subset (the dense regions
+> where 50 tight analogues exist at all). On those same dates the shipped configuration
+> scores **0.18609**, so `k = 50` is **26.66e-4 worse**. **Both pre-registered guards
+> fired and either alone would have given the wrong answer**: the fit/test split caught a
+> textbook overfit (`k = 50` is clearly best on fit, worst on test), and the pairing caught
+> the easier-subset confound. The report now prints the paired column beside the raw one,
+> because the first read of the raw column is wrong.
+>
+> **A reporting defect, found and fixed.** The first pass printed each candidate's Brier on
+> its own set without the paired baseline, so the table read as contradicting its own
+> verdict. The grid was re-run unchanged to print more of what had already been computed —
+> same grid, same rule, deterministic numbers. That is not a second pass; a second *grid*
+> chosen after seeing results would have been.
+>
+> **An infrastructure fix, not a methodology one.** The first attempt died at 46 of 48
+> ticker-horizons when the SSH tunnel reaped an idle socket. `keepAlive` is now set on the
+> pool in `cli.ts` and the pool load retries. IO only — the grid, the rule and every
+> computation are untouched.
+>
+> Code committed 2026-09-10 **before the first run**: `packages/core/src/neighbourhood.ts` (the grid),
 > `packages/jobs/src/neighbourhood.ts` (the rule), `npm run neighbourhood`. 19 tests.
 >
 > **Why this exists.** `BACK-006` measured skill of −5.09%, uniform across every ticker and
@@ -1509,11 +1548,14 @@ Does a tighter analogue neighbourhood carry information the shipped one does not
 > **Evidence assembled 2026-09-10. `BACK-001` … `BACK-008` all `DONE`. The gate decision
 > is the planner's.**
 >
-> ⚠ **`BACK-009` is proposed and blocks this gate.** The evidence below supports "this
-> configuration adds nothing", not "conditioning adds nothing" — 72.1% of predictions take
-> the maximum 250 neighbours down to a mean similarity of 0.828, which is loose enough to
-> reproduce the unconditional distribution by construction. Passing `G3` on the stronger
-> reading would overclaim a negative. `BACK-009` is one pre-registered pass to settle it.
+> ✅ **`BACK-009` closed 2026-09-10 and the gate is no longer blocked.** It tested whether
+> the null result was an artefact of a loose neighbourhood — 72.1% of predictions take the
+> maximum 250 neighbours down to a mean similarity of 0.828. **It is not.** Skill stays
+> between −4.42% and −5.28% across a fivefold range of tightness, and tightening makes
+> calibration worse. `ADR-017`. **So `G3` may now state the strong form: it is not that
+> this configuration adds nothing, it is that conditioning as this product defines it adds
+> nothing — across 16 weightings, 5 neighbourhood configurations, 12 tickers and 15 eras.**
+> The finding is no longer vulnerable to "you just didn't tune it right".
 >
 > 🔴 **IS THE EDGE REAL? No.** Over **421,659** stored walk-forward predictions (12 tickers,
 > 15,148 prediction dates, 1984–2026), measured against a **point-in-time** base rate that
