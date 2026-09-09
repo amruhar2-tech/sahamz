@@ -147,6 +147,29 @@ export function decideNeighbourhood(summary: NeighbourhoodSummary): Neighbourhoo
   }
 }
 
+/**
+ * One read, retried on a dropped connection.
+ *
+ * IO ONLY — it changes nothing about the grid, the rule or any computation, so it is not
+ * a change to the pre-registration. A full pass is roughly half an hour of compute over
+ * 48 ticker-horizons, and losing all of it to a reaped socket at number 46 is a cost
+ * worth ten lines. `pg.Pool` hands out a fresh connection on the next call, so a retry is
+ * enough; `keepAlive` on the pool (see `cli.ts`) is the actual fix.
+ */
+async function loadPool(
+  pool: pg.Pool, params: readonly unknown[], log: (m: string) => void,
+): Promise<CandidateRow[]> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { rows } = await pool.query<CandidateRow>(POOL_SQL, params as unknown[])
+      return rows
+    } catch (error) {
+      if (attempt >= 3) throw error
+      log(`    connection lost (${(error as Error).message}) — retry ${attempt} of 2`)
+    }
+  }
+}
+
 const POOL_SQL = `
   SELECT to_char(f.date,'YYYY-MM-DD') AS date, f.bar_index AS "barIndex",
          to_char(o.end_date,'YYYY-MM-DD') AS "endDate",
@@ -177,7 +200,7 @@ export async function validateNeighbourhood(
 
   for (const stock of selected) {
     for (const horizon of horizons) {
-      const { rows } = await pool.query<CandidateRow>(POOL_SQL, [stock.id, FEATURE_VERSION, horizon])
+      const rows = await loadPool(pool, [stock.id, FEATURE_VERSION, horizon], log)
       const candidates: EvidenceCandidate[] = rows.map(rowToCandidate)
       const byDate = new Map(candidates.map((c) => [c.date, c]))
       const schedule = walkForwardSchedule(

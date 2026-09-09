@@ -61,7 +61,15 @@ async function main(): Promise<void> {
   }
 
   const [command, ...args] = process.argv.slice(2)
-  const pool = new pg.Pool({ connectionString: requireEnv('DATABASE_URL'), max: 4 })
+  // `keepAlive` is load-bearing, not a default worth copying blindly. The analytical jobs
+  // hold a connection open while computing in JS for minutes at a time — one query, then
+  // a long silence — and an idle socket through the SSH tunnel gets reaped. Without TCP
+  // keepalive that surfaces as "Connection terminated unexpectedly" tens of minutes into
+  // a run, losing all of it. It killed BACK-009's first pass at 46 of 48 ticker-horizons.
+  const pool = new pg.Pool({
+    connectionString: requireEnv('DATABASE_URL'), max: 4,
+    keepAlive: true, keepAliveInitialDelayMillis: 10_000,
+  })
 
   try {
     if (command === 'seed') { await seed(pool); return }
