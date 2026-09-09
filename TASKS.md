@@ -1048,12 +1048,22 @@ All four tests from `METHODOLOGY.md §9`.
 > leak-free reading — but the two documents still disagree about the display view, and
 > `/methodology` will have to explain why the same word means two computations.
 >
-> ⚠ **Finding — the insert path has never executed against Postgres, and its first run
-> must be the real one.** `predictions`'s unique key excludes the run id, so a smoke
-> insert over one ticker would permanently block the full walk from writing those same
-> rows. There is no test database in this repository, so the path is typechecked and
-> guard-tested but unexercised. **A `--store` run is now possible and is the milestone's
-> definition of done; it appends ~423,657 rows and cannot be undone.**
+> **The insert path had never executed, so `--rehearse` was added and it has now.**
+> `predictions`'s unique key excludes the run id, so a smoke insert over one ticker would
+> permanently block the full walk from writing those same rows — the first execution had
+> to be the whole thing, and there is no test database to try it on. `--rehearse` runs the
+> **real** insert — same statements, same batches, same CHECK constraints, same `::date[]`
+> binding, a real `backtest_runs` row for the foreign key — and rolls every transaction
+> back. It differs from `--store` by one word, `COMMIT` versus `ROLLBACK`, which is what
+> makes it evidence rather than a simulation.
+>
+> **Rehearsed on production 2026-09-09: all 423,657 rows accepted, every transaction
+> rolled back, `predictions` and `backtest_runs` both back to 0.** 928s. Two harmless
+> traces: `predictions_id_seq` advanced to 423,657 (sequences are not transactional) and
+> the database grew 11 MB of dead tuples for autovacuum to reclaim.
+>
+> **A `--store` run is now de-risked and is the milestone's definition of done.** It
+> appends ~423,657 rows, takes ~15 minutes, and cannot be undone.
 
 **BACK-005** · Metrics · `SONNET` · deps: BACK-003 · `BACKLOG`
 Accuracy, precision, recall, Brier, ECE, calibration bins.

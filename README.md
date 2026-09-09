@@ -94,11 +94,12 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 579 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 581 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers
 npm run backtest -- --dry-run                        # walk-forward, ~6 min, writes nothing
+npm run backtest -- --rehearse                       # real inserts, all rolled back, ~15 min
 ```
 
 `npm run dev` is wired in `package.json` but has nothing to start: `packages/web` holds

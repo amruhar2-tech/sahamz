@@ -142,11 +142,30 @@ describe('the base rate is point-in-time and cannot be anything else (BACK-004)'
     expect(code(BACKTEST)).not.toMatch(/edgeSum\s*[><]\s*0\s*\?/)
   })
 
+  it('rehearses on the real path — one word apart from storing', () => {
+    // The value of a rehearsal is that it is not a simulation. If the two modes diverged
+    // anywhere above the transaction boundary it would stop being evidence about the
+    // store run, so the difference must be exactly COMMIT versus ROLLBACK.
+    expect(code(BACKTEST)).toContain("await client.query(commit ? 'COMMIT' : 'ROLLBACK')")
+    expect(code(BACKTEST)).toMatch(/const writes = request\.mode !== 'dry-run'/)
+    // and a rehearsal leaves no run row behind either
+    expect(code(BACKTEST)).toMatch(/rehearse'\) \{[\s\S]{0,400}DELETE FROM backtest_runs/)
+  })
+
+  it('never commits under rehearse, and never rolls back a successful store', () => {
+    const insert = code(BACKTEST).slice(code(BACKTEST).indexOf('async function insertPredictions'))
+    // Exactly two COMMIT/ROLLBACK sites: the ternary, and the catch that unwinds a failure.
+    expect(insert.match(/client\.query\('ROLLBACK'\)/g)).toHaveLength(1)
+    expect(insert).not.toMatch(/client\.query\('COMMIT'\)/)
+  })
+
   it('appends only — no ON CONFLICT, no UPDATE, no DELETE on predictions', () => {
     const insert = code(BACKTEST)
     expect(insert).toContain('INSERT INTO predictions')
     expect(insert).not.toMatch(/ON CONFLICT/i)
     expect(insert).not.toMatch(/UPDATE predictions|DELETE FROM predictions/i)
+    // The rehearsal's cleanup deletes a `backtest_runs` row, never a prediction.
+    expect(insert).not.toMatch(/DELETE FROM (?!backtest_runs)/i)
   })
 })
 

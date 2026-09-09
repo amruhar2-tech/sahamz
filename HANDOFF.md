@@ -136,12 +136,12 @@ The two base rates differ by a mean of **3.34pp** (max 29.93pp) at the same pred
 dates, and the view reads higher in only 54.8% of cases, so it is noise rather than a
 correctable bias. That is roughly **eleven times** the −0.29pp being measured.
 
-Next: **`BACK-003`** (`SONNET`), outcome evaluation — no longer blocked once a `--store`
-run exists. **`--store` has never been executed.** `predictions` is append-only and its
-unique key excludes the run id, so a partial run permanently blocks the full one from
-writing the same rows; there is no test database, so the insert path is typechecked and
-guard-tested but unexercised, and its first execution has to be the real ~423,657-row
-walk. That run is the milestone's definition of done and it cannot be undone.
+Next: **`BACK-003`** (`SONNET`), outcome evaluation — blocked only until a `--store` run
+exists. **`--store` has not been run yet, but it has been rehearsed.** `npm run backtest
+-- --rehearse` runs the real insert and rolls every transaction back; on 2026-09-09 all
+**423,657 rows were accepted** and nothing survived. So the remaining risk is not the
+insert path, it is that `predictions` is append-only with a unique key that excludes the
+run id: a partial run permanently blocks a clean retry, and the run cannot be undone.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives

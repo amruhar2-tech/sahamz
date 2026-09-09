@@ -208,20 +208,27 @@ async function main(): Promise<void> {
       // has no UPDATE and no DELETE, and the unique key does not include the run, so a
       // second store run at the same model and feature version fails rather than
       // overwriting. It is not undoable, so it is not the default.
-      const store = args.includes('--store')
-      if (!store && !args.includes('--dry-run')) {
-        console.error('backtest: pass --dry-run (computes and reports) or --store (appends ' +
-          'to predictions, which is append-only and cannot be undone).')
+      const mode = args.includes('--store') ? 'store'
+        : args.includes('--rehearse') ? 'rehearse'
+        : args.includes('--dry-run') ? 'dry-run'
+        : null
+      if (mode === null) {
+        console.error('backtest: pass one of\n' +
+          '  --dry-run   computes and reports; touches no write path\n' +
+          '  --rehearse  runs the real insert and rolls it back; nothing survives\n' +
+          '  --store     the same, committed. predictions is append-only: not undoable')
         process.exitCode = 1
         return
       }
 
-      console.log(store
-        ? 'walk-forward run — APPENDS to predictions (append-only, not undoable)\n'
-        : 'walk-forward dry run — computes and reports, writes nothing\n')
+      console.log({
+        'store': 'walk-forward run — APPENDS to predictions (append-only, not undoable)\n',
+        'rehearse': 'walk-forward rehearsal — real inserts, every transaction rolled back\n',
+        'dry-run': 'walk-forward dry run — computes and reports, writes nothing\n',
+      }[mode])
       const started = Date.now()
       const summary = await runBacktest(pool, {
-        mode: store ? 'store' : 'dry-run',
+        mode,
         // BACK-004. The eligible pool at each prediction date, unconditioned — never the
         // `base_rates` view, which spans all history (DATA_MODEL.md §8).
         baseRates: POINT_IN_TIME_BASE_RATES,
@@ -252,7 +259,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | backtest --dry-run|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

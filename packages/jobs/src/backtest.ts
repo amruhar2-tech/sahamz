@@ -109,13 +109,26 @@ interface CommonRequest {
   readonly log?: (message: string) => void
 }
 
-/** A run either writes or it does not. Everything else about the two is identical. */
-export type BacktestRequest = CommonRequest & { readonly mode: 'dry-run' | 'store' }
+/**
+ * What a run does with what it computes.
+ *
+ *   `dry-run`   computes and reports. Touches no write path at all.
+ *   `rehearse`  runs the REAL insert — same statements, same batches, same constraints —
+ *               and rolls every transaction back. Nothing survives.
+ *   `store`     the same, committed.
+ *
+ * `rehearse` exists because of an asymmetry, not for symmetry's sake. There is no test
+ * database in this repository, so the insert path cannot be exercised by the suite; and
+ * `predictions` is append-only with a unique key that excludes the run id, so a store run
+ * that fails on its ninth ticker leaves eight tickers' rows permanently in place and
+ * blocks a clean retry. A rehearsal turns that into a six-minute rollback.
+ */
+export type BacktestRequest = CommonRequest & { readonly mode: 'dry-run' | 'rehearse' | 'store' }
 
 export interface BacktestSummary {
   /** `backtest_runs.id`. `null` for a dry run, which creates no run. */
   readonly runId: number | null
-  readonly mode: 'dry-run' | 'store'
+  readonly mode: 'dry-run' | 'rehearse' | 'store'
   readonly modelVersion: string
   readonly featureVersion: string
   readonly datasetVersion: string
@@ -130,7 +143,7 @@ export interface BacktestSummary {
   /** Matching days and independent episodes, summed over searches. `n / n_eff` is ADR-007. */
   readonly totalN: number
   readonly totalNEff: number
-  /** Rows written to `predictions`. Always 0 for a dry run. */
+  /** Rows the insert accepted. Committed under `store`; rolled back under `rehearse`. */
   readonly storedRows: number
   /** Rows a store run would write — computed identically in both modes. */
   readonly publishableRows: number
@@ -234,7 +247,10 @@ export async function runBacktest(
     ...(request.maxDatesPerTicker === undefined ? {} : { maxDatesPerTicker: request.maxDatesPerTicker }),
   }
 
-  const runId = request.mode === 'store' ? await startRun(db, datasetVersion, config) : null
+  // A rehearsal creates a real run row too, so the foreign key and the `config` JSONB are
+  // exercised rather than assumed. It is deleted again at the end.
+  const writes = request.mode !== 'dry-run'
+  const runId = writes ? await startRun(db, datasetVersion, config) : null
 
   // Hashed incrementally in a fixed order — ticker ascending, then horizon, then date —
   // so the digest describes the predictions and not the order they were computed in.
@@ -302,12 +318,13 @@ export async function runBacktest(
               edgeSum += row.edge
               if (row.edge < 0) edgeNegative++
             }
-            if (request.mode === 'store') batch.push(...rows)
+            if (writes) batch.push(...rows)
           }
         }
 
         if (runId !== null && batch.length > 0) {
-          storedRows += await insertPredictions(pool, runId, stock.id, datasetVersion, batch)
+          storedRows += await insertPredictions(
+            pool, runId, stock.id, datasetVersion, batch, request.mode === 'store')
         }
         log(`  ${stock.ticker.padEnd(6)} H=${String(horizon).padStart(2)}` +
             `  pool ${String(poolRows.length).padStart(6)}  dates ${String(schedule.length).padStart(5)}`)
@@ -318,10 +335,15 @@ export async function runBacktest(
     throw error
   }
 
-  if (runId !== null) {
+  if (runId !== null && request.mode === 'store') {
     await db.query(
       `UPDATE backtest_runs SET status = 'COMPLETED', finished_at = now(), prediction_count = $2
         WHERE id = $1`, [runId, storedRows])
+  }
+  if (runId !== null && request.mode === 'rehearse') {
+    // Nothing rehearsed may outlive the rehearsal, including the run row. `predictions`
+    // is append-only but `backtest_runs` is not, so this is a delete the role can do.
+    await db.query(`DELETE FROM backtest_runs WHERE id = $1`, [runId])
   }
 
   return {
@@ -401,7 +423,7 @@ const INSERT_BATCH = 400
  */
 async function insertPredictions(
   pool: pg.Pool, runId: number, stockId: number, datasetVersion: string,
-  rows: readonly PredictionRow[],
+  rows: readonly PredictionRow[], commit: boolean,
 ): Promise<number> {
   const raw = await pool.connect()
   const client = guarded(raw)
@@ -434,7 +456,10 @@ async function insertPredictions(
          VALUES ${tuples.join(',')}`, values)
       written += result.rowCount ?? 0
     }
-    await client.query('COMMIT')
+    // The ONLY difference between a rehearsal and a real run. Everything above — the
+    // statements, the batching, every CHECK constraint, the `::date[]` binding — has
+    // already happened by the time this line is reached.
+    await client.query(commit ? 'COMMIT' : 'ROLLBACK')
   } catch (error) {
     await client.query('ROLLBACK')
     throw error
@@ -449,7 +474,8 @@ export function formatBacktest(summary: BacktestSummary): string {
   const pct = (part: number, whole: number): string =>
     whole === 0 ? '  -  ' : `${((part / whole) * 100).toFixed(1)}%`.padStart(6)
   return [
-    `backtest ${summary.mode}${summary.runId === null ? '' : ` · run ${summary.runId}`}`,
+    `backtest ${summary.mode}${summary.runId === null ? '' : ` · run ${summary.runId}`}` +
+    (summary.mode === 'rehearse' ? ' — every transaction rolled back, nothing survives' : ''),
     `  ${summary.modelVersion} · ${summary.featureVersion} · ${summary.datasetVersion}`,
     `  ${summary.tickers.length} tickers · horizons ${summary.horizons.join(',')}` +
     ` · ${summary.predictionDates} prediction dates · ${summary.searches} searches`,
@@ -464,7 +490,7 @@ export function formatBacktest(summary: BacktestSummary): string {
     `  n ${summary.totalN} over ${summary.searches} searches · n_eff ${summary.totalNEff}` +
     (summary.totalNEff === 0 ? '' : ` · n/n_eff ${(summary.totalN / summary.totalNEff).toFixed(1)}x`),
     `  publishable rows ${summary.publishableRows} from ${publishedSearches} published searches` +
-    `  ·  stored ${summary.storedRows}`,
+    `  ·  ${summary.mode === 'rehearse' ? 'accepted then rolled back' : 'stored'} ${summary.storedRows}`,
     '',
     // ADR-012: allowed to be bad, not allowed to be hidden. Printed unconditionally,
     // including when it is negative, and labelled as what it is — a mean over the whole
