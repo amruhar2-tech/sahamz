@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **7** | **G3** |
+| 5 Backtest | 8 | **8** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **39** | |
+| **Total** | **72** | **40** | |
 
 ---
 
@@ -1395,13 +1395,114 @@ Test whether non-equal feature weights improve out-of-sample calibration.
 > independence for overlapping backtest windows. Until that is settled, `ADR-016` records
 > what would change the answer.
 
-**BACK-008** · Stability analysis · `SONNET` · deps: BACK-005 · `BACKLOG`
+**BACK-008** · Stability analysis · `SONNET` · deps: BACK-005 · `DONE`
 By 3-year era and by ticker.
 ✔ Published even where unflattering.
+> **Closed 2026-09-10.** Folded into `packages/jobs/src/metrics-job.ts` — same rows, same
+> functions, different partition, so a per-era figure cannot disagree with the pooled one
+> for any reason except the partition. 12 new tests (710 total). **64 `backtest_metrics`
+> rows** for run 2: 1 pooled + 36 cells + 12 tickers + 15 eras.
+>
+> 🔴 **THE RESULT IS UNIFORM. THAT IS THE FINDING.**
+>
+> | | partitions with positive skill vs base rate |
+> |---|---|
+> | **by ticker** | **0 of 12** |
+> | **by 3-year era** | **0 of 15** |
+>
+> By ticker, skill runs from **−1.9%** (AMZN) to **−8.5%** (NVDA). By era, from **−1.0%**
+> (2013–2015) to **−9.3%** (1995–1997) — across 43 years containing the dot-com crash, the
+> GFC and the 2020 bull market. `METHODOLOGY.md §10` asks this to catch a model that
+> "works only in 2020–2021". **There is no era and no ticker where this one works.** The
+> negative result of `BACK-006` is not an artefact of one regime, one name or one period,
+> and that makes it much harder to explain away than a mixed result would be.
+>
+> ⚠ **MEAN EDGE AND SKILL DISAGREE IN SIGN ON 9 OF 15 ERAS, AND SKILL IS THE HONEST ONE.**
+> Nine eras show a *positive* mean edge while every one shows negative skill. That is not a
+> contradiction, it is the sharper reading: mean edge is a first-moment statistic — the
+> average signed deviation from the base rate — while Brier skill is a second-moment one.
+> A model can deviate from the base rate in both directions, averaging to nearly nothing,
+> while **every deviation is mis-signed relative to what happened**. Expanding
+> `Brier_model − Brier_base = E[(p̂ − b)(p̂ + b − 2o)]` shows it directly: negative skill
+> at zero mean edge means the deviations carry no information about the outcome.
+> **So `METHODOLOGY.md §10`'s "edge ≈ 0 means the engine is adding nothing" understates
+> the case here** — the engine is not merely adding nothing, it is moving away from the
+> base rate without information. `/performance` should report skill beside edge for this
+> reason.
+>
+> **Calibration and skill are different things, measured here.** The best-calibrated era is
+> **2019–2021 (ECE 0.0142)** and its skill is **−6.4%**. A model can be well calibrated and
+> still add nothing — it is saying honest things about the unconditional distribution.
+>
+> **The era grid is `floor(year / 3) × 3`** — 1983–1985, 1986–1988, … — a pure function of
+> the year, so eras never re-cut as new bars arrive and two runs cannot disagree about what
+> an era is. Anchoring to the first or last year of the data would do exactly that.
+> ⚠ **`DATA_MODEL.md §8`'s example `scope_key` is `'2015-2018'`, which spans four years**
+> while §10 says three. Implemented as three; flagged for the planner.
+>
+> **The delete now covers every scope for the run**, because this job writes all three. A
+> partial replace would leave a previous run's era rows beside this one's with nothing to
+> say which was which.
+>
+> **Small partitions are shown, not hidden.** PLTR has 333 predictions and `1983–1985` has
+> 378; both are printed with their `n` so the reader can weigh them. Dropping them would be
+> a choice about which evidence counts, made silently.
 
 > **G3 review** — the decisive gate. Is the edge real? Is calibration honest? **A near-zero
 > edge is a valid, publishable result. Tuning parameters until the backtest looks good is
 > forbidden and is the failure this gate exists to catch.**
+>
+> **Evidence assembled 2026-09-10. Phase 5 is complete — `BACK-001` … `BACK-008` all
+> `DONE`. The gate decision is the planner's.**
+>
+> 🔴 **IS THE EDGE REAL? No.** Over **421,659** stored walk-forward predictions (12 tickers,
+> 15,148 prediction dates, 1984–2026), measured against a **point-in-time** base rate that
+> the run is structurally incapable of replacing with the all-history view:
+>
+> | | |
+> |---|---|
+> | mean edge | **−0.29pp** (52.1% of cells negative) |
+> | model Brier / base-rate Brier | **0.1987 / 0.1890** |
+> | **skill vs base rate** | **−5.09%** |
+> | cells with positive skill | **2 of 36** — both marginal, both at H=7 |
+> | tickers with positive skill | **0 of 12** |
+> | 3-year eras with positive skill | **0 of 15** |
+> | best of 16 out-of-sample reweightings | recovers **6%** of the gap, inside the noise |
+>
+> `METHODOLOGY.md §10`: *"Beating a coin flip is not an achievement; beating the base rate
+> is the bar."* The model clears the coin flip (Brier 0.3329) comfortably and **fails the
+> bar**, uniformly, in every partition tested.
+>
+> **IS CALIBRATION HONEST? Partly, and it degrades exactly where it matters.** ECE 0.0295
+> overall, but the curve is **monotonically overconfident**: +1.6pp at the 0–10% band,
+> **−12.3pp at 90–100%**, where the model says 93% and is right 81%. Calibration degrades
+> monotonically with the horizon (mean ECE 0.0456 → 0.1069 from H=7 to H=60), and the
+> pooled figure is better than **34 of the 36 cells** because opposite biases cancel.
+> **The product's most confident claims are its least trustworthy ones.**
+>
+> **WAS ANYTHING TUNED? No.** No parameter, threshold or weight was changed anywhere in
+> Phase 5. `BACK-007` ran the only sanctioned weight search, out-of-sample, against a
+> decision rule fixed before the result — and **refused a candidate that passed two of its
+> three conditions**, because the margin was inside the noise. `ADR-016` keeps that
+> negative result. `features-v1` is unedited.
+>
+> **CAN THE RESULT BE BELIEVED?** `BACK-002` plants five leaks in the shipped source and
+> each turns the suite red; on production, 144 truncation comparisons rebuilt from raw bars
+> came back identical while the same comparisons with a leak planted produced 126
+> mismatches. `METHODOLOGY.md §9`'s test 3 was run as SQL over all 423,657 stored rows: **0
+> predictions contain an analogue whose window had not closed.** Two full runs produce one
+> digest.
+>
+> **What the planner has to decide**, none of which an implementer may decide:
+> 1. Does the product ship with a central claim the backtest does not support, reframed
+>    honestly — or not ship? `PRD.md §8` and `PERF-003` require the number be shown either
+>    way; `ADR-012` makes it undroppable.
+> 2. **Two escalations are open and both are methodology**: the interval around a backtest
+>    mean (`BACK-005` — the unit of independence for overlapping windows) and the two
+>    coexisting base-rate definitions (`BACK-004`). `BACK-007`'s third condition is a
+>    heuristic standing in for the first.
+> 3. Three documentation corrections are outstanding: `API.md` line 82, `DATA_MODEL.md §8`'s
+>    DDL and its `'2015-2018'` era example, and `baseline_always_up`'s name.
 
 ---
 

@@ -16,8 +16,11 @@ import {
  *   - `baseline_*` — `BACK-006`, computed from the SAME rows in the same pass, which is
  *     what makes "all benchmarks on identical prediction dates" structural rather than
  *     checked. There is no second query that could select a different set of dates.
- *   - `scope` `'ticker'` and `'era'` — `BACK-008`, not written here. The delete below is
- *     scoped to `'overall'` so recomputing these cannot remove them.
+ *   - `scope` `'ticker'` and `'era'` — `BACK-008`, computed here too. `METHODOLOGY.md
+ *     §10`: "break results by 3-year era and by ticker. A model that works only in
+ *     2020–2021 is a model that learned one bull market." Same rows, same functions,
+ *     different partition — so a per-era figure cannot disagree with the pooled one for
+ *     any reason except the partition.
  *   - `edge_ci_low` / `edge_ci_high` — **deliberately `NULL`, and escalated.** See below.
  *
  * ⚠ **`mean_edge` IS WRITTEN; ITS INTERVAL IS NOT, AND THAT IS A REFUSAL RATHER THAN AN
@@ -47,9 +50,27 @@ export interface MetricsRequest {
   readonly log?: (message: string) => void
 }
 
-/** One partition of the run, scored. `scope_key` is `null` for `BACK-005`'s rows. */
+/**
+ * A 3-year era label, from the prediction year alone (`METHODOLOGY.md §10`).
+ *
+ * Buckets are `floor(year / 3) * 3` — 1983–1985, 1986–1988, … — so an era is a pure
+ * function of the date and never moves. Anchoring to the START or the END of the data
+ * instead would re-cut every era each time a year of bars arrives, and two runs would
+ * then disagree about what "the 2015 era" means.
+ *
+ * ⚠ `DATA_MODEL.md §8`'s example `scope_key` is `'2015-2018'`, which spans four years.
+ * §10 says three. Implemented as three, inclusive, and flagged for the planner.
+ */
+export function eraOf(predictionDate: string): string {
+  const year = Number(predictionDate.slice(0, 4))
+  if (!Number.isInteger(year)) throw new Error(`eraOf: not a date: ${predictionDate}`)
+  const start = Math.floor(year / 3) * 3
+  return `${start}-${start + 2}`
+}
+
+/** One partition of the run, scored. */
 export interface MetricsRow {
-  readonly scope: 'overall'
+  readonly scope: 'overall' | 'ticker' | 'era'
   readonly scopeKey: string | null
   /** `null` on the pooled row: every horizon, target and metric together. */
   readonly horizon: number | null
@@ -68,6 +89,9 @@ export interface MetricsSummary {
   /** The pooled row — `METHODOLOGY.md §11.4`'s "calibration across all of them". */
   readonly overall: MetricsRow
   readonly cells: readonly MetricsRow[]
+  /** BACK-008: one pooled row per ticker, and one per 3-year era. */
+  readonly byTicker: readonly MetricsRow[]
+  readonly byEra: readonly MetricsRow[]
 }
 
 interface ScoredRow extends BenchmarkInput {
@@ -75,6 +99,8 @@ interface ScoredRow extends BenchmarkInput {
   readonly target: number
   readonly metric: PredictionMetric
   readonly edge: number
+  readonly ticker: string
+  readonly predictionDate: string
 }
 
 /**
@@ -91,9 +117,11 @@ interface ScoredRow extends BenchmarkInput {
 const LOAD_SQL = `
   SELECT p.horizon, p.target, p.metric, p.probability, p.edge, p.base_rate AS "baseRate",
          po.target_reached AS "targetReached",
-         o.fwd_return_ta::float8 AS "forwardReturnTotal"
+         o.fwd_return_ta::float8 AS "forwardReturnTotal",
+         s.ticker, to_char(p.prediction_date,'YYYY-MM-DD') AS "predictionDate"
     FROM predictions p
     JOIN prediction_outcomes po ON po.prediction_id = p.id
+    JOIN stocks s ON s.id = p.stock_id
     JOIN outcomes o
       ON o.stock_id = p.stock_id AND o.date = p.prediction_date AND o.horizon = p.horizon
    WHERE p.backtest_run_id = $1
@@ -139,11 +167,33 @@ export async function runMetrics(
     })
     .filter((row): row is MetricsRow => row !== null)
 
+  // BACK-008. Same rows, same functions, different partition. Pooled per ticker and per
+  // era rather than per cell: §10 asks whether the RESULT is stable, and 12 × 36 rows
+  // would answer a question nobody asked while making the one it did ask harder to read.
+  const partition = (
+    scope: 'ticker' | 'era', keyOf: (row: ScoredRow) => string,
+  ): MetricsRow[] => {
+    const groups = new Map<string, ScoredRow[]>()
+    for (const row of rows) {
+      const key = keyOf(row)
+      const bucket = groups.get(key)
+      if (bucket) bucket.push(row); else groups.set(key, [row])
+    }
+    return [...groups.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([key, subset]) => ({ ...toRow(subset, null, null, null, seed), scope, scopeKey: key }))
+  }
+  const byTicker = partition('ticker', (r) => r.ticker)
+  const byEra = partition('era', (r) => eraOf(r.predictionDate))
+
   let rowsWritten = 0
   if (request.mode === 'store') {
-    rowsWritten = await writeMetrics(pool, request.runId, [overall, ...cells])
+    rowsWritten = await writeMetrics(pool, request.runId, [overall, ...cells, ...byTicker, ...byEra])
   }
-  return { runId: request.runId, mode: request.mode, scored: rows.length, rowsWritten, overall, cells }
+  return {
+    runId: request.runId, mode: request.mode, scored: rows.length, rowsWritten,
+    overall, cells, byTicker, byEra,
+  }
 }
 
 function toRow(
@@ -171,8 +221,9 @@ function toRow(
  * evidence, it is a stale row. That is also why this job has no `--rehearse`: there is
  * nothing here that cannot simply be recomputed.
  *
- * Scoped to `scope = 'overall'`, so `BACK-008`'s per-ticker and per-era rows for the same
- * run survive a recomputation of these.
+ * All three scopes are written by this job now (`BACK-005` and `BACK-008` together), so
+ * the delete covers all three: a partial replace would leave a previous run's era rows
+ * beside this one's and nothing would say which was which.
  */
 async function writeMetrics(
   pool: pg.Pool, runId: number, rows: readonly MetricsRow[],
@@ -181,7 +232,7 @@ async function writeMetrics(
   let written = 0
   try {
     await client.query('BEGIN')
-    await client.query(`DELETE FROM backtest_metrics WHERE run_id = $1 AND scope = 'overall'`, [runId])
+    await client.query(`DELETE FROM backtest_metrics WHERE run_id = $1`, [runId])
     for (const row of rows) {
       const result = await client.query(
         `INSERT INTO backtest_metrics (
@@ -314,6 +365,32 @@ export function formatMetrics(summary: MetricsSummary): string {
       const mean = cells.reduce((t, c) => t + c.metrics.ece, 0) / cells.length
       lines.push(`    H=${String(horizon).padStart(2)}  mean ECE ${num(mean)}` +
         `  over ${cells.length} cells`)
+    }
+    lines.push('')
+  }
+
+  // BACK-008. METHODOLOGY.md §10: "A model that works only in 2020-2021 is a model that
+  // learned one bull market." The question is not what the average is — BACK-006 answered
+  // that — but whether it is the same everywhere, so the count of partitions with
+  // POSITIVE skill is printed first and the full table follows, unflattering or not.
+  for (const [label, group, caption] of [
+    ['BY TICKER', summary.byTicker, 'a result that holds on 2 of 12 names is not a result'],
+    ['BY 3-YEAR ERA', summary.byEra, 'a model that works in one era learned one era'],
+  ] as const) {
+    if (group.length === 0) continue
+    const positive = group.filter((r) => (r.benchmarks.skillVsBaseRate ?? -1) > 0)
+    lines.push(
+      `  ${label} — skill vs base rate, published whatever it says (§10)`,
+      `    positive skill in ${positive.length} of ${group.length} — ${caption}`,
+      '      key            n      Brier      ECE     skill   mean edge')
+    for (const row of [...group].sort((a, b) =>
+      (b.benchmarks.skillVsBaseRate ?? 0) - (a.benchmarks.skillVsBaseRate ?? 0))) {
+      const skill = row.benchmarks.skillVsBaseRate
+      lines.push(
+        `      ${(row.scopeKey ?? '').padEnd(11)}${String(row.metrics.n).padStart(7)}` +
+        `${num(row.metrics.brier)}${num(row.metrics.ece)}` +
+        `  ${skill === null ? '    -  ' : `${(skill >= 0 ? '+' : '')}${(skill * 100).toFixed(1)}%`.padStart(7)}` +
+        `   ${(row.meanEdge >= 0 ? '+' : '')}${(row.meanEdge * 100).toFixed(2)}pp`)
     }
     lines.push('')
   }

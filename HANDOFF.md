@@ -232,9 +232,35 @@ is pre-registered in `packages/core/src/weights.ts` precisely so the best-of-six
 maximum over sixteen comparisons and not over an unbounded number. Extending it after the
 fact invalidates the decision rule that used it.
 
-Next: **`BACK-008`** (`SONNET`), stability by 3-year era and by ticker — *"published even
-where unflattering"*. Then **`G3`**, the gate this whole phase exists for. Everything
-`G3` needs to weigh is now measured and written down under `BACK-004` … `BACK-007`.
+🔴 **`BACK-008` closed 2026-09-10. PHASE 5 IS COMPLETE — `BACK-001` … `BACK-008` all
+`DONE`, and the result is uniform.**
+
+| | partitions with positive skill vs base rate |
+|---|---|
+| by ticker | **0 of 12** |
+| by 3-year era | **0 of 15** |
+
+Across 43 years containing the dot-com crash, the GFC and the 2020 bull market, there is
+**no era and no ticker where the engine beats its own base rate**. §10 asks for this
+breakdown to catch a model that "works only in 2020–2021"; this one works nowhere, which
+is much harder to explain away than a mixed result.
+
+⚠ **Mean edge and skill disagree in sign on 9 of 15 eras, and skill is the honest one.**
+Mean edge is a first-moment statistic; Brier skill is second-moment. The model deviates
+from the base rate in both directions, averaging to nearly nothing, while the deviations
+carry no information about the outcome. **So §10's "edge ≈ 0 means the engine is adding
+nothing" understates it** — the engine moves away from the base rate without information.
+`/performance` should report skill beside edge.
+
+**Next: `G3`. The evidence is assembled under the gate in `TASKS.md`; the decision is the
+planner's and no implementer may make it.** Do not start Phase 6 before it. What the gate
+has to settle: whether the product ships with a central claim the backtest does not
+support, honestly reframed, or does not ship; two open methodology escalations
+(`BACK-005`'s interval, `BACK-004`'s two base-rate definitions); and three documentation
+corrections.
+
+⚠ **Nothing in Phase 5 changed a parameter, a threshold or a weight.** If the next window
+finds itself reaching for one, that is the failure `G3` exists to catch.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
