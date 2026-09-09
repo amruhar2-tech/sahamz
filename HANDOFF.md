@@ -190,12 +190,34 @@ An interval around the mean edge needs the unit of independence for overlapping 
 windows, and treating 423,657 rows as independent would be the `n` vs `n_eff` error one
 level up. Nothing was invented to fill the column. `BACK-008` needs the same answer.
 
-Next: **`BACK-006`** (`SONNET`), benchmarks — base rate, always-up, always-down, seeded
-random, buy & hold, all on identical prediction dates, with **the base rate as the stated
-bar, not 50%**. Then `BACK-007` (`OPUS`), `BACK-008`, then **`G3`**.
+🔴 **`BACK-006` closed 2026-09-09 — THE ACID TEST HAS ANSWERED, AND THE ANSWER IS NO.**
 
-**`outcomes.fwd_return_ta` is the column `BACK-006`'s buy & hold needs** — `actual_return`
-on `prediction_outcomes` is split-adjusted on purpose (see `BACK-003`).
+| | Brier (lower is better) |
+|---|---|
+| model | **0.1987** |
+| **base rate ← THE BAR** | **0.1890** |
+| random, seeded | 0.3329 |
+
+**Skill against the base rate: −5.09%. 34 of 36 cells are negative.** The two positives
+are marginal and at the shortest horizon, which is what chance produces across 36 cells
+(`§11.4`). `METHODOLOGY.md §10`: *"Beating a coin flip is not an achievement; beating the
+base rate is the bar."* The model clears the coin flip and fails the bar.
+
+Three independent measurements now say the same thing: mean edge **−0.30pp**, monotone
+overconfidence, and negative skill. §10 named this outcome in advance — *"if `edge ≈ 0`
+across the backtest, the similarity engine is adding nothing and the product's central
+claim is empty."*
+
+⚠ **This is a finding to publish, not a parameter to tune.** `AI_DEVELOPMENT.md §6` and
+`plans/current-plan.md` are explicit, and `G3` exists to catch exactly the reflex to go
+looking for a better setting. **Nothing in Phase 5 has changed a parameter, a threshold or
+a weight.** `BACK-007` is the only place a weight change may even be considered, and only
+out-of-sample, producing `features-v2` **only if it wins**. The `G3` decision is the
+planner's.
+
+Next: **`BACK-007`** (`OPUS`) — weight validation, which must be approached as a test that
+will probably fail and be published as such, not as a search for something that works.
+Then `BACK-008` (stability by era and ticker), then **`G3`**.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
@@ -237,10 +259,11 @@ What already exists and should not be rebuilt:
   and both `findAnalogues` and `pointInTimeBaseRates` call it. That is what makes edge's
   numerator and denominator the same population (`METHODOLOGY.md §10`, "the same eligible
   history"). Do not re-filter in either caller.
-- ⚠ **The SSH tunnel drops silently and often.** A long job then dies with `ECONNRESET`
-  or `ECONNREFUSED` mid-run, and `ssh -f -N -L …` reports success while the forward is
-  dead. Use `ssh -o ExitOnForwardFailure=yes -f -N -L 5433:127.0.0.1:5433 vps5` and probe
-  with a one-row query before starting anything long.
+- ⚠ **The SSH tunnel drops silently and often**, killing long jobs with `ECONNRESET` or
+  `ECONNREFUSED` mid-run — and plain `ssh -f -N -L …` reports success while the forward is
+  dead. Use:
+  `ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes -f -N -L 5433:127.0.0.1:5433 vps5`
+  and probe with a one-row query before starting anything long.
 - **Two base rates now exist on purpose.** Display reads the all-history `base_rates` view;
   the backtest computes over the eligible pool at `t` and is forbidden the view three ways
   — no connection, a runtime guard, and `test/base-rates.test.ts`. `/methodology` will

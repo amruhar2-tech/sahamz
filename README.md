@@ -19,9 +19,15 @@ episode clustering, outcome frequency, Wilson intervals on `n_eff`, the directio
 the evidence gates and edge vs base rate — **plus the walk-forward harness** (`BACK-001`),
 its leakage suite (`BACK-002`) and the point-in-time base rate the backtest measures edge
 against (`BACK-004`) and the evaluation of what actually happened (`BACK-003`). What is
-still missing from Phase 5 is the comparison: benchmarks, weight validation and
-stability. The calibration curve exists and it says the model is **honest at low
-probabilities and overconfident at high ones** — see `BACK-005` in [TASKS.md](TASKS.md). There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
+still missing from Phase 5 is weight validation and stability by era and ticker.
+
+🔴 **The central claim has been measured and it does not hold.** Over 421,659
+walk-forward predictions the model scores a Brier of **0.1987 against the base rate's
+0.1890** — **skill −5.09%, negative in 34 of 36 cells** — with a mean edge of −0.30pp and
+systematic overconfidence above 50%. `METHODOLOGY.md §10` anticipated this: *"if edge ≈ 0
+across the backtest, the similarity engine is adding nothing and the product's central
+claim is empty."* It is a finding to publish, not a parameter to tune. See `BACK-005` and
+`BACK-006` in [TASKS.md](TASKS.md); the `G3` decision is open. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
 that tests whether any of it beats a base rate is Phase 5.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
@@ -99,7 +105,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 648 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 670 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers

@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **5** | **G3** |
+| 5 Backtest | 8 | **6** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **37** | |
+| **Total** | **72** | **38** | |
 
 ---
 
@@ -1256,9 +1256,82 @@ Accuracy, precision, recall, Brier, ECE, calibration bins.
 > `scope = 'overall'`, so `BACK-008`'s per-ticker and per-era rows survive a recomputation.
 > `baseline_*` left `NULL` for `BACK-006`.
 
-**BACK-006** · Benchmarks · `SONNET` · deps: BACK-005 · `BACKLOG`
+**BACK-006** · Benchmarks · `SONNET` · deps: BACK-005 · `DONE`
 Base rate, always-up, always-down, seeded random, buy & hold.
 ✔ All computed on identical prediction dates · **base rate is the stated bar, not 50%**.
+> **Closed 2026-09-09.** `packages/core/src/benchmarks.ts`, folded into
+> `packages/jobs/src/metrics-job.ts`. 22 new tests (670 total). All four `baseline_*`
+> columns populated on all 37 rows of run 2.
+>
+> 🔴 **THE ACID TEST HAS ANSWERED, AND THE ANSWER IS NO.**
+>
+> | benchmark | Brier (lower is better) | vs model |
+> |---|---|---|
+> | **model** | **0.1987** | — |
+> | **base rate ← THE BAR** | **0.1890** | **model WORSE** |
+> | always reached (`p=1`) | 0.6425 | model better |
+> | always not reached (`p=0`) | 0.3575 | model better |
+> | random, seeded | 0.3329 | model better |
+> | buy & hold | **+2.90%** mean total return | *not a Brier score* |
+>
+> **Skill against the base rate: −5.09%.** `METHODOLOGY.md §10`: *"Beating a coin flip is
+> not an achievement; beating the base rate is the bar."* The model clears the coin flip
+> comfortably and **fails the bar**. It is not merely adding nothing — it is very slightly
+> worse than predicting the same stock's own unconditional frequency.
+>
+> 🔴 **34 OF 36 CELLS HAVE NEGATIVE SKILL.** The two positive ones are `H=7 touch −10%`
+> (+0.3%) and `H=7 touch +10%` (+1.4%) — both marginal, both at the shortest horizon, and
+> **with 36 cells a couple of positives is what chance alone produces** (`§11.4`, multiple
+> comparisons). Skill degrades monotonically with the horizon, worst at `H=60 end_above
+> −5%` (**−12.4%**). This is not a cell to be found and shipped; it is a uniform result.
+>
+> **It is consistent with everything else measured.** Mean edge −0.30pp (`BACK-004`),
+> monotone overconfidence (`BACK-005`), and now negative skill — three independent
+> measurements of the same thing, all saying the similarity engine adds nothing. §10 named
+> this outcome in advance: *"If `edge ≈ 0` across the backtest, the similarity engine is
+> adding nothing and the product's central claim is empty."*
+>
+> ⚠ **This is a finding to publish, not a parameter to tune** (`AI_DEVELOPMENT.md §6`,
+> `plans/current-plan.md`). `PERF-003` exists to make sure it reaches the user. **Nothing
+> in this task changed a parameter, a threshold or a weight**, and `BACK-007` is the only
+> place a weight change may be considered — out-of-sample, producing `features-v2` **only
+> if it wins**. The planner owns the `G3` decision.
+>
+> **"Identical prediction dates" is structural, not checked.** Every benchmark is computed
+> from the same in-memory array the model's own Brier comes from, in one pass, in
+> `benchmarkScores`. There is no second query that could select different dates and no
+> join that could drop one.
+>
+> **Why four columns cover five benchmarks — proved, not assumed.** `DATA_MODEL.md §6` has
+> no `baseline_always_down`. It needs none: for outcomes in {0,1},
+> `Brier(p=1) = 1 − r` and `Brier(p=0) = r`, so the two **sum to exactly 1** and either
+> recovers the other. A test pins the identity on three different fixtures rather than
+> trusting the algebra. Both are reported; one is stored.
+>
+> ⚠ **Naming, for the planner.** `baseline_always_up` stores "always predict the target is
+> reached". On a down target — `touch_dn5` — that means always predicting a 5% *fall*, so
+> the column name reads backwards for four of the nine cells. The stored value is right;
+> the name is not. `API.md` and `/performance` should not repeat it.
+>
+> **Buy & hold is a RETURN and is never compared to a Brier score.** It is the mean
+> `outcomes.fwd_return_ta` over the same windows — the total-return series
+> `METHODOLOGY.md §1` reserves for return statistics, and the only genuine one in this
+> project. It is deliberately not `prediction_outcomes.actual_return`, which is
+> split-adjusted so it cannot contradict the path-based flag beside it (`BACK-003`). The
+> report prints it under a line saying it is not comparable to the rows above.
+>
+> **The random benchmark is seeded from `backtest_runs.config.seed`**, which `BACK-001`
+> recorded for exactly this, so it is reproducible from stored configuration alone
+> (`METHODOLOGY.md §9`). `mulberry32` is pinned by name rather than left to
+> `Math.random`, which `packages/core` cannot call anyway (`FOUND-005`).
+>
+> **A real reproducibility constraint surfaced and is now pinned.** Floating-point
+> addition is not associative, so the mean return over the same predictions can differ in
+> its last bit under a different row order — and the seeded draw depends on order outright.
+> The load is `ORDER BY p.id` for that reason, and a test demonstrates the effect on
+> non-dyadic returns so the ordering is understood as load-bearing rather than incidental.
+> Two fixtures had to be rewritten to dyadic values (`0.125`, `−0.03125`) so the
+> hand-computed expectations stay exact, the same trap `BACK-005` hit with `0.2`.
 
 **BACK-007** · Weight validation · `OPUS` · deps: BACK-005 · `BACKLOG`
 Test whether non-equal feature weights improve out-of-sample calibration.
