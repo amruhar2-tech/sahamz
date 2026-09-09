@@ -2,12 +2,18 @@
 
 **Historical-evidence stock dashboard.** Answers one question honestly:
 
-> "Ketika pasar pernah terlihat seperti ini, biasanya apa yang terjadi setelahnya?"
+> "Seberapa sering saham ini benar-benar bergerak seperti itu, dan berapa banyak bukti
+> yang ada di baliknya?"
+
+*The original question was "ketika pasar pernah terlihat seperti ini, biasanya apa yang
+terjadi setelahnya?" — conditioning on today's market state. Phase 5 measured whether that
+conditioning carries information and it does not, so it was retired as the claim rather
+than shipped anyway. [ADR-018](docs/DECISIONS.md).*
 
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
-**Status: Phases 0–5 complete, gates G1 and G2 passed. Gate G3 is open — the decision is the planner's.**
-41 of 73 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+**Status: Phases 0–5 complete. G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).**
+41 of 74 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -27,7 +33,10 @@ across the backtest, the similarity engine is adding nothing and the product's c
 claim is empty."* It is a finding to publish, not a parameter to tune. Neither re-weighting the features ([ADR-016](docs/DECISIONS.md)) nor tightening the
 analogue neighbourhood ([ADR-017](docs/DECISIONS.md)) rescues it, and the result is
 **uniform**: positive skill in **0 of 12 tickers and 0 of 15 three-year eras**. See the
-`G3` evidence in [TASKS.md](TASKS.md); the decision is open. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
+`G3` evidence in [TASKS.md](TASKS.md). **`G3` passed on 2026-09-10 with a pivot**: the
+product reports base rates and publishes this finding rather than shipping a claim the
+backtest refuted ([ADR-018](docs/DECISIONS.md)). `PROD-001` revises the specification and
+blocks Phase 6. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
 that tests whether any of it beats a base rate is Phase 5.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers

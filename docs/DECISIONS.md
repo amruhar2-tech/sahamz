@@ -476,3 +476,66 @@ coverage. Nothing in a fivefold range of tightness comes close, so the next cand
 would need a different mechanism — a different feature set, a different universe, or a
 different definition of similarity — not a different setting of this one. That is a new
 entry, not an edit to this one.
+
+---
+
+### ADR-018 · The product reports base rates, not conditional analogues — `G3` decision
+**Accepted** · 2026-09-10 · *Supersedes the central claim of `PRD.md §1` and `§4.1`.*
+*The `G3` gate decision. Taken by the planner on the Phase 5 evidence.*
+
+`PRD.md` promised one thing: *"Ketika pasar pernah terlihat seperti ini, biasanya apa yang
+terjadi setelahnya?"* — condition on today's market state, report what followed. Phase 5
+tested whether that conditioning carries information. **It does not.**
+
+**The evidence, in one line each.** Over **421,659** walk-forward predictions across 12
+tickers and 1984–2026, scored against a point-in-time base rate the run is structurally
+incapable of replacing with a future-informed one:
+
+| | |
+|---|---|
+| skill vs base rate | **−5.09%** — the engine loses to its own unconditional frequency |
+| tickers with positive skill | **0 of 12** |
+| 3-year eras with positive skill | **0 of 15** |
+| 16 feature weightings, out of sample | none helped (`ADR-016`) |
+| 5 neighbourhood configurations, out of sample | none helped (`ADR-017`) |
+| calibration | monotonically overconfident: says 93%, right 81% |
+
+Two independent explanations were tested and eliminated before this decision: that the
+weights were wrong, and that the neighbourhood was too loose. **Nothing in Phase 5 changed
+a parameter, a threshold or a weight**, which is what makes the result worth acting on.
+
+**Decision.** The product reports **unconditional outcome frequencies** — base rates —
+with their effective sample size and confidence interval, and publishes the finding that
+conditional analogues did not beat them. The conditional claim is retired as the headline.
+
+*"NVDA reached +5% within 30 trading days in 79% of eligible windows — 41 independent
+episodes, 95% CI 48,7–76,9%"* is a claim this project can defend. *"When conditions looked
+like today, 68%"* is not.
+
+**What survives, which is most of it.** The three-series adjustment, Yahoo reconciliation,
+point-in-time percentile ranking, episode clustering and `n_eff`, the Wilson interval, the
+evidence gate, the leakage suites and the walk-forward harness are all unaffected — they
+are what make a base rate trustworthy rather than a number scraped off a chart. The
+similarity engine is retained and still computed, but **demoted from the claim to a
+disclosed, measured negative** on `/performance`.
+
+**What was rejected.**
+- *Shipping the conditional claim anyway.* It is measurably empty. `PRD.md`'s first rule
+  is "never fabricate a number"; shipping a probability the backtest says is worse than
+  useless is the same failure wearing better typography.
+- *Stopping the project.* One layer failed. The data layer is verified and the honest
+  product is a real one.
+- *More searching.* Sixteen weightings and five neighbourhoods were pre-registered,
+  validated out of sample, and published as negatives. A third search chosen after seeing
+  these results would be the failure `G3` exists to catch (`AI_DEVELOPMENT.md §6`).
+
+**What would change the answer.** Positive out-of-sample skill against the point-in-time
+base rate, from a **different mechanism** — a different feature set, a different universe,
+a different definition of similarity — not a different setting of this one. That is a new
+entry, and it would have to clear the same bar: pre-registered, out of sample, published
+either way.
+
+**Consequences, all planner work before Phase 6 starts.** `PRD.md §1`, `§4.1` and `§6`;
+`ADR-011`'s verdict labels; `API.md §4`'s response shape; and `PERF-003`, which becomes
+more central rather than less — the negative finding is now a headline feature of
+`/performance`, not a footnote. Tracked as `PROD-001`.

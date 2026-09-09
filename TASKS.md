@@ -16,12 +16,13 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 9 | **9** | **G3** |
+| 5 Backtest | 9 | **9** | **G3 ✔** |
 | 6 API + UI | 14 | 0 | — |
+| — Pivot | 1 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **73** | **41** | |
+| **Total** | **74** | **41** | |
 
 ---
 
@@ -1541,6 +1542,31 @@ Does a tighter analogue neighbourhood carry information the shipped one does not
 
 ---
 
+> ## ✅ **G3 PASSED 2026-09-10 — WITH A PIVOT. `ADR-018`.**
+>
+> **The decision: the product reports base rates, not conditional analogues.** The
+> conditional claim — `PRD.md`'s founding question, *"Ketika pasar pernah terlihat seperti
+> ini…"* — is **retired as the headline**, because Phase 5 measured it and it is empty.
+> What ships instead is the unconditional outcome frequency with its `n_eff` and its
+> interval, plus the negative finding published on `/performance`.
+>
+> **The gate did its job.** It exists to catch a project tuning parameters until the
+> backtest looks good. **Nothing in Phase 5 changed a parameter, a threshold or a weight**;
+> two alternative explanations were pre-registered, tested out of sample and published as
+> negatives (`ADR-016`, `ADR-017`); and the decision was taken on the evidence rather than
+> around it.
+>
+> **What this does NOT invalidate — which is most of the repository.** The three-series
+> adjustment, the Yahoo reconciliation, point-in-time ranking, episode clustering and
+> `n_eff`, the Wilson interval, the evidence gate, three leakage suites and the
+> walk-forward harness all stand. They are what makes a base rate trustworthy rather than
+> a number scraped off a chart. The similarity engine is retained and still computed — it
+> is demoted from the claim to a disclosed, measured negative.
+>
+> **Next: `PROD-001`, the specification revision. Phase 6 does not start until it lands.**
+>
+> ---
+>
 > **G3 review** — the decisive gate. Is the edge real? Is calibration honest? **A near-zero
 > edge is a valid, publishable result. Tuning parameters until the backtest looks good is
 > forbidden and is the failure this gate exists to catch.**
@@ -1605,6 +1631,46 @@ Does a tighter analogue neighbourhood carry information the shipped one does not
 >    heuristic standing in for the first.
 > 3. Three documentation corrections are outstanding: `API.md` line 82, `DATA_MODEL.md §8`'s
 >    DDL and its `'2015-2018'` era example, and `baseline_always_up`'s name.
+
+---
+
+## Pivot — specification revision after `G3`
+
+**PROD-001** · Rewrite the product claim after `G3` · **`OPUS` (planner)** · deps: G3 · `BACKLOG`
+Bring the specification into line with `ADR-018`: the product reports base rates, not
+conditional analogues.
+✔ `PRD.md` no longer promises a claim the backtest refuted · the negative finding is a **named feature**, not a disclaimer · every downstream doc agrees · no code changes.
+
+> **This is planner work and it blocks all of Phase 6.** Writing an API or a UI against a
+> superseded product claim is how the retired claim survives into the shipped product.
+>
+> **What has to change, and why each one:**
+> - **`PRD.md §1`** — the founding question. *"Ketika pasar pernah terlihat seperti ini,
+>   biasanya apa yang terjadi setelahnya?"* becomes a question about the stock's own
+>   history, not about today's conditions.
+> - **`PRD.md §4.1`** — the headline verdict. The direction score is built on the
+>   conditional `p_up` (`METHODOLOGY.md §6`) and inherits the refuted claim. Decide whether
+>   it is rebuilt on the base rate, or retired.
+> - **`PRD.md §6`** — the three display rules. Rule 2 ("never publish a probability without
+>   its horizon and effective sample size") survives untouched and is now the *whole*
+>   product rather than a guardrail on it.
+> - **`ADR-011`** — verdict labels describe evidence and never instruct. Still right; the
+>   evidence they describe changes.
+> - **`API.md §4`** — the response shape. `probability` becomes the base rate; the
+>   conditional figure and its edge move to a disclosed comparison block.
+> - **`PERF-003`** — promoted. The negative result is a headline feature of
+>   `/performance`, not a footnote: *"we tested whether conditioning helps, here is the
+>   measurement, it does not."*
+>
+> ⚠ **Two methodology escalations are still open and should be settled here or explicitly
+> deferred**: the interval around a backtest mean (`BACK-005` — the unit of independence
+> for overlapping windows, currently `NULL` in `backtest_metrics`) and the two coexisting
+> base-rate definitions (`BACK-004` — display spans all history, backtest is point-in-time).
+> The second one now matters more, because the base rate **is** the product.
+>
+> ⚠ **Three documentation corrections outstanding**: `API.md` line 82's
+> `directionScore: null`, `DATA_MODEL.md §8`'s DDL (four columns behind) and its
+> `'2015-2018'` four-year era example, and `baseline_always_up`'s name.
 
 ---
 

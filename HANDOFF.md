@@ -269,15 +269,39 @@ similarity floor.**
 neighbourhood configurations, 12 tickers, 15 eras and 421,659 predictions. The finding is
 no longer vulnerable to *"you just didn't tune it right."*
 
-**Next: `G3`. The evidence is assembled under the gate in `TASKS.md`; the decision is the
-planner's and no implementer may make it.** Do not start Phase 6 before it. What the gate
-has to settle: whether the product ships with a central claim the backtest does not
-support, honestly reframed, or does not ship; two open methodology escalations
-(`BACK-005`'s interval, `BACK-004`'s two base-rate definitions); and three documentation
-corrections.
+## ✅ **G3 PASSED 2026-09-10 — WITH A PIVOT (`ADR-018`)**
 
-⚠ **Nothing in Phase 5 changed a parameter, a threshold or a weight.** If the next window
-finds itself reaching for one, that is the failure `G3` exists to catch.
+**The product reports BASE RATES, not conditional analogues.** `PRD.md`'s founding
+question — *"Ketika pasar pernah terlihat seperti ini…"* — is retired as the headline,
+because Phase 5 measured it and it is empty. What ships is the unconditional outcome
+frequency with its `n_eff` and its interval, plus the negative finding published as a
+named feature of `/performance`.
+
+**This is decided. Do not re-litigate it, and do not go looking for a setting that
+rescues the old claim.** Two alternative explanations were pre-registered, tested out of
+sample and published as negatives (`ADR-016` weights, `ADR-017` neighbourhood). A third
+search chosen after seeing those results is the failure `G3` existed to catch.
+
+**Most of the repository is unaffected.** The three-series adjustment, Yahoo
+reconciliation, point-in-time ranking, episode clustering and `n_eff`, the Wilson
+interval, the evidence gate, three leakage suites and the walk-forward harness all stand —
+they are what makes a base rate trustworthy rather than a number scraped off a chart. The
+similarity engine is retained and still computed; it is demoted from the claim to a
+disclosed, measured negative.
+
+**Next: `PROD-001` — the specification revision, and it BLOCKS all of Phase 6.** Writing
+an API or a UI against a superseded product claim is how the retired claim survives into
+the shipped product. It is planner work: `PRD.md §1`, `§4.1`, `§6`; `ADR-011`; `API.md §4`;
+and `PERF-003`, which gets promoted rather than demoted. The full list is under `PROD-001`
+in `TASKS.md`.
+
+⚠ **The direction score is the subtle one.** `METHODOLOGY.md §6` builds it on the
+*conditional* `p_up`, so it inherits the refuted claim. `PROD-001` has to decide whether
+it is rebuilt on the base rate or retired — it cannot simply be left as it is.
+
+⚠ **`BACK-004`'s two base-rate definitions now matter much more**, because the base rate
+IS the product: display reads the all-history view, the backtest computes point-in-time.
+Settle it in `PROD-001` or defer it explicitly.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
