@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **6** | **G3** |
+| 5 Backtest | 8 | **7** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **38** | |
+| **Total** | **72** | **39** | |
 
 ---
 
@@ -1333,9 +1333,67 @@ Base rate, always-up, always-down, seeded random, buy & hold.
 > Two fixtures had to be rewritten to dyadic values (`0.125`, `−0.03125`) so the
 > hand-computed expectations stay exact, the same trap `BACK-005` hit with `0.2`.
 
-**BACK-007** · Weight validation · `OPUS` · deps: BACK-005 · `IN_PROGRESS`
+**BACK-007** · Weight validation · `OPUS` · deps: BACK-005 · `DONE`
 Test whether non-equal feature weights improve out-of-sample calibration.
 ✔ Produces `features-v2` **only if it wins out-of-sample** · v1 untouched · negative result documented in `DECISIONS.md` and kept.
+> **Closed 2026-09-10. `features-v1` stands; no `features-v2`.** `ADR-016` records the
+> negative result, as `ADR-008` requires. `packages/core/src/weights.ts`,
+> `packages/jobs/src/weights.ts`, `npm run weights`. 26 new tests (698 total). **Nothing
+> was written to the database and `features-v1` was not touched.**
+>
+> **The guards were written before the result, because of when this task runs.** It
+> follows `BACK-006`'s skill of −5.09%, which is exactly when a search for a better
+> setting is most tempting and least trustworthy. Four, all fixed in source up front:
+> the split is by **time** (fit < `2017-01-01` ≤ test), not at random; the candidate set
+> is **sixteen enumerated vectors** with stated rationales, not an optimiser; `v1` is in
+> the set **by identity**, so the comparison is against the shipped model; and the
+> decision rule is written down with every branch shown to refuse.
+>
+> ⚠ **The trap this task is really about.** Weights change which analogues are selected,
+> so they change `n_eff`, so they change **which predictions clear the evidence gate**. A
+> candidate that suppresses its hard cases scores better on an easier set while being no
+> better at anything. Every candidate is therefore scored on the set they **all**
+> published — **230,328 fit and 154,962 test cells** — intersected by key rather than by
+> trusting parallel arrays.
+>
+> **The result. Two of the three conditions passed.**
+>
+> | | fit Brier | test Brier | test ECE |
+> |---|---|---|---|
+> | `drop-fPos52w` — best on fit **and** on test | **0.19941** | **0.19012** | **0.01708** |
+> | `v1-equal` | 0.20047 | 0.19065 | 0.01765 |
+> | `drop-fVolume` — worst on both | 0.20141 | 0.19190 | 0.02067 |
+>
+> `drop-fPos52w` won the fit period and beat equal weights out of sample on **both** Brier
+> and ECE. It failed the third condition: its test margin of **5.36e-4** is inside the
+> **1.71e-3** spread among the rest of the field. **Nine of fifteen alternatives "beat" v1
+> on test** — about half, which is what a field of indistinguishable candidates produces
+> — and the whole field spans 0.9% of its own value. **Without that third condition this
+> task would have shipped `features-v2` on noise.**
+>
+> ⚠ **AND IT WOULD NOT HAVE MATTERED.** On the same 2017-onward period the model's Brier
+> is **0.19224** against the point-in-time base rate's **0.18358** — a gap of **8.66e-3**
+> the wrong way. The best reweighting recovers **5.36e-4**, or **6% of that gap**.
+> Reweighting is not the lever. Nothing in the candidate set comes close to closing the
+> distance `BACK-006` measured.
+>
+> **The one signal worth keeping.** `drop-fVolume` is the worst candidate on both periods
+> by a clear margin — removing the volume-regime feature reliably hurts. Weak evidence the
+> feature set is not carrying dead weight, and the opposite of a result that would justify
+> pruning.
+>
+> **A real bug, found by running one ticker.** META's history starts after the split, so
+> its fit period scored nothing, every fit Brier was `NaN`, and `sort` returned whichever
+> candidate came first — **a winner chosen at random and presented as one**. An empty
+> period is now refused rather than resolved. It would not have fired on the full run, and
+> would have been waiting for the first per-ticker analysis.
+>
+> ⚠ **Finding for the planner — the decision rule's third condition is a heuristic, not a
+> test.** "Margin exceeds the spread of the field" is a defensible stand-in for
+> significance and it is the reason this task refused, so it deserves to be named rather
+> than buried. The proper test needs the interval escalated under `BACK-005`: the unit of
+> independence for overlapping backtest windows. Until that is settled, `ADR-016` records
+> what would change the answer.
 
 **BACK-008** · Stability analysis · `SONNET` · deps: BACK-005 · `BACKLOG`
 By 3-year era and by ticker.

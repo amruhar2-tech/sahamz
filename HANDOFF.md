@@ -215,9 +215,26 @@ a weight.** `BACK-007` is the only place a weight change may even be considered,
 out-of-sample, producing `features-v2` **only if it wins**. The `G3` decision is the
 planner's.
 
-Next: **`BACK-007`** (`OPUS`) — weight validation, which must be approached as a test that
-will probably fail and be published as such, not as a search for something that works.
-Then `BACK-008` (stability by era and ticker), then **`G3`**.
+**`BACK-007` closed 2026-09-10 — `features-v1` stands, no `features-v2`.** `ADR-016`
+records the negative result, as `ADR-008` requires. Sixteen pre-registered weight vectors,
+fit on predictions before 2017-01-01 and judged after, scored on the 154,962 test cells
+*every* candidate published.
+
+**Two of the three conditions passed and it still refused.** `drop-fPos52w` won the fit
+period and beat equal weights out of sample on both Brier and ECE — but by **5.36e-4**,
+inside the **1.71e-3** spread of the field, with nine of fifteen alternatives also
+"beating" v1. **Without that third condition the task would have shipped `features-v2` on
+noise.** And it would not have mattered: the gap to the base rate on the same period is
+**8.66e-3**, so the best reweighting recovers 6% of it. Reweighting is not the lever.
+
+⚠ **Do not add candidates to `WEIGHT_CANDIDATES` now that the results are known.** The set
+is pre-registered in `packages/core/src/weights.ts` precisely so the best-of-sixteen is a
+maximum over sixteen comparisons and not over an unbounded number. Extending it after the
+fact invalidates the decision rule that used it.
+
+Next: **`BACK-008`** (`SONNET`), stability by 3-year era and by ticker — *"published even
+where unflattering"*. Then **`G3`**, the gate this whole phase exists for. Everything
+`G3` needs to weigh is now measured and written down under `BACK-004` … `BACK-007`.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives

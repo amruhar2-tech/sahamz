@@ -348,3 +348,64 @@ alternative can no longer be run is a decision nobody can check.
 
 **Revisit if:** the universe gains a ticker with a flat price and a genuinely changing
 volatility regime, or `BACK-008`'s era breakdown shows levels behaving differently by era.
+
+---
+
+### ADR-016 · Feature weights stay equal — `features-v2` does not ship
+**Accepted** · 2026-09-10 · *Confirms `ADR-008` and `METHODOLOGY.md §3.2` against the measurement they asked for.*
+*A negative result, kept as `ADR-008` requires.*
+
+`ADR-008` fixed equal weights in `features-v1` and set one condition for changing them:
+*"Non-equal weights ship only if `BACK-007` shows they improve **out-of-sample**
+calibration."* `BACK-007` ran that test. They do not.
+
+**The test.** Sixteen pre-registered weight vectors — `features-v1`, ten leave-one-outs,
+five group emphases — each re-running the whole walk-forward search, over 12 tickers and
+4 horizons. Weights chosen on predictions before **2017-01-01**, judged on predictions
+from it onward. Scored on the **230,328 fit** and **154,962 test** cells that *every*
+candidate published, because weights change `n_eff` and therefore change which
+predictions clear the evidence gate — a candidate that suppressed its hard cases would
+otherwise score better on an easier set.
+
+**The result.**
+
+| | fit Brier | test Brier | test ECE |
+|---|---|---|---|
+| `drop-fPos52w` — best on fit **and** on test | **0.19941** | **0.19012** | **0.01708** |
+| `v1-equal` — the shipped model | 0.20047 | 0.19065 | 0.01765 |
+| `drop-fVolume` — worst on both | 0.20141 | 0.19190 | 0.02067 |
+
+**Two of the three conditions passed.** `drop-fPos52w` won the fit period, and it beat
+equal weights out of sample on Brier *and* on ECE. It failed the third: its test margin
+of **5.36e-4** sits inside the **1.71e-3** spread among the rest of the field. Nine of the
+fifteen alternatives "beat" v1 on test — about half, which is what a set of
+indistinguishable candidates produces. The best of sixteen being best twice is not
+evidence when the whole field spans 0.9% of its own value.
+
+**Decision.** `features-v1` stands, unedited. No `features-v2`.
+
+**What the number would have to look like to change this.** On the same 2017-onward
+period the model's Brier is **0.19224** against the point-in-time base rate's **0.18358**
+— a gap of **8.66e-3** the wrong way (`BACK-006`). The best reweighting recovers
+**5.36e-4**, or **6% of that gap**. Reweighting is not the lever: an improvement worth
+shipping would have to be roughly an order of magnitude larger, and would have to survive
+a significance test the project cannot currently perform — the interval around a backtest
+mean needs a unit of independence for overlapping windows, which is escalated under
+`BACK-005` and still open.
+
+**What was rejected.** A continuous optimiser over the ten weights. Its best result is a
+maximum over an unbounded number of implicit comparisons, and after `BACK-006` returned a
+skill of −5.09% the temptation to keep searching until something wins is exactly what
+`G3` exists to catch (`AI_DEVELOPMENT.md §6`). Sixteen enumerated vectors, each with a
+stated rationale, fixed in source before any result was seen, is a hypothesis. A search
+is not.
+
+**The one signal worth recording.** `drop-fVolume` is the worst candidate on both periods
+by a clear margin — removing the volume-regime feature reliably hurts. That is weak
+evidence the feature set is not carrying dead weight, and it is the opposite of the result
+that would justify pruning.
+
+**What would change the answer.** A candidate that beats equal weights out of sample by
+more than the field spread, on both Brier and ECE — or a proper significance test, once
+the independence question under `BACK-005` is settled, showing that a margin this size is
+not chance. Either reopens this as a new entry; neither edits `features-v1`.
