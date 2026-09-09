@@ -142,13 +142,31 @@ over 12 tickers and 7,295 prediction dates, 522 MB, `model-v1` / `features-v1` /
 clean, and `METHODOLOGY.md §9`'s test 3 was run **as SQL over the stored rows** for the
 first time: 0 predictions contain an analogue whose outcome window had not closed.
 
-**Do not re-run `--store` at `model-v1` / `features-v1`.** `predictions` is append-only —
+**`npm run evaluate` is idempotent and `npm run backtest -- --store` is not.** Evaluation
+selects predictions with no outcome row yet, so re-running is a no-op (verified: it
+reported `evaluated 0 · already evaluated 421659`). It is also the job to re-run after
+each `npm run compute`, which is what closes the 1,998 open horizons.
+
+**Do not re-run `backtest --store` at `model-v1` / `features-v1`.** `predictions` is append-only —
 the app role has no `UPDATE` and no `DELETE` — and the unique key excludes the run id, so
 a second run fails on its first insert. Superseding is a `model_version` bump
 (`METHODOLOGY.md §12`), never a delete. `npm run backtest -- --rehearse` is the safe way
 to exercise the write path: real inserts, every transaction rolled back.
 
-Next: **`BACK-003`** (`SONNET`), outcome evaluation — now unblocked.
+✅ **`BACK-003` closed 2026-09-09 — the run is scored.** **421,659 `prediction_outcomes`
+rows**, 37 MB. **1,998 predictions were declined because their horizon has not closed**,
+and the count scales with the horizon (117 / 288 / 558 / 1,035 at H=7/14/30/60), each
+window opening about `H` bars before the last bar — so the rule is real, not vacuous.
+The mapping from `(metric, target)` to a stored flag was re-derived independently in SQL:
+0 mismatches, and 0 realised `end_above` without its `touch` at the same target.
+
+⚠ **`correct` is 68.8% and it means almost nothing** — only 35.8% of targets were reached,
+so always answering "no" scores about 64%. `METHODOLOGY.md §10` scores **calibration**,
+which is `BACK-005`'s Brier, ECE and calibration curve.
+
+Next: **`BACK-005`** (`SONNET`), metrics — every one verified against a hand-computed
+small example. Then `BACK-006` benchmarks, `BACK-007` weight validation (`OPUS`),
+`BACK-008` stability, then **`G3`**.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives

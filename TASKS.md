@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **3** | **G3** |
+| 5 Backtest | 8 | **4** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **35** | |
+| **Total** | **72** | **36** | |
 
 ---
 
@@ -947,12 +947,87 @@ All four tests from `METHODOLOGY.md §9`.
 > not scripts. The run was measuring the old build. `npm run typecheck` first, or the
 > evidence is about code that is not the code under test. Added to `HANDOFF.md`.
 
-**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BACKLOG`
+**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `DONE`
 ✔ Append-only · evaluated only after the horizon closes.
-> **Was `BLOCKED` on `BACK-004` rather than on its stated dependency** — it evaluates
-> stored predictions and there were none, because `predictions.base_rate` is `NOT NULL`.
-> **Unblocked 2026-09-09**: run 2 stored 423,657 predictions across 12 tickers and 7,295
-> prediction dates.
+> **Closed 2026-09-09.** `packages/core/src/evaluation.ts`, `packages/jobs/src/evaluate.ts`,
+> `npm run evaluate`. 34 new tests (615 total, all passing). **421,659
+> `prediction_outcomes` rows stored**, 37 MB.
+>
+> **Was `BLOCKED` on `BACK-004`, not on its stated dependency** — it scores stored
+> predictions and there were none until run 2 existed.
+>
+> **"Only after the horizon closes" is the JOIN, not a date comparison.** An `outcomes`
+> row exists only where the full horizon is realised (`DATA_MODEL.md §4`), so a prediction
+> whose window is still open has nothing to join to and is not selected. There is no
+> comparison against "today" anywhere in the job and therefore no clock to get wrong: a
+> live prediction becomes evaluable the moment `npm run compute` writes its outcome row,
+> and not a day earlier. `core` re-checks the date, the horizon and the window on every
+> row it is handed.
+>
+> ⚠ **THE RULE IS NOT VACUOUS, AND THE NUMBERS SHOW IT.** 1,998 of the 423,657 stored
+> predictions were **declined** because their horizon has not closed:
+>
+> | horizon | pending | earliest pending date |
+> |---|---|---|
+> | 7 | 117 | 2026-08-28 |
+> | 14 | 288 | 2026-08-18 |
+> | 30 | 558 | 2026-07-27 |
+> | 60 | 1,035 | 2026-06-11 |
+>
+> The count scales with the horizon and each window opens roughly `H` trading bars before
+> the last bar (**2026-09-04**), which is exactly the shape the rule predicts. These are
+> genuine open predictions — the walk-forward schedule runs to the last eligible date, so
+> its most recent predictions are as unresolved as a live one would be. Evaluable range:
+> **1984-12-26 → 2026-08-26**.
+>
+> **The flag mapping is read off the surface, never restated.** `METHODOLOGY.md §5.1`
+> forbids answering one metric with the other, and touch dominates ending by construction
+> — so scoring an `end_above` prediction against a touch column marks it correct more
+> often than it was, and every metric `BACK-005` builds on it inherits the flattery.
+> `outcomeFlagFor` is therefore built from `TOUCH_CELLS` and `END_ABOVE_CELLS` themselves.
+> There is no `CASE` expression in the job, no flag chosen in SQL, and an unknown
+> `(metric, target)` **throws** rather than falling through to a nearest match.
+>
+> **Verified against production, with an independent second opinion:**
+>
+> | check | result |
+> |---|---|
+> | rows · unevaluated | 421,659 · 1,998 (all open horizons) |
+> | `correct` ≠ `(probability > 0.5) = target_reached` | **0** |
+> | `evaluation_date` ≤ `prediction_date` | **0** |
+> | `evaluation_date` ≠ `outcomes.end_date` | **0** |
+> | `evaluation_date` after the stock's last bar | **0** |
+> | `target_reached` ≠ a hand-written SQL `CASE` over all nine cells | **0** |
+> | a realised `end_above` without its `touch` at the same target | **0** |
+>
+> The last two are the ones that matter. The sixth re-derives the whole mapping in SQL,
+> independently of the code that produced it; the seventh is `METHODOLOGY.md §5.1`'s
+> dominance property checked on **realised outcomes** rather than on probabilities, and a
+> transposed pair would break it.
+>
+> **Append-only is the shape of the job.** `prediction_outcomes` grants `SELECT` and
+> `INSERT` only and is keyed on `prediction_id`, so the job selects predictions with **no
+> outcome row yet** and inserts. No `ON CONFLICT`, no upsert. **Re-running `--store`
+> immediately after reported `evaluated 0 · written 0 · already evaluated 421659`** — a
+> no-op because there was nothing to do, not because a conflict was swallowed. Rehearsed
+> first (`--rehearse`, all 421,659 accepted then rolled back, 0 survivors).
+>
+> ⚠ **Finding for the planner — `actual_return` is the SPLIT-ADJUSTED return, and
+> `DATA_MODEL.md §5` names the field without naming its series.** `METHODOLOGY.md §1`
+> reserves `total_adj` for return statistics, but this row also carries `target_reached`,
+> which is computed on `split_adj` for both metrics. A dividend-adjusted return beside it
+> would produce rows that contradict themselves — `actual_return` of +4.9% next to
+> `end_up5 = true`. So the stored return is the return **of the series the prediction was
+> made on**, and the two always agree. `outcomes.fwd_return_ta` is untouched and remains
+> the right column for a genuine return statistic: **`BACK-006`'s buy-and-hold benchmark
+> is the one that needs it.**
+>
+> ⚠ **`correct` is 68.8% and it means almost nothing.** Only 35.8% of targets were
+> reached, so a model that always answered "no" would score around 64%. `METHODOLOGY.md
+> §10` is explicit that calibration is the primary metric and accuracy is not, which is
+> why `formatEvaluation` never prints the figure without that sentence attached. **The
+> scoreboard is `BACK-005`'s Brier score, ECE and calibration curve**, computed from
+> `probability` and `target_reached` — both of which are stored.
 
 **BACK-004** · Point-in-time base rate · `SONNET` · deps: BACK-001 · `DONE`
 ✔ Backtest base rate uses only data ≤ t · **asserted that `base_rates` is never queried during a backtest run**.

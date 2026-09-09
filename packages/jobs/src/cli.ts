@@ -8,6 +8,7 @@ import { runCompute } from './compute.js'
 import { formatAnalogues, formatSurface, searchAnalogues, searchAnalogueSurface } from './analogues.js'
 import { computeLevels, formatLevels } from './levels-job.js'
 import { formatBacktest, runBacktest, POINT_IN_TIME_BASE_RATES } from './backtest.js'
+import { formatEvaluation, runEvaluation, type EvaluateMode } from './evaluate.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -245,6 +246,30 @@ async function main(): Promise<void> {
       return
     }
 
+    if (command === 'evaluate') {
+      const get = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+      const mode: EvaluateMode | null = args.includes('--store') ? 'store'
+        : args.includes('--rehearse') ? 'rehearse'
+        : args.includes('--dry-run') ? 'dry-run'
+        : null
+      if (mode === null) {
+        console.error('evaluate: pass one of\n' +
+          '  --dry-run   scores and reports; writes nothing\n' +
+          '  --rehearse  runs the real insert and rolls it back\n' +
+          '  --store     the same, committed. prediction_outcomes is append-only')
+        process.exitCode = 1
+        return
+      }
+      const runId = get('run')
+      console.log(`scoring stored predictions whose horizon has closed — ${mode}\n`)
+      const summary = await runEvaluation(pool, {
+        mode, log: (m) => { console.log(m) }, ...(runId ? { runId: Number(runId) } : {}),
+      })
+      console.log('')
+      console.log(formatEvaluation(summary))
+      return
+    }
+
     if (command === 'levels') {
       const tickerArg = args.find((a) => a.startsWith('--tickers='))
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
@@ -259,7 +284,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | evaluate --dry-run|--rehearse|--store [--run=N] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()
