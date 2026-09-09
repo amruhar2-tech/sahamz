@@ -60,6 +60,12 @@ file. Paste both.
   now blocks this**: every job checks its build first and exits 1 naming the stale
   package. If you see *"refusing to run"*, the fix is `npm run typecheck`. Do not add an
   escape hatch — the guard exists because this silently wrote a wrong result once.
+- ⚠ **`FOUND-009` protects jobs, not ad-hoc scripts.** A one-off `npx tsx some-script.mts`
+  that imports `@sahamz/core` never calls `assertFreshBuild`, so it silently runs the last
+  build. This cost `BACK-002` a wrong answer: a leak planted in `src` produced **zero**
+  mismatches on production, because the script was measuring `dist`. After
+  `npm run typecheck` the same run produced 126. **Rebuild before any verification script,
+  or the evidence is about code that is not the code under test.**
 
 ## Current position
 
@@ -102,10 +108,17 @@ an identical digest. The live path and the harness were compared on 240 identica
 production queries and produced **byte-identical** results. Nothing was written — see the
 next paragraph.
 
-Next: **`BACK-002`** (`OPUS`), the leakage suite, which decides whether anything in
-Phase 5 can be believed. `HIST-006` and the `G2` table set the bar: plant the leak in the
-**shipped source**, watch the suite go red, restore. It does not need stored predictions —
-the harness's dry run produces everything it needs in memory.
+**`BACK-002` closed 2026-09-09.** `packages/core/src/backtest.leakage.test.ts` asks
+`METHODOLOGY.md §9`'s four questions of the chain the harness actually stores, at the real
+protocol constants. **Five leaks were planted in the shipped source and each turned the
+suite red** (20, 5, 23, 2 and 4 failures); on production, 144 truncation comparisons
+rebuilt from raw bars came back identical, 22,052 stored analogue dates were checked
+against `outcomes.end_date` with none still open, and the same 144 comparisons with a leak
+planted produced **126 mismatches** — so the check is sensitive, not tautological. Two
+findings under `BACK-002` in `TASKS.md` are worth reading before touching this code.
+
+Next: **`BACK-004`** (`SONNET`), the point-in-time base rate — it unblocks everything
+else in Phase 5. Then `BACK-003`, then `BACK-005` onward.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
@@ -134,6 +147,15 @@ What already exists and should not be rebuilt:
 - The reproducibility digest excludes `eligible` / `rejectedNotClosed` on purpose: those
   change when a caller pre-filters for speed, and a digest that moved would report an
   optimisation as an unreproducible run.
+- ⚠ **`analysis.test.ts`'s "pairs every analogue with its OWN date" is load-bearing and
+  the leakage suite cannot replace it.** Mispairing an analogue with a neighbour's outcome
+  row broke 4 tests and **none** of them were leakage tests — correctly, because at a
+  query date every analogue's window has already closed, so the neighbour's outcome is
+  also in the past. It is a wrong answer rather than a look-ahead, and truncation mispairs
+  identically in both runs. Do not "simplify" that test, or `HIST-006`'s audit-trail one.
+- There are now three leakage suites and they do not overlap: `features.leakage.test.ts`
+  (`HIST-002`, the ranker), `leakage.test.ts` (`HIST-006`, bars → episodes), and
+  `backtest.leakage.test.ts` (`BACK-002`, the whole chain through to the stored rows).
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
   `pHatDayWeighted` — the last one carried *only* so the wrong number stays visible.
   Nothing may publish it as a probability.

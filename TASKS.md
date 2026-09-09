@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **1** | **G3** |
+| 5 Backtest | 8 | **2** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **33** | |
+| **Total** | **72** | **34** | |
 
 ---
 
@@ -867,9 +867,85 @@ Touch and end-above, per horizon and target, episode-weighted.
 > the harness's output in memory. Suggested order: `BACK-001` → `BACK-002` → `BACK-004`
 > → `BACK-003`.
 
-**BACK-002** · Leakage test suite · **`OPUS`** · deps: BACK-001 · `BACKLOG`
+**BACK-002** · Leakage test suite · **`OPUS`** · deps: BACK-001 · `DONE`
 All four tests from `METHODOLOGY.md §9`.
 ✔ **Bit-identical prediction from truncated vs full dataset** · shuffling the future changes nothing · no analogue with `d+H ≥ t` · every feature's source bar index ≤ t.
+> **Closed 2026-09-09.** `packages/core/src/backtest.leakage.test.ts` — 24 tests, and one
+> sharpening of `packages/jobs/src/backtest.test.ts` that a planted mutation exposed.
+> 547 tests total, all passing.
+>
+> **The four tests are asked of what the harness STORES**, not of a stand-in for it. The
+> suite runs `bars → indicators → features → candidates → analyseQuery → publishAnalysis
+> → predictionRows` — the real outcome flags, the real evidence gate, the real
+> `analogue_dates`, at the real protocol constants (bar 1000, step 5, floor 0.80, bar
+> 500). `HIST-006`'s `leakage.test.ts` asks the same questions of a hand-written pipeline
+> that stops at `episodeStatistics` and predates `BACK-001`; **everything after
+> `findAnalogues` was outside a leakage test until now.** The fixture walks 441 prediction
+> dates, 183 of them publishing, with `n` roughly 13× `n_eff` — clustered, because a
+> fixture where they agree cannot test anything that distinguishes them.
+>
+> **Test 4 is measured, not inferred.** Truncation removes the whole future at once, so
+> it can say *that* something reached forward and never *how far*. Test 4 perturbs bars
+> one at a time and reports the largest bar ordinal that moves the feature vector at `t`
+> — the doc's sentence checked as the measurement it is written as. It asserts the
+> maximum contributing ordinal is **exactly `t`**, not merely `≤ t`: "no future bar
+> contributes" is also true of a function of no bars at all.
+>
+> ⚠ **FIVE LEAKS PLANTED IN THE SHIPPED SOURCE, EACH SHOWN TO FAIL.** Baseline 0 failures;
+> source restored to 0 after every one.
+>
+> | Mutation | Tests that failed | of those, in the new suite |
+> |---|---|---|
+> | `similarity.ts` — condition 4 becomes the obvious `d < q` | **20** | 9 |
+> | `similarity.ts` — condition 4 off by one day (`<=` for `<`) | **5** | 3 |
+> | `features.ts` — percentile ranks against the full history | **23** | 10 |
+> | `jobs/backtest.ts` — the pool SQL grows a second copy of condition 4 | **2** | — (`backtest.test.ts`) |
+> | `analysis.ts` — the outcome join pairs each analogue with the NEXT date's row | **4** | **0** |
+>
+> **The one-character mutation is the one that matters.** `endDate <= queryDate` admits
+> exactly the analogues whose window closed *on* the day being predicted — the subtlest
+> leak available here, and it is caught, by three tests in this suite plus two in
+> `similarity.test.ts`.
+>
+> **The fourth mutation found a real weakness in a `BACK-001` guard, which is now fixed.**
+> `backtest.test.ts` asserted the pool SQL's `WHERE` shape with a `toMatch` over the whole
+> file — but the harness has *two* queries with the identical clause, so the match was
+> satisfied by the other one and a filter bolted onto the pool query slipped past it. It
+> now counts occurrences and requires both. Before the fix that mutation tripped 1 test;
+> after it, 2. **This is the argument for planting mutations rather than trusting greps.**
+>
+> ⚠ **The fifth mutation is a finding, and it is recorded because it did NOT fail here.**
+> Pairing an analogue with its neighbour's outcome row broke 4 tests — 3 in
+> `analysis.test.ts`, 1 in `walkforward.test.ts` — and **0 in the leakage suite.** That is
+> correct, not a hole: at a query date `t` every analogue satisfies `d + H < t`, so the
+> neighbour's outcome is also entirely in the past. It is a wrong answer, not a
+> look-ahead, and truncating the dataset mispairs identically in both runs so no
+> truncation test can see it. **The consequence: `analysis.test.ts`'s "pairs every
+> analogue with its OWN date" is the only thing standing between that bug and production.
+> Do not simplify it.** The same reasoning is why `HIST-006` keeps its own audit-trail test.
+>
+> **On production, through the same path** (`12 tickers`, `HORIZONS` × 3 schedule dates
+> each, rebuilt from RAW bars — adjustment, indicators, features, outcomes, search):
+>
+> | | |
+> |---|---|
+> | truncation comparisons, full vs truncated-at-`t` | **144 · 0 mismatched** |
+> | stored analogue dates checked against production `outcomes.end_date` | **22,052 · 0 whose window had not closed** |
+> | the same 144 comparisons with the ranker leak planted | **126 mismatched** |
+>
+> The third row is the point: the production check is sensitive to a real leak, so the
+> first row is evidence rather than a tautology. `end_date` was re-read from the database
+> rather than taken from the search, so a leak that also corrupted the stored close date
+> would not have agreed with itself. **9 of the 144 probes returned no analogue** — the
+> first grid date at bar 1000 is often too thin — so those 9 comparisons are individually
+> weak; the other 135 carried real analogue sets.
+>
+> ⚠ **A trap that caught this task and will catch the next one.** The first production
+> leak run reported **0 mismatches with the leak planted**. The mutation was in `src`,
+> `npx tsx` resolves `@sahamz/core` to `dist/`, and an ad-hoc verification script does
+> **not** go through `assertFreshBuild` — that guard lives in `cli.ts` and protects jobs,
+> not scripts. The run was measuring the old build. `npm run typecheck` first, or the
+> evidence is about code that is not the code under test. Added to `HANDOFF.md`.
 
 **BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BACKLOG`
 ✔ Append-only · evaluated only after the horizon closes.

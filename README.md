@@ -7,7 +7,7 @@
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
 **Status: Phases 0–4 complete, gates G1 and G2 passed. Phase 5 (backtest) in flight, gate G3.**
-33 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+34 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -94,7 +94,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 523 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 547 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers

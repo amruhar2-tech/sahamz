@@ -41,9 +41,13 @@ describe('the harness carries no candidate filter (METHODOLOGY.md §4)', () => {
     expect(code(BACKTEST)).not.toMatch(/bar_index\s*[<>]=?/)
   })
 
-  it('loads the pool with no WHERE clause beyond the stock, the version and the horizon', () => {
-    const where = /WHERE f\.stock_id = \$1 AND f\.feature_version = \$2\s*\n\s*ORDER BY/
-    expect(BACKTEST).toMatch(where)
+  it('loads with no WHERE clause beyond the stock, the version and the horizon', () => {
+    // BOTH queries — the pool and the eligible dates. Counted rather than matched: the
+    // two have the identical clause, so a `toMatch` on the file is satisfied by either
+    // one of them and would pass with a filter bolted onto the other. Found by planting
+    // exactly that mutation (M4 under BACK-002 in TASKS.md).
+    const where = /WHERE f\.stock_id = \$1 AND f\.feature_version = \$2\s*\n\s*ORDER BY/g
+    expect(BACKTEST.match(where)).toHaveLength(2)
   })
 
   it('applies the schedule in core, not in SQL', () => {
