@@ -117,8 +117,31 @@ against `outcomes.end_date` with none still open, and the same 144 comparisons w
 planted produced **126 mismatches** — so the check is sensitive, not tautological. Two
 findings under `BACK-002` in `TASKS.md` are worth reading before touching this code.
 
-Next: **`BACK-004`** (`SONNET`), the point-in-time base rate — it unblocks everything
-else in Phase 5. Then `BACK-003`, then `BACK-005` onward.
+**`BACK-004` closed 2026-09-09.** The backtest's base rate is now the candidate pool at
+`t`, unconditioned — not the all-history view. Both the numerator and the denominator of
+edge go through one extracted `eligibleCandidates`, so they cannot be drawn from different
+populations; a `BaseRateSource` is handed no database connection, so it cannot read the
+view; and every statement a run issues goes through `guarded()`, which refuses SQL naming
+it. Proved by planting one and watching a real run abort.
+
+⚠ **The edge, on a point-in-time base rate, over 423,657 published cells: mean −0.29pp,
+52.1% negative.** `PROB-004`'s display-base-rate reading was −0.94pp / 55.9%. Same
+direction, closer to zero. **This reads as no edge.** It is a sanity figure — `BACK-005`
+and `BACK-008` own the per-horizon, per-ticker, per-era version with intervals, and that
+is what `G3` judges. Do not tune anything on the strength of it, and do not expect it to
+improve.
+
+⚠ **Using the view would not merely have been impure — it would have swamped the result.**
+The two base rates differ by a mean of **3.34pp** (max 29.93pp) at the same prediction
+dates, and the view reads higher in only 54.8% of cases, so it is noise rather than a
+correctable bias. That is roughly **eleven times** the −0.29pp being measured.
+
+Next: **`BACK-003`** (`SONNET`), outcome evaluation — no longer blocked once a `--store`
+run exists. **`--store` has never been executed.** `predictions` is append-only and its
+unique key excludes the run id, so a partial run permanently blocks the full one from
+writing the same rows; there is no test database, so the insert path is typechecked and
+guard-tested but unexercised, and its first execution has to be the real ~423,657-row
+walk. That run is the milestone's definition of done and it cannot be undone.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
@@ -156,6 +179,14 @@ What already exists and should not be rebuilt:
 - There are now three leakage suites and they do not overlap: `features.leakage.test.ts`
   (`HIST-002`, the ranker), `leakage.test.ts` (`HIST-006`, bars → episodes), and
   `backtest.leakage.test.ts` (`BACK-002`, the whole chain through to the stored rows).
+- **`eligibleCandidates` (`similarity.ts`) is the only place conditions 2 and 4 exist**,
+  and both `findAnalogues` and `pointInTimeBaseRates` call it. That is what makes edge's
+  numerator and denominator the same population (`METHODOLOGY.md §10`, "the same eligible
+  history"). Do not re-filter in either caller.
+- **Two base rates now exist on purpose.** Display reads the all-history `base_rates` view;
+  the backtest computes over the eligible pool at `t` and is forbidden the view three ways
+  — no connection, a runtime guard, and `test/base-rates.test.ts`. `/methodology` will
+  have to explain why one word means two computations (flagged under `BACK-004`).
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
   `pHatDayWeighted` — the last one carried *only* so the wrong number stays visible.
   Nothing may publish it as a probability.

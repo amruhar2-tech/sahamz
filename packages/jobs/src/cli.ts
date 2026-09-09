@@ -7,7 +7,7 @@ import { assessCoverage, formatCoverage } from './coverage.js'
 import { runCompute } from './compute.js'
 import { formatAnalogues, formatSurface, searchAnalogues, searchAnalogueSurface } from './analogues.js'
 import { computeLevels, formatLevels } from './levels-job.js'
-import { formatBacktest, runBacktest } from './backtest.js'
+import { formatBacktest, runBacktest, POINT_IN_TIME_BASE_RATES } from './backtest.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -204,24 +204,27 @@ async function main(): Promise<void> {
       const startBar = get('start-bar')
       const step = get('step')
 
-      // BACK-001 ships no BaseRateSource. `base_rates` spans all history and reading it
-      // inside a run is a look-ahead leak (DATA_MODEL.md §8); a constant would be an
-      // invented number (AI_DEVELOPMENT.md §4.9). So a storing run has no honest input
-      // yet and the command refuses instead of choosing one of those two.
-      if (!args.includes('--dry-run')) {
-        console.error(
-          'backtest: --dry-run is the only mode available. Storing a prediction needs a\n' +
-          'point-in-time base rate, which BACK-004 builds. Until then the two ways to\n' +
-          'produce one are the all-history `base_rates` view (a look-ahead leak) and a\n' +
-          'made-up number, so the harness refuses rather than picking either.')
+      // `--store` appends to `predictions`, which is append-only: the application role
+      // has no UPDATE and no DELETE, and the unique key does not include the run, so a
+      // second store run at the same model and feature version fails rather than
+      // overwriting. It is not undoable, so it is not the default.
+      const store = args.includes('--store')
+      if (!store && !args.includes('--dry-run')) {
+        console.error('backtest: pass --dry-run (computes and reports) or --store (appends ' +
+          'to predictions, which is append-only and cannot be undone).')
         process.exitCode = 1
         return
       }
 
-      console.log('walk-forward dry run — computes and reports, writes nothing\n')
+      console.log(store
+        ? 'walk-forward run — APPENDS to predictions (append-only, not undoable)\n'
+        : 'walk-forward dry run — computes and reports, writes nothing\n')
       const started = Date.now()
       const summary = await runBacktest(pool, {
-        mode: 'dry-run',
+        mode: store ? 'store' : 'dry-run',
+        // BACK-004. The eligible pool at each prediction date, unconditioned — never the
+        // `base_rates` view, which spans all history (DATA_MODEL.md §8).
+        baseRates: POINT_IN_TIME_BASE_RATES,
         log: (m) => { console.log(m) },
         ...(tickers ? { tickers } : {}),
         ...(horizons ? { horizons } : {}),
@@ -249,7 +252,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | backtest --dry-run [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | backtest --dry-run|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

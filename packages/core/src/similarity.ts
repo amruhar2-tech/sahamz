@@ -95,6 +95,50 @@ export interface SearchOptions {
   readonly minBarIndex?: number
 }
 
+/** What survived conditions 2 and 4, and how much did not. */
+export interface Eligibility<C extends Candidate> {
+  /** The candidate pool the query may be answered from. Not yet ranked or cut. */
+  readonly eligible: readonly C[]
+  /** Rejected by condition 2 — earlier than the `minBarIndex`th bar. */
+  readonly rejectedTooEarly: number
+  /** Rejected by condition 4 — the outcome window had not closed. */
+  readonly rejectedNotClosed: number
+}
+
+/**
+ * Conditions 2 and 4 of METHODOLOGY.md §4, and the ONLY place either one is written.
+ *
+ * Extracted from `findAnalogues` by `BACK-004`, which needs the same population for a
+ * different reason. Edge is `p̂_conditional − p̂_base_rate` (§10), and §10 says the base
+ * rate is measured "over the same eligible history" — so the numerator and the
+ * denominator of edge must be drawn from the SAME set, or the difference between them
+ * is partly an artefact of two different populations. Sharing this function is what
+ * makes that true by construction rather than by two filters agreeing.
+ *
+ * Generic in the candidate type, so a caller carrying outcome rows on its candidates
+ * (`EvidenceCandidate`) gets them back and does not have to join them again by date.
+ */
+export function eligibleCandidates<C extends Candidate>(
+  candidates: readonly C[], queryDate: string, options: { readonly minBarIndex?: number } = {},
+): Eligibility<C> {
+  const minBarIndex = options.minBarIndex ?? SEARCH_MIN_BAR_INDEX
+  const eligible: C[] = []
+  let rejectedTooEarly = 0
+  let rejectedNotClosed = 0
+
+  for (const candidate of candidates) {
+    // Condition 2 — at least the 500th bar, so the expanding percentile base is stable.
+    if (candidate.barIndex < minBarIndex) { rejectedTooEarly++; continue }
+    // Condition 4 — the outcome window closed BEFORE the query date. Strictly before:
+    // an analogue whose window closes ON the query date is still telling us something
+    // about the day we are standing on. Dates are YYYY-MM-DD, so this compares correctly
+    // as a string and needs no clock (docs/ARCHITECTURE.md §2).
+    if (!(candidate.endDate < queryDate)) { rejectedNotClosed++; continue }
+    eligible.push(candidate)
+  }
+  return { eligible, rejectedTooEarly, rejectedNotClosed }
+}
+
 /**
  * Weighted Euclidean distance over the ten `[0,1]` features.
  * `d(q,c) = √( Σ wᵢ (fᵢ(q) − fᵢ(c))² )`
@@ -155,30 +199,22 @@ export function findAnalogues(
   const weights = options.weights ?? FEATURE_WEIGHTS_V1
   const k = options.k ?? SEARCH_K
   const minSimilarity = options.minSimilarity ?? SEARCH_MIN_SIMILARITY
-  const minBarIndex = options.minBarIndex ?? SEARCH_MIN_BAR_INDEX
 
-  let rejectedNotClosed = 0
-  let rejectedTooEarly = 0
-  const eligible: Analogue[] = []
+  // Conditions 2 and 4 are `eligibleCandidates`' and nobody else's — see its header.
+  const { eligible: pool, rejectedTooEarly, rejectedNotClosed } = eligibleCandidates(
+    candidates, queryDate,
+    options.minBarIndex === undefined ? {} : { minBarIndex: options.minBarIndex })
 
-  for (const candidate of candidates) {
-    // Condition 2 — at least the 500th bar, so the expanding percentile base is stable.
-    if (candidate.barIndex < minBarIndex) { rejectedTooEarly++; continue }
-    // Condition 4 — the outcome window closed BEFORE the query date. Strictly before:
-    // an analogue whose window closes ON the query date is still telling us something
-    // about the day we are standing on. Dates are YYYY-MM-DD, so this compares correctly
-    // as a string and needs no clock (docs/ARCHITECTURE.md §2).
-    if (!(candidate.endDate < queryDate)) { rejectedNotClosed++; continue }
-
+  const eligible: Analogue[] = pool.map((candidate) => {
     const distance = featureDistance(query, candidate.features, weights)
-    eligible.push({
+    return {
       date: candidate.date,
       endDate: candidate.endDate,
       barIndex: candidate.barIndex,
       distance,
       similarity: similarityFromDistance(distance, weights),
-    })
-  }
+    }
+  })
 
   // Ties broken by date ascending so the same dataset and model version always produce
   // byte-identical output (METHODOLOGY.md §9, "Reproducibility"). Array.prototype.sort

@@ -12,10 +12,15 @@ import { join } from 'node:path'
  * a second one has to be added deliberately and shows up here rather than in a
  * calibration curve three phases later.
  *
- * Extended by `BACK-001`: the harness now exists, so the guard also pins that IT does
- * not read the view. What it cannot yet check is that the base rate the backtest does
- * use was computed from data <= t — there is no such implementation to check, by design
- * (`packages/jobs/src/backtest.ts`), and that assertion belongs to `BACK-004` with it.
+ * Extended by `BACK-001`: the harness exists, so the guard also pins that IT does not
+ * read the view.
+ *
+ * Extended by `BACK-004`, which closes the other half three ways. The backtest now has an
+ * honest base rate (`packages/core/src/baserate.ts`) and this file pins that the harness
+ * uses it; the harness refuses SQL naming the view **at run time**, which a grep over
+ * source cannot do; and that `pointInTimeBaseRates` uses only data <= t is not asserted
+ * here at all but proved in `packages/core/src/baserate.test.ts`, because it is a
+ * property of a computation rather than of a file.
  */
 
 const ALLOWED = new Set([
@@ -26,7 +31,9 @@ const ALLOWED = new Set([
   'packages/jobs/src/analogues.ts',                   // THE reader
   'packages/core/src/edge.ts',                        // names it in prose only — see below
   'packages/core/src/analysis.ts',                    // names it in prose only — see below
-  'packages/jobs/src/backtest.ts',                    // names it in prose only — see below
+  'packages/core/src/baserate.ts',                    // the point-in-time replacement (BACK-004)
+  'packages/core/src/baserate.test.ts',               // names it in prose only
+  'packages/jobs/src/backtest.ts',                    // names it in prose; refuses it at runtime
   'packages/jobs/src/backtest.test.ts',               // asserts the harness does not read it
   'test/base-rates.test.ts',                          // this file
 ])
@@ -62,7 +69,13 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
     // `packages/core/src/edge.ts` names the view in its header to explain why the
     // backtest must not use it. Prose is not access, and core cannot query anything
     // anyway (FOUND-005), so the sharper check is for SQL that touches it.
+    //
+    // Test files are excluded, and only here. `BACK-004`'s runtime guard is proved by
+    // feeding it `SELECT * FROM base_rates` and watching it refuse, so that suite must
+    // contain the string — as a statement that is never issued. Tests remain covered by
+    // the ALLOWED list above, which is what stops a new one appearing unnoticed.
     const queried = sources('packages')
+      .filter((f) => !/\.test\.ts$/.test(f))
       .filter((f) => ACCESS.test(readFileSync(f, 'utf8')))
       .map((f) => f.replace(/\\/g, '/'))
       .sort()
@@ -76,15 +89,36 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
   })
 
   it('is not read by the walk-forward harness, which is the point (BACK-001)', () => {
-    // The half of BACK-004 that can be enforced the moment the harness exists. The
-    // harness names the view in its header to explain why it must not touch it, so the
-    // check is for SQL access rather than for the string — prose is not access.
+    // The harness names the view in its header to explain why it must not touch it, so
+    // the check is for SQL access rather than for the string — prose is not access.
     const harness = readFileSync('packages/jobs/src/backtest.ts', 'utf8')
     expect(harness).toContain('base_rates')
     expect(ACCESS.test(harness)).toBe(false)
-    // And it cannot substitute one: the base rate is an injected parameter, required
-    // exactly when the run stores, and BACK-001 ships no implementation of the port.
     expect(harness).toContain('export interface BaseRateSource')
+  })
+
+  it('is refused at RUN TIME, not only by this grep (BACK-004)', () => {
+    // A static guard cannot see a statement assembled at run time or reached through
+    // another module. The harness routes every query through `guarded()`, which throws
+    // on SQL naming the view — so a second reader has to get past this file AND the run.
+    const harness = readFileSync('packages/jobs/src/backtest.ts', 'utf8')
+    expect(harness).toMatch(/FORBIDDEN_IN_A_RUN = \/\\bbase_rates\\b\/i/)
+    expect(harness).toMatch(/const db = guarded\(pool\)/)
+    expect(harness).toMatch(/const client = guarded\(raw\)/)
+  })
+
+  it('has an honest replacement, and the backtest uses that one (BACK-004)', () => {
+    // The guard above says what the backtest must not read. This says what it does read,
+    // so the pair cannot both be satisfied by a backtest that has no base rate at all.
+    const baserate = readFileSync('packages/core/src/baserate.ts', 'utf8')
+    expect(ACCESS.test(baserate)).toBe(false)
+    expect(baserate).toContain('export function pointInTimeBaseRates')
+    // It is computed from the pool, by the same predicate the search uses.
+    expect(baserate).toContain('eligibleCandidates(candidates, queryDate, options)')
+    const harness = readFileSync('packages/jobs/src/backtest.ts', 'utf8')
+    expect(harness).toContain('POINT_IN_TIME_BASE_RATES')
+    expect(readFileSync('packages/jobs/src/cli.ts', 'utf8'))
+      .toContain('baseRates: POINT_IN_TIME_BASE_RATES')
   })
 
   it('carries its leak caveat in the migration that defines it', () => {

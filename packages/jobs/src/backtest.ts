@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import {
   BACKTEST_START_BAR, BACKTEST_STEP_BARS, HORIZONS, MODEL_VERSION,
-  analyseQuery, canonicalAnalysis, evidenceLevel, predictionRows, publishAnalysis,
-  toFeatureVector, walkForwardSchedule,
+  analyseQuery, canonicalAnalysis, evidenceLevel, pointInTimeBaseRates, predictionRows,
+  publishAnalysis, toFeatureVector, walkForwardSchedule,
   type BaseRates, type EvidenceCandidate, type EvidenceLevel, type FeatureVector,
   type PredictionRow, type ScheduleEntry,
 } from '@sahamz/core'
@@ -31,15 +31,15 @@ import {
  *    it: `ARCHITECTURE.md §2` asks for "the same function, differing only in the bars
  *    handed to it", and that is literally what the difference is here.
  *
- * 3. **No base rate of its own, and no access to the one that exists.** `base_rates`
- *    spans all history, so reading it inside a run would compare a point-in-time
- *    probability against a future-informed reference — a look-ahead leak that makes edge
- *    look better than it is (`DATA_MODEL.md §8`). The base rate is therefore an INJECTED
- *    input, `BaseRateSource`, and **`BACK-001` ships no implementation of it**: that is
- *    `BACK-004`'s task. Until it exists this harness can compute, report and reproduce,
- *    but it cannot store — `predictions.base_rate` is `NOT NULL`, and the only ways past
- *    that are the view (a leak) or a made-up number (`AI_DEVELOPMENT.md §4.9`). Refusing
- *    is the third option and it is the correct one.
+ * 3. **No access to `base_rates`, enforced while the run is happening.** The view spans
+ *    all history, so reading it inside a run compares a point-in-time probability against
+ *    a future-informed reference — a look-ahead leak in the one number `METHODOLOGY.md
+ *    §10` calls the acid test (`DATA_MODEL.md §8`). `BACK-004` supplies the honest
+ *    replacement, `pointInTimeBaseRates`, computed from the candidate pool this file
+ *    already holds and touching no database at all. Two things then guarantee the
+ *    assertion rather than describe it: a `BaseRateSource` is handed no client and no
+ *    stock id, so it *cannot* query anything; and every statement a run issues goes
+ *    through `guarded()` below, which refuses SQL naming the view.
  *
  * 4. **No clock and no randomness.** Timestamps are database defaults. The harness
  *    consumes no random numbers at all — `config.seed` is recorded for `BACK-006`'s
@@ -56,21 +56,48 @@ import {
 /**
  * Where a run's unconditional frequencies come from.
  *
- * `asOf` is the prediction date, and the contract is the one `METHODOLOGY.md §10` and
- * `DATA_MODEL.md §8` set between them: **an implementation may use only data that
- * existed on `asOf`.** It is a parameter rather than a fixed query because there is
- * exactly one honest implementation and it does not exist yet — `BACK-004` writes it,
- * and until then nothing can be stored. The seam is here so that when it arrives it
- * arrives in one place, with the assertion that the view was never touched sitting
- * beside it.
+ * SYNCHRONOUS, AND HANDED NOTHING BUT THE POOL. No client, no `stock_id`, no `Promise` —
+ * an implementation is given the candidates for this stock and horizon and the date being
+ * predicted, and that is all it can see. It therefore cannot read `base_rates`, cannot
+ * read anything else either, and cannot reach past `queryDate`, because the pool it is
+ * handed is filtered by `eligibleCandidates` inside `pointInTimeBaseRates`. The contract
+ * of `METHODOLOGY.md §10` — only data that existed on `queryDate` — is structural here
+ * rather than a rule an implementation is asked to follow.
+ *
+ * It stays a port rather than a direct call for one reason: `BACK-007` may need to
+ * compare a second definition out-of-sample, and `config.baseRateSource` records which
+ * one a stored run used.
  */
 export interface BaseRateSource {
   /** Recorded in `backtest_runs.config`, so a stored run says where its base rate came from. */
   readonly id: string
-  baseRatesAsOf(stockId: number, horizon: number, asOf: string): Promise<BaseRates>
+  baseRatesFor(
+    candidates: readonly EvidenceCandidate[], queryDate: string, horizon: number,
+  ): BaseRates
 }
 
+/**
+ * The one implementation (`BACK-004`): the eligible pool at `queryDate`, unconditioned.
+ *
+ * `horizon` is not passed on because it is already in the pool — the caller builds one
+ * pool per horizon, and each candidate's `endDate` and outcome flags are that horizon's.
+ * Taking it as a parameter and ignoring it would invite someone to "fix" that by
+ * re-deriving the window here, which is where off-by-one leakage lives.
+ */
+export const POINT_IN_TIME_BASE_RATES: BaseRateSource = Object.freeze({
+  id: 'point-in-time/eligible-pool',
+  baseRatesFor: (candidates: readonly EvidenceCandidate[], queryDate: string): BaseRates =>
+    pointInTimeBaseRates(candidates, queryDate),
+})
+
 interface CommonRequest {
+  /**
+   * Required in BOTH modes. It was optional-by-union while `BACK-001` had no honest
+   * implementation; now that one exists and costs nothing, a dry run computes the same
+   * payload a stored run would — so the two are comparable, and `ADR-012`'s rule that a
+   * probability never travels without its base rate has no mode-shaped exception.
+   */
+  readonly baseRates: BaseRateSource
   readonly tickers?: readonly string[]
   readonly horizons?: readonly number[]
   readonly startBar?: number
@@ -82,14 +109,8 @@ interface CommonRequest {
   readonly log?: (message: string) => void
 }
 
-/**
- * A run either writes or it does not, and the base rate source is required exactly when
- * it writes. Expressed as a union so "store without a base rate" has no representation —
- * an optional field plus a runtime check is the same rule, enforced later and by hand.
- */
-export type BacktestRequest =
-  | (CommonRequest & { readonly mode: 'dry-run' })
-  | (CommonRequest & { readonly mode: 'store'; readonly baseRates: BaseRateSource })
+/** A run either writes or it does not. Everything else about the two is identical. */
+export type BacktestRequest = CommonRequest & { readonly mode: 'dry-run' | 'store' }
 
 export interface BacktestSummary {
   /** `backtest_runs.id`. `null` for a dry run, which creates no run. */
@@ -114,10 +135,52 @@ export interface BacktestSummary {
   /** Rows a store run would write — computed identically in both modes. */
   readonly publishableRows: number
   /**
+   * `p̂ − base_rate` summed over every published cell, and how many were negative.
+   *
+   * `METHODOLOGY.md §10` calls this the acid test and `ADR-012` forbids hiding it, so the
+   * harness reports it even though `BACK-005` and `BACK-008` own the rigorous version —
+   * per horizon, per ticker, per era, each with an interval. A mean over the whole
+   * surface is a sanity reading, not the `G3` verdict.
+   */
+  readonly edgeSum: number
+  readonly edgeNegative: number
+  /** `BaseRateSource.id` — a run says where its unconditional frequencies came from. */
+  readonly baseRateSource: string
+  /**
    * SHA-256 over every query's canonical form, in ticker/horizon/date order.
    * Two runs of the same dataset and model version must agree (`METHODOLOGY.md §9`).
    */
   readonly digest: string
+}
+
+/**
+ * `BACK-004`'s assertion, enforced while the run happens rather than by a grep.
+ *
+ * Every statement a run issues goes through here, and one naming `base_rates` throws.
+ * `test/base-rates.test.ts` already pins that no source file queries the view; this
+ * catches the case that guard structurally cannot — a query assembled at runtime, or one
+ * reached through a helper in another module. Neither exists today. The point is that
+ * adding one is not enough to leak: it has to get past this too, and this fails the run
+ * rather than quietly returning a better-looking number.
+ */
+const FORBIDDEN_IN_A_RUN = /\bbase_rates\b/i
+
+export interface Queryable {
+  query: <R extends pg.QueryResultRow>(text: string, values?: readonly unknown[]) => Promise<pg.QueryResult<R>>
+}
+
+export function guarded(client: Queryable): Queryable {
+  return {
+    query: async <R extends pg.QueryResultRow>(text: string, values?: readonly unknown[]) => {
+      if (FORBIDDEN_IN_A_RUN.test(text)) {
+        throw new Error(
+          'runBacktest: a backtest run queried `base_rates`. That view spans all history, ' +
+          'so at a prediction date it already knows the future (DATA_MODEL.md §8, BACK-004). ' +
+          `Use \`pointInTimeBaseRates\`. Refused query: ${text.trim().slice(0, 200)}`)
+      }
+      return client.query<R>(text, values as unknown[])
+    },
+  }
 }
 
 /** The nine outcome flags plus the features, for a whole stock at one horizon. */
@@ -151,14 +214,18 @@ export async function runBacktest(
   const step = request.step ?? BACKTEST_STEP_BARS
   const horizons = [...(request.horizons ?? HORIZONS)].sort((a, b) => a - b)
 
-  const { rows: stocks } = await pool.query<{ id: number; ticker: string }>(
+  // Everything this run touches the database through. Nothing below uses `pool` except
+  // `insertPredictions`, which guards its own transaction client the same way.
+  const db = guarded(pool)
+
+  const { rows: stocks } = await db.query<{ id: number; ticker: string }>(
     `SELECT id, ticker FROM stocks WHERE active AND status = 'OK' ORDER BY ticker`)
   const selected = request.tickers
     ? stocks.filter((s) => request.tickers!.includes(s.ticker))
     : stocks
   if (selected.length === 0) throw new Error('runBacktest: no OK stocks selected')
 
-  const datasetVersion = await currentDatasetVersion(pool)
+  const datasetVersion = await currentDatasetVersion(db)
   const config = {
     startBar, step, horizons,
     k: 250, minSimilarity: 0.80, minBarIndex: 500,
@@ -167,7 +234,7 @@ export async function runBacktest(
     ...(request.maxDatesPerTicker === undefined ? {} : { maxDatesPerTicker: request.maxDatesPerTicker }),
   }
 
-  const runId = request.mode === 'store' ? await startRun(pool, datasetVersion, config) : null
+  const runId = request.mode === 'store' ? await startRun(db, datasetVersion, config) : null
 
   // Hashed incrementally in a fixed order — ticker ascending, then horizon, then date —
   // so the digest describes the predictions and not the order they were computed in.
@@ -175,10 +242,11 @@ export async function runBacktest(
   const byEvidence: Record<EvidenceLevel, number> = { STRONG: 0, LIMITED: 0, INSUFFICIENT: 0 }
   let predictionDates = 0, searches = 0, totalN = 0, totalNEff = 0
   let storedRows = 0, publishableRows = 0
+  let edgeSum = 0, edgeNegative = 0
 
   try {
     for (const stock of selected) {
-      const { rows: dateRows } = await pool.query<DateRow>(DATES_SQL, [stock.id, FEATURE_VERSION])
+      const { rows: dateRows } = await db.query<DateRow>(DATES_SQL, [stock.id, FEATURE_VERSION])
       const schedule = capped(
         walkForwardSchedule(dateRows.map(toScheduleEntry), { startBar, step }),
         request.maxDatesPerTicker,
@@ -187,7 +255,7 @@ export async function runBacktest(
       predictionDates += schedule.length
 
       for (const horizon of horizons) {
-        const { rows: poolRows } = await pool.query<CandidateRow>(
+        const { rows: poolRows } = await db.query<CandidateRow>(
           POOL_SQL, [stock.id, FEATURE_VERSION, horizon])
         // Loaded whole, once per stock and horizon, and handed over unfiltered. See
         // point 1 in the header — this is the reason there is nothing to filter with.
@@ -209,15 +277,18 @@ export async function runBacktest(
 
           // The gate is `n_eff` alone (METHODOLOGY.md §7), so how many rows this
           // prediction is worth is known before the base rate is: below the gate none,
-          // above it every cell of the surface. Counted the same way in both modes, so a
-          // dry run and a store run over the same dates are comparable.
+          // above it every cell of the surface.
           const publishable = evidenceLevel(analysis.frequencies.nEff) === 'INSUFFICIENT'
             ? 0
             : analysis.frequencies.touch.length + analysis.frequencies.endAbove.length
           publishableRows += publishable
 
-          if (request.mode === 'store') {
-            const baseRates = await request.baseRates.baseRatesAsOf(stock.id, horizon, entry.date)
+          if (publishable > 0) {
+            // The SAME pool the search was given. Not re-loaded and not re-filtered:
+            // `pointInTimeBaseRates` applies `eligibleCandidates` itself, so the base
+            // rate is measured over exactly the population the analogues came from
+            // (METHODOLOGY.md §10, "the same eligible history").
+            const baseRates = request.baseRates.baseRatesFor(candidates, entry.date, horizon)
             const rows = predictionRows(analysis, publishAnalysis(analysis.frequencies, baseRates))
             // The gate and the payload must agree on how much evidence there is. They
             // are computed from the same `n_eff` by different code, so a disagreement
@@ -227,7 +298,11 @@ export async function runBacktest(
                 `${stock.ticker} ${entry.date} H=${horizon}: gate expects ${publishable} rows, ` +
                 `the payload produced ${rows.length}`)
             }
-            batch.push(...rows)
+            for (const row of rows) {
+              edgeSum += row.edge
+              if (row.edge < 0) edgeNegative++
+            }
+            if (request.mode === 'store') batch.push(...rows)
           }
         }
 
@@ -239,12 +314,12 @@ export async function runBacktest(
       }
     }
   } catch (error) {
-    if (runId !== null) await failRun(pool, runId, (error as Error).message)
+    if (runId !== null) await failRun(db, runId, (error as Error).message)
     throw error
   }
 
   if (runId !== null) {
-    await pool.query(
+    await db.query(
       `UPDATE backtest_runs SET status = 'COMPLETED', finished_at = now(), prediction_count = $2
         WHERE id = $1`, [runId, storedRows])
   }
@@ -264,6 +339,9 @@ export async function runBacktest(
     totalNEff,
     storedRows,
     publishableRows,
+    edgeSum,
+    edgeNegative,
+    baseRateSource: request.baseRates.id,
     digest: hash.digest('hex'),
   }
 }
@@ -278,8 +356,8 @@ const capped = (schedule: ScheduleEntry[], max: number | undefined): ScheduleEnt
  * `METHODOLOGY.md §12`: "`dataset_version` is the ingestion run id." Read from the data
  * rather than passed in, so a stored run cannot claim a snapshot it was not computed on.
  */
-async function currentDatasetVersion(pool: pg.Pool): Promise<string> {
-  const { rows } = await pool.query<{ dataset_version: string }>(
+async function currentDatasetVersion(db: Queryable): Promise<string> {
+  const { rows } = await db.query<{ dataset_version: string }>(
     `SELECT dataset_version FROM ingestion_runs
       WHERE status = 'COMPLETED' ORDER BY finished_at DESC, id DESC LIMIT 1`)
   const version = rows[0]?.dataset_version
@@ -290,17 +368,17 @@ async function currentDatasetVersion(pool: pg.Pool): Promise<string> {
 }
 
 async function startRun(
-  pool: pg.Pool, datasetVersion: string, config: Record<string, unknown>,
+  db: Queryable, datasetVersion: string, config: Record<string, unknown>,
 ): Promise<number> {
-  const { rows } = await pool.query<{ id: number }>(
+  const { rows } = await db.query<{ id: number }>(
     `INSERT INTO backtest_runs (model_version, feature_version, dataset_version, config)
      VALUES ($1,$2,$3,$4) RETURNING id`,
     [MODEL_VERSION, FEATURE_VERSION, datasetVersion, JSON.stringify(config)])
   return rows[0]!.id
 }
 
-async function failRun(pool: pg.Pool, runId: number, error: string): Promise<void> {
-  await pool.query(
+async function failRun(db: Queryable, runId: number, error: string): Promise<void> {
+  await db.query(
     `UPDATE backtest_runs SET status = 'FAILED', finished_at = now(), error = $2 WHERE id = $1`,
     [runId, error])
 }
@@ -325,7 +403,8 @@ async function insertPredictions(
   pool: pg.Pool, runId: number, stockId: number, datasetVersion: string,
   rows: readonly PredictionRow[],
 ): Promise<number> {
-  const client = await pool.connect()
+  const raw = await pool.connect()
+  const client = guarded(raw)
   let written = 0
   try {
     await client.query('BEGIN')
@@ -360,7 +439,7 @@ async function insertPredictions(
     await client.query('ROLLBACK')
     throw error
   } finally {
-    client.release()
+    raw.release()
   }
   return written
 }
@@ -386,6 +465,18 @@ export function formatBacktest(summary: BacktestSummary): string {
     (summary.totalNEff === 0 ? '' : ` · n/n_eff ${(summary.totalN / summary.totalNEff).toFixed(1)}x`),
     `  publishable rows ${summary.publishableRows} from ${publishedSearches} published searches` +
     `  ·  stored ${summary.storedRows}`,
+    '',
+    // ADR-012: allowed to be bad, not allowed to be hidden. Printed unconditionally,
+    // including when it is negative, and labelled as what it is — a mean over the whole
+    // surface, not the per-horizon calibrated verdict BACK-005 and BACK-008 produce.
+    `  base rate ${summary.baseRateSource}`,
+    summary.publishableRows === 0
+      ? '  mean edge — no published cell, so there is nothing to average'
+      : `  mean edge ${((summary.edgeSum / summary.publishableRows) * 100 >= 0 ? '+' : '')}` +
+        `${((summary.edgeSum / summary.publishableRows) * 100).toFixed(2)}pp` +
+        ` · negative ${summary.edgeNegative}/${summary.publishableRows}` +
+        ` ${pct(summary.edgeNegative, summary.publishableRows)}` +
+        '   — a sanity reading; G3 is BACK-005 and BACK-008',
     `  digest ${summary.digest}`,
   ].join('\n')
 }

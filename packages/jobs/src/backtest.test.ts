@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { FEATURE_KEYS, MODEL_VERSION } from '@sahamz/core'
-import { formatBacktest, type BacktestSummary } from './backtest.js'
+import { formatBacktest, guarded, type BacktestSummary } from './backtest.js'
 import { SELECT_FEATURES, SELECT_OUTCOME_FLAGS, rowToCandidate, type CandidateRow } from './candidates.js'
 
 /**
@@ -105,16 +105,41 @@ describe('the harness is deterministic by construction (METHODOLOGY.md §9)', ()
   })
 })
 
-describe('storing requires an injected base rate (BACK-004 owns the implementation)', () => {
-  it('ships no BaseRateSource — only the interface', () => {
-    expect(code(BACKTEST)).toContain('export interface BaseRateSource')
-    // A class or object literal implementing it would be the implementation BACK-004
-    // owns, and the only two ways to write one today are a leak or an invented number.
-    expect(code(BACKTEST)).not.toMatch(/implements\s+BaseRateSource|:\s*BaseRateSource\s*=/)
+describe('the base rate is point-in-time and cannot be anything else (BACK-004)', () => {
+  it('requires a source in every mode, not only when storing', () => {
+    // It was optional-by-union while BACK-001 had no honest implementation. Now that one
+    // exists and costs nothing, ADR-012's rule that a probability never travels without
+    // its base rate has no mode-shaped exception left.
+    expect(code(BACKTEST)).toMatch(/readonly baseRates: BaseRateSource/)
+    expect(code(BACKTEST)).not.toMatch(/baseRates\?:/)
   })
 
-  it('makes "store without a base rate" unrepresentable rather than checked at runtime', () => {
-    expect(BACKTEST).toMatch(/mode: 'store';\s*readonly baseRates: BaseRateSource/)
+  it('hands a source the pool and nothing else — no client, no stock id, no Promise', () => {
+    // The strongest form of "never queries base_rates": a source that is given no
+    // connection cannot query anything at all.
+    expect(code(BACKTEST)).toMatch(
+      /baseRatesFor\(\s*candidates: readonly EvidenceCandidate\[\], queryDate: string, horizon: number,\s*\): BaseRates/)
+    expect(code(BACKTEST)).not.toMatch(/baseRatesFor[\s\S]{0,200}(pg\.|Pool|Client|stockId)/)
+  })
+
+  it('ships exactly one source, and it is the point-in-time one', () => {
+    const implementations = code(BACKTEST).match(/:\s*BaseRateSource\s*=/g) ?? []
+    expect(implementations).toHaveLength(1)
+    expect(code(BACKTEST)).toContain('pointInTimeBaseRates(candidates, queryDate)')
+  })
+
+  it('measures it over the SAME pool the search was given, not a re-loaded one', () => {
+    // One `candidates` array reaches both `analyseQuery` and the base rate. Two loads
+    // could disagree, and the difference would land in `edge` looking like a finding.
+    expect(code(BACKTEST)).toMatch(/analyseQuery\(query, candidates, entry\.date, horizon\)/)
+    expect(code(BACKTEST)).toMatch(/baseRatesFor\(candidates, entry\.date, horizon\)/)
+  })
+
+  it('reports the edge unconditionally — ADR-012 forbids hiding it', () => {
+    expect(code(BACKTEST)).toContain('mean edge')
+    expect(code(BACKTEST)).toContain('edgeNegative')
+    // No branch that prints it only when it is positive.
+    expect(code(BACKTEST)).not.toMatch(/edgeSum\s*[><]\s*0\s*\?/)
   })
 
   it('appends only — no ON CONFLICT, no UPDATE, no DELETE on predictions', () => {
@@ -162,6 +187,52 @@ describe('the shared column mapping (candidates.ts)', () => {
   })
 })
 
+describe('a run cannot query base_rates, enforced while it runs (BACK-004)', () => {
+  const spy = (): { calls: string[]; query: (t: string) => Promise<{ rows: never[]; rowCount: number; command: string; oid: number; fields: never[] }> } => {
+    const calls: string[] = []
+    return {
+      calls,
+      query: (text: string) => {
+        calls.push(text)
+        return Promise.resolve({ rows: [], rowCount: 0, command: '', oid: 0, fields: [] })
+      },
+    }
+  }
+
+  it('passes an ordinary query straight through', async () => {
+    const client = spy()
+    await guarded(client).query('SELECT id FROM stocks WHERE active')
+    expect(client.calls).toEqual(['SELECT id FROM stocks WHERE active'])
+  })
+
+  it.each([
+    ['a select', 'SELECT * FROM base_rates WHERE stock_id = $1'],
+    ['a join', 'SELECT p.* FROM predictions p JOIN base_rates b ON b.stock_id = p.stock_id'],
+    ['a subquery', 'SELECT (SELECT base_end_up0 FROM base_rates LIMIT 1) AS r'],
+    ['a refresh', 'REFRESH MATERIALIZED VIEW CONCURRENTLY base_rates'],
+    ['odd casing', 'select * from BASE_RATES'],
+  ])('refuses %s, and never reaches the database', async (_label, sql) => {
+    const client = spy()
+    await expect(guarded(client).query(sql)).rejects.toThrow(/queried `base_rates`/)
+    // Refused, not merely reported: the statement was never issued.
+    expect(client.calls).toEqual([])
+  })
+
+  it('says why, and what to use instead', async () => {
+    const client = spy()
+    await expect(guarded(client).query('SELECT * FROM base_rates')).rejects
+      .toThrow(/already knows the future[\s\S]*pointInTimeBaseRates/)
+  })
+
+  it('guards the transaction client too, not only the pool', () => {
+    // `insertPredictions` opens its own connection; an unguarded one would be a way past.
+    expect(code(BACKTEST)).toContain('const client = guarded(raw)')
+    // And nothing inside the run reaches for the raw pool instead.
+    const body = code(BACKTEST).slice(code(BACKTEST).indexOf('export async function runBacktest'))
+    expect(body.split('insertPredictions')[0]).not.toMatch(/\bpool\.query\(/)
+  })
+})
+
 describe('formatBacktest reports the numbers whatever they say', () => {
   const summary: BacktestSummary = {
     runId: null, mode: 'dry-run',
@@ -171,6 +242,8 @@ describe('formatBacktest reports the numbers whatever they say', () => {
     byEvidence: { STRONG: 100, LIMITED: 300, INSUFFICIENT: 400 },
     totalN: 60_000, totalNEff: 4_000,
     storedRows: 0, publishableRows: 3_600,
+    edgeSum: -36, edgeNegative: 2_412,
+    baseRateSource: 'point-in-time/eligible-pool',
     digest: 'abc123',
   }
 
@@ -190,5 +263,27 @@ describe('formatBacktest reports the numbers whatever they say', () => {
 
   it('says a dry run stored nothing', () => {
     expect(formatBacktest(summary)).toContain('stored 0')
+  })
+
+  it('prints a NEGATIVE mean edge with its sign, and the share that are negative', () => {
+    // ADR-012: allowed to be bad, not allowed to be hidden. -36 over 3,600 cells is
+    // -1.00pp, and it must appear exactly like that rather than as an absolute value.
+    const text = formatBacktest(summary)
+    expect(text).toContain('mean edge -1.00pp')
+    expect(text).toContain('negative 2412/3600')
+    expect(text).toContain('point-in-time/eligible-pool')
+  })
+
+  it('prints a positive mean edge with an explicit +, so the sign is never ambiguous', () => {
+    expect(formatBacktest({ ...summary, edgeSum: 72, edgeNegative: 100 }))
+      .toContain('mean edge +2.00pp')
+  })
+
+  it('says there is nothing to average rather than printing 0pp', () => {
+    // A run that published nothing has no edge. Printing "0.00pp" would read as "no
+    // edge was found", which is a different and much stronger claim.
+    const text = formatBacktest({ ...summary, publishableRows: 0, edgeSum: 0, edgeNegative: 0 })
+    expect(text).toContain('nothing to average')
+    expect(text).not.toContain('0.00pp')
   })
 })

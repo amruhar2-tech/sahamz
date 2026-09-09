@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **2** | **G3** |
+| 5 Backtest | 8 | **3** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **34** | |
+| **Total** | **72** | **35** | |
 
 ---
 
@@ -947,11 +947,113 @@ All four tests from `METHODOLOGY.md §9`.
 > not scripts. The run was measuring the old build. `npm run typecheck` first, or the
 > evidence is about code that is not the code under test. Added to `HANDOFF.md`.
 
-**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BACKLOG`
+**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BLOCKED`
 ✔ Append-only · evaluated only after the horizon closes.
+> **Blocked 2026-09-09 on `BACK-004`, not on its stated dependency.** It evaluates stored
+> predictions and there are none: `predictions.base_rate` is `NOT NULL`, so nothing can be
+> written until the point-in-time base rate exists. Taken out of order for that reason;
+> the finding is under `BACK-001`.
 
-**BACK-004** · Point-in-time base rate · `SONNET` · deps: BACK-001 · `BACKLOG`
+**BACK-004** · Point-in-time base rate · `SONNET` · deps: BACK-001 · `DONE`
 ✔ Backtest base rate uses only data ≤ t · **asserted that `base_rates` is never queried during a backtest run**.
+> **Closed 2026-09-09.** `packages/core/src/baserate.ts`, `eligibleCandidates` extracted in
+> `similarity.ts`, `POINT_IN_TIME_BASE_RATES` and a runtime guard in
+> `packages/jobs/src/backtest.ts`. 32 new tests (579 total, all passing). Implemented by
+> `OPUS` rather than the assigned `SONNET`, because it was taken in the same session.
+>
+> **The base rate is not fetched — it is the candidate pool, unconditioned.**
+> `METHODOLOGY.md §10` says "over the same eligible history", and the eligible history is
+> exactly what `findAnalogues` was already handed. So conditions 2 and 4 were extracted
+> into **`eligibleCandidates`**, and both the numerator and the denominator of edge now go
+> through that one function. Nothing is re-queried and nothing is re-filtered, so the two
+> populations cannot drift apart — and "uses only data ≤ t" holds because condition 4
+> already means it. There is no `WHERE date <= $t` anywhere for someone to get wrong.
+>
+> **A source is handed no database connection, which is stronger than a test.** The port
+> is now `baseRatesFor(candidates, queryDate, horizon): BaseRates` — synchronous, no
+> client, no `stock_id`. An implementation *cannot* read `base_rates` because it cannot
+> read anything. `BACK-001`'s union type collapsed with it: the base rate is now required
+> in **both** modes, so `ADR-012` has no mode-shaped exception and a dry run computes the
+> same payload a stored run would.
+>
+> **The assertion is enforced while the run happens, not by a grep.** Every statement a
+> run issues goes through `guarded()`, which throws on SQL naming the view — the
+> transaction client in `insertPredictions` included. Proved on a real run: a
+> `SELECT … FROM base_rates` planted in the harness aborted `npm run backtest` with the
+> message naming `DATA_MODEL.md §8`, and 6 unit tests cover selects, joins, subqueries,
+> `REFRESH` and odd casing, each asserting the statement never reached the database.
+> `test/base-rates.test.ts` was extended rather than duplicated, for the third time.
+>
+> ⚠ **WHAT THE VIEW WOULD HAVE GOT WRONG, MEASURED.** Both base rates computed at the same
+> prediction dates — 12 tickers × 4 dates × 4 horizons × 9 flags:
+>
+> | | |
+> |---|---|
+> | mean \|view − point-in-time\| | **3.34pp** |
+> | median · p90 · max | 1.67pp · 8.54pp · **29.93pp** |
+> | differ by more than 1pp | 1,074 / 1,728 |
+> | differ by more than 5pp | 405 / 1,728 |
+> | the view reads **higher** | 947 / 1,728 (**54.8%**) |
+> | worst tickers | PLTR 7.47pp mean · AMZN 5.45pp · META 4.42pp |
+>
+> **The error is roughly eleven times the effect being measured, and it does not have a
+> sign.** Mean edge over the whole walk is −0.29pp; substituting the view perturbs each
+> base rate by 3.34pp on average, up in 54.8% of cases and down in the rest. So it is not
+> a bias that could be corrected or reasoned around — it would have replaced the acid test
+> with noise an order of magnitude larger than the signal. `DATA_MODEL.md §8`'s
+> prohibition is not a formality, and this is the number that says so.
+>
+> ⚠ **THE EDGE, ON A POINT-IN-TIME BASE RATE, REPORTED AS MEASURED.** Full walk, 12
+> tickers, 15,148 prediction dates, 60,592 searches, **423,657 published cells**, 351s:
+>
+> | | |
+> |---|---|
+> | mean edge | **−0.29pp** |
+> | negative | 220,714 / 423,657 (**52.1%**) |
+>
+> Closer to zero than `PROB-004`'s display-base-rate reading (−0.94pp, 55.9% negative) and
+> pointing the same way. **This reads as no edge.** It is a sanity figure, not the verdict:
+> `BACK-005` and `BACK-008` own the version that matters — per horizon, per ticker, per
+> era, each with an interval, and calibration alongside it. Recorded here whatever it says
+> (`ADR-012`), and printed by `npm run backtest` on every run, including when negative.
+>
+> **The digest did not move.** The full walk produced
+> `d3f1b14ae6a6fcc9dd3d82829740fa4feb527987880784f4f64cd9f3e8c59d02`, byte-identical to
+> `BACK-001`'s two runs. That is the design working: the digest is deliberately
+> base-rate-free, so it confirms `BACK-004` added a number without disturbing a single
+> prediction.
+>
+> **The sharpest test in the suite.** Let the search select everything it is allowed to —
+> no top-k cut, no similarity floor — and the analogue set becomes the eligible pool
+> exactly. That is one contiguous run of dates, hence one episode, so the episode-weighted
+> `p̂` collapses onto the day-weighted rate, which is the base rate. **Edge is then exactly
+> zero on all nine cells, with no tolerance.** A search conditioning on nothing has no
+> edge, to the last bit; any tolerance there would hide a population mismatch of exactly
+> the size of the tolerance.
+>
+> **The base rate is day-weighted, and that is the one place it should be.** Everywhere
+> else the product weights by episode (`ADR-007`), because a probability from 250
+> overlapping days claims evidence it does not have. The base rate is a different
+> quantity — "what you would say knowing nothing" is the frequency over every eligible
+> day, each appearing once. There is no selection to cluster, no `n_eff`, and no interval
+> is ever computed on it; it enters the product only as a constant subtracted from `p̂`.
+> An empty pool **throws** rather than returning `0`, which `edgeOf` would otherwise
+> launder into a large positive edge.
+>
+> ⚠ **Finding for the planner — two base rates now exist, deliberately, and the docs
+> should say so.** Display reads the all-history view (`METHODOLOGY.md §10` for a
+> descriptive reference); the backtest computes over the eligible pool at `t`. `PROB-004`
+> already flagged that `DATA_MODEL.md §8`'s DDL has no eligibility filter while §10 says
+> "the same eligible history". `BACK-004` follows §10 literally, because it is the only
+> leak-free reading — but the two documents still disagree about the display view, and
+> `/methodology` will have to explain why the same word means two computations.
+>
+> ⚠ **Finding — the insert path has never executed against Postgres, and its first run
+> must be the real one.** `predictions`'s unique key excludes the run id, so a smoke
+> insert over one ticker would permanently block the full walk from writing those same
+> rows. There is no test database in this repository, so the path is typechecked and
+> guard-tested but unexercised. **A `--store` run is now possible and is the milestone's
+> definition of done; it appends ~423,657 rows and cannot be undone.**
 
 **BACK-005** · Metrics · `SONNET` · deps: BACK-003 · `BACKLOG`
 Accuracy, precision, recall, Brier, ECE, calibration bins.
