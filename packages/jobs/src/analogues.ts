@@ -1,9 +1,10 @@
 import type pg from 'pg'
 import {
-  DIRECTION_SCORE_HORIZON, FEATURE_KEYS, HORIZONS, directionScoreFor, findAnalogues,
-  outcomeFrequencies, toFeatureVector,
+  FEATURE_KEYS, HORIZONS, findAnalogues, outcomeFrequencies, publishAnalysis,
+  toFeatureVector,
   type AnalogueDay, type AnalogueSearchResult, type Candidate, type EndAboveFlags,
-  type FeatureVector, type Interval, type OutcomeFrequencies, type TouchFlags,
+  type FeatureVector, type Interval, type OutcomeFrequencies, type PublishedAnalysis,
+  type TouchFlags,
 } from '@sahamz/core'
 import { FEATURE_VERSION } from './compute.js'
 
@@ -68,12 +69,24 @@ export interface AnalogueLookup extends AnalogueSearchResult {
   /** Candidates the SQL returned, before the core re-asserted the conditions. */
   readonly poolSize: number
   /**
-   * Episode-weighted outcome frequency for every target on both metrics (PROB-001).
+   * Episode-weighted outcome frequency for every target on both metrics (PROB-001),
+   * each cell carrying its Wilson interval on `n_eff` (PROB-002).
    *
    * `touch` and `endAbove` are separate arrays with separate cell types and no merged
    * field between them, all the way from the stored column to here.
+   *
+   * THIS IS THE COMPUTATION, NOT THE PAYLOAD. It holds a probability at every `n_eff`,
+   * including `n_eff = 1`. Anything that displays or serialises must read `published`
+   * instead — `PROB-004` will need the ungated numbers to compute edge, which is why
+   * both are here.
    */
   readonly frequencies: OutcomeFrequencies
+  /**
+   * The same surface after the evidence gate (PROB-003, `METHODOLOGY.md §7`). Below
+   * `n_eff = 10` the probabilities, the intervals and the score are **absent** from
+   * this object, so a consumer cannot render what it was never given.
+   */
+  readonly published: PublishedAnalysis
 }
 
 /** Returns null when the query date has no feature vector — not an empty result. */
@@ -119,9 +132,12 @@ export async function searchAnalogues(
     date: a.date, barIndex: a.barIndex, outcome: byDate.get(a.date)!,
   }))
 
+  const frequencies = outcomeFrequencies(days, request.horizon)
+
   return {
     ...result,
-    frequencies: outcomeFrequencies(days, request.horizon),
+    frequencies,
+    published: publishAnalysis(frequencies),
     ticker: request.ticker,
     queryDate: request.queryDate,
     horizon: request.horizon,
@@ -165,36 +181,46 @@ const ci = (interval: Interval | null): string =>
   interval === null ? 'no interval — no episodes' : `95% CI ${pct(interval.low)}–${pct(interval.high)}`
 
 /**
- * The frequency block for one horizon.
+ * The frequency block for one horizon, rendered FROM THE GATED PAYLOAD.
+ *
+ * It takes `PublishedAnalysis`, not `OutcomeFrequencies`, so below `n_eff = 10` there
+ * is no probability in scope for it to print even by accident — which is the whole
+ * point of `METHODOLOGY.md §7` and the reason suppression is not a formatting concern.
  *
  * Touch and ending are printed as two separate blocks under two separate headings, and
  * neither block is reachable from the other's loop. A reader who takes a number from
  * this output has already had to read which question it answers.
+ *
+ * No Indonesian badge strings here: `API.md §1` keeps display prose in the frontend
+ * locale file, and this is a developer tool, not the product surface.
  */
-function formatFrequencies(frequencies: OutcomeFrequencies): string[] {
+function formatFrequencies(analysis: PublishedAnalysis): string[] {
   const lines = [
-    `  outcome frequency (PROB-001) — episode-weighted · n ${frequencies.n} · n_eff ${frequencies.nEff}` +
-    ` · every interval is computed on n_eff, never n`,
+    `  outcome frequency — episode-weighted · n ${analysis.n} · n_eff ${analysis.nEff}` +
+    ` · evidence ${analysis.evidence}`,
   ]
-  if (frequencies.nEff === 0) {
-    lines.push('    no analogue episodes — nothing to report, and nothing invented')
+  if (analysis.evidence === 'INSUFFICIENT') {
+    // §7: show the analogue count and stop. The numbers are not in this scope.
+    lines.push(
+      `    n_eff ${analysis.nEff} is below ${10} — probability, interval and score are` +
+      ` SUPPRESSED, not hidden (METHODOLOGY.md §7)`,
+      `    targets still on the surface: touch ${analysis.touch.map((c) => target(c.target)).join(' ')}` +
+      ` · end_above ${analysis.endAbove.map((c) => target(c.target)).join(' ')}`)
     return lines
   }
   lines.push('    touch — reached the target at any point in the window')
-  for (const cell of frequencies.touch) {
-    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.pHat)}  ${ci(cell.ci)}` +
-               `   (${pct(cell.pHatDayWeighted).trim()} day-weighted — not used)   ${cell.flag}`)
+  for (const cell of analysis.touch) {
+    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.probability)}  ${ci(cell.ci)}   ${cell.flag}`)
   }
   lines.push('    end_above — finished at or beyond the target on the closing bar')
-  for (const cell of frequencies.endAbove) {
-    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.pHat)}  ${ci(cell.ci)}` +
-               `   (${pct(cell.pHatDayWeighted).trim()} day-weighted — not used)   ${cell.flag}`)
+  for (const cell of analysis.endAbove) {
+    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.probability)}  ${ci(cell.ci)}   ${cell.flag}`)
   }
-  if (frequencies.horizon === DIRECTION_SCORE_HORIZON) {
-    // §6 defines the score on the 30-bar horizon only, so it is printed only there
-    // rather than four times with three of them meaning nothing.
-    lines.push(`    direction score ${directionScoreFor(frequencies)} / 100` +
-               `  — end_up0 at H=${DIRECTION_SCORE_HORIZON}, shrunk by n_eff ${frequencies.nEff}`)
+  if (analysis.directionScore !== undefined) {
+    // §6 defines the score on the 30-bar horizon only, so it appears only there rather
+    // than four times with three of them meaning nothing.
+    lines.push(`    direction score ${analysis.directionScore} / 100` +
+               `  — end_up0 at H=30, shrunk by n_eff ${analysis.nEff}`)
   }
   return lines
 }
@@ -215,7 +241,7 @@ export function formatAnalogues(lookup: AnalogueLookup): string {
   }
   if (lookup.n > 10) lines.push(`    … ${lookup.n - 10} more`)
 
-  lines.push(...formatFrequencies(lookup.frequencies))
+  lines.push(...formatFrequencies(lookup.published))
   const longest = [...lookup.frequencies.touch[0]!.episodes].sort((a, b) => b.days - a.days)[0]
   if (longest) {
     lines.push(`    longest episode ${longest.startDate} → ${longest.endDate}, ${longest.days} days, counted once`)
@@ -229,14 +255,14 @@ export function formatSurface(surface: AnalogueSurface): string {
   for (const lookup of surface.byHorizon) {
     lines.push(
       `  H=${String(lookup.horizon).padStart(2)} bars · pool ${lookup.poolSize} · n ${lookup.n}` +
-      ` · n_eff ${lookup.frequencies.nEff}` +
+      ` · n_eff ${lookup.published.nEff}` +
       (lookup.similarityMin === null ? '' : ` · weakest similarity ${(lookup.similarityMin * 100).toFixed(1)}%`),
     )
     if (lookup.n === 0) {
       lines.push('    no analogue clears the similarity floor — reported as it is', '')
       continue
     }
-    lines.push(...formatFrequencies(lookup.frequencies).map((l) => `  ${l}`), '')
+    lines.push(...formatFrequencies(lookup.published).map((l) => `  ${l}`), '')
   }
   return lines.join('\n')
 }

@@ -86,10 +86,13 @@ episode-weighted, each cell carrying a 95% Wilson interval **on `n_eff`**, plus 
 direction score. Measured over 1,728 production cells: every interval contains its own
 `p̂`, and every one is wider than the same cell computed on `n` — mean 3.2×, max 52×.
 
-Next: **`PROB-003`**, the evidence gates. Below `n_eff = 10` the probability and the
-score must be **absent from the payload** — not `null`, not hidden with CSS
-(`METHODOLOGY.md §7`: suppression is not a styling state). Then `PROB-004`, base rate
-and edge.
+**`PROB-003` closed 2026-09-09.** Below `n_eff = 10` the probability, interval and score
+are absent from the payload. 70 of 288 production payloads suppress — PLTR 23/24, and
+0/24 for AAPL, MSFT and NVDA.
+
+Next: **`PROB-004`**, base rate and edge — the last task in Phase 4. `edge = p̂ − base_rate`
+with its own interval, `base_rates` refreshed after ingest, and **the backtest must never
+read that view** (`DATA_MODEL.md §8`; `BACK-004` asserts it).
 
 What already exists and should not be rebuilt:
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
@@ -108,8 +111,17 @@ What already exists and should not be rebuilt:
   because in doubles the interval can otherwise **exclude its own point estimate**
   (`high = 0.9999999999999999` at `p̂ = 1, n = 21`). Anything past 1e-9 is refused, not
   clamped. So `low ≤ p̂ ≤ high` holds without a tolerance — rely on it.
-- **`n_eff < 10` is not gated anywhere yet.** `directionScore` still returns a number at
-  `n_eff = 3`. That is `PROB-003`'s job and it belongs in exactly one place.
+- **The gate lives in `evidence.ts` and nowhere else.** `directionScore` still returns a
+  number at `n_eff = 3` by design; `publishAnalysis` is what withholds it. Anything that
+  displays or serialises reads `published`, never `frequencies` — `PROB-004` needs the
+  ungated `pHat` to compute edge, which is why both are on `AnalogueLookup`.
+- **A fixture where `n === n_eff` cannot test anything that distinguishes them.** Gating
+  on `n` instead of `n_eff` passed all 34 of `PROB-003`'s first-draft tests for exactly
+  that reason. Clustered fixtures now cover it; write them that way in `PROB-004` and
+  `BACK-*` too.
+- ⚠ **`API.md` line 82 contradicts `PROB-003`** — it says `directionScore` is `null` when
+  evidence is `INSUFFICIENT`, where `TASKS.md` and `METHODOLOGY.md §6` require it absent.
+  Implemented as absent; the doc is flagged, not edited. Fix it before `API-004`.
 - Every cell of one horizon carries the same `n` and `n_eff` — episodes depend on the
   dates and `H`, never on the outcome. That is asserted, and it is why one interval
   formula applies uniformly across the surface.

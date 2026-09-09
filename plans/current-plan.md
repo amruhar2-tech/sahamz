@@ -48,9 +48,9 @@ PROB-001 outcome frequency          ── DONE 2026-09-09
 PROB-002 Wilson + direction score   ── DONE 2026-09-09  (OPUS)
         │
         ▼
-PROB-003 evidence gates             ← suppression, not styling
+PROB-003 evidence gates             ── DONE 2026-09-09
                                           │
-IND-004 (done) ──── PROB-004 base rate + edge ──┘
+IND-004 (done) ──── PROB-004 base rate + edge ──┘   ← last of the milestone
 ```
 
 `PROB-004` depends on `IND-004`, not on `PROB-002`, so it can be done at any point. It is

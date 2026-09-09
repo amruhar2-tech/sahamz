@@ -15,13 +15,13 @@ at any time, and should rather than guess.
 | 1 Data | 10 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
-| 4 Probability | 4 | **2** | — |
+| 4 Probability | 4 | **3** | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **30** | |
+| **Total** | **72** | **31** | |
 
 ---
 
@@ -596,8 +596,74 @@ Touch and end-above, per horizon and target, episode-weighted.
 > `PROB-003`, and putting the gate in both places is how one of them ends up being the
 > only one.
 
-**PROB-003** · Evidence gates · `SONNET` · deps: PROB-002 · `BACKLOG`
+**PROB-003** · Evidence gates · `SONNET` · deps: PROB-002 · `DONE`
 ✔ `n_eff<10` → probability and score **absent from the payload**, not nulled or hidden by CSS.
+> **Closed 2026-09-09.** `packages/core/src/evidence.ts`, 39 tests. The analogues job
+> now renders from the gated payload, so the display path never holds an ungated number.
+>
+> **Absence is structural.** The suppressed variants are a separate arm of a
+> discriminated union with **no `probability` and no `ci` field at all** — not optional,
+> not nullable, absent from the type. `JSON.stringify` cannot emit a key that does not
+> exist and TypeScript will not let you read one without narrowing on `evidence` first.
+> The suppressed branch is **built without the fields**, never built with them and then
+> deleted: deleting is a step that can be skipped, and a partially-applied deletion looks
+> exactly like a successful one. `directionScore` is spread in conditionally, so at other
+> horizons the key is absent rather than present-and-`undefined`.
+>
+> Tests assert with `'probability' in cell` and on `JSON.stringify` output, not with
+> `toBeNull` — `toBeNull` **passes** on the nulled implementation the criterion rejects.
+>
+> **What survives suppression**, per §7 "show the analogue count and stop": target,
+> horizon, `n`, `n_eff`, evidence level. A reader told *"31 similar days, 5 independent
+> episodes, not enough to claim anything"* has been told something true. `pHatDayWeighted`
+> is published at **no** evidence level (`ADR-007`).
+>
+> *Measured on production*, 288 payloads over 12 tickers × 6 dates × 4 horizons:
+>
+> | | |
+> |---|---|
+> | STRONG / LIMITED / **INSUFFICIENT** | 101 / 117 / **70** — 24% of queries refuse to claim |
+> | evidence level agrees with `n_eff` | 288 / 288 |
+> | suppressed payloads carrying a probability, ci, score or `null` | **0** |
+>
+> Suppression lands where the history is short: **PLTR 23/24, META 14/24, AVGO 13/24,
+> TSLA 11/24**, and **0/24** for AAPL, MSFT, INTC, NVDA, WDC and AMD. PLTR previously
+> printed `p̂` of 72.5% and 96.0% on `n_eff` of 4–5; those numbers are now absent from
+> the output entirely, which is the product working.
+>
+> **Five mutations, each shown to fail:**
+>
+> | Mutation | Tests failed |
+> |---|---|
+> | suppress by nulling instead of omitting | **8** |
+> | the gate reads `n` instead of `n_eff` | 0 → **5** |
+> | publish threshold 5 instead of 10 | **3** |
+> | boundary `>` instead of `>=` | **4** |
+> | the score survives suppression | **6** |
+>
+> ⚠ **The second row passed all 34 tests on the first attempt.** Every fixture spaced its
+> analogue days more than `H` apart, so each was its own episode, `n === n_eff`, and a
+> gate on either behaved identically — the suite could not see the difference. This is
+> the same failure `PROB-002` guards the interval against, one layer later, and it is not
+> hypothetical: PLTR at H=30 has `n = 31`, `n_eff = 5` in production, so a gate on `n`
+> would publish it. Five clustered-fixture tests were added, including one pair with the
+> **same `n = 36`** that is `INSUFFICIENT` at `n_eff = 3` and `LIMITED` at `n_eff = 12`.
+> Worth remembering for `PROB-004` and `BACK-*`: a fixture where `n` and `n_eff`
+> coincide cannot test anything that distinguishes them.
+
+> ⚠ **Finding for the planner — `API.md §2` contradicts this task's acceptance criterion.**
+> `API.md` line 82 says: *"When `evidence` is `INSUFFICIENT`, `directionScore` is `null`
+> and `probability` is omitted from the payload entirely."* The two documents agree on
+> the probability and **disagree on the score** — `TASKS.md` requires it *"absent from the
+> payload, not nulled"*, and `METHODOLOGY.md §6` says the score is *"suppressed
+> entirely"*.
+>
+> Implemented as **absent**, because that is this task's acceptance criterion, it is the
+> stricter reading of §6 and §7, and a `null` is what invites `score ?? 50` on the client
+> — which puts the suppressed claim back wearing a default. Changing a requirement is not
+> an implementer's call (`AI_DEVELOPMENT.md §4` rule 5), so `API.md` line 82 is left as
+> it is and flagged here. **It needs a one-word correction before `API-004`**, or that
+> task will implement the contradiction.
 
 **PROB-004** · Base rate + edge · `SONNET` · deps: IND-004 · `BACKLOG`
 `base_rates` materialised view; `edge = p̂ − base_rate` with CI.
