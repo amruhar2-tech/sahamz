@@ -5,6 +5,7 @@ import {
   type PublishedAnalysis,
 } from './evidence.js'
 import { outcomeFrequencies, type AnalogueDay } from './probability.js'
+import { edgeOf, edgeStraddlesZero, type BaseRates } from './edge.js'
 import { directionScore } from './score.js'
 import { computeOutcomes, type OutcomeRow } from './indicators/compute.js'
 import type { AdjustedBar } from './types.js'
@@ -51,8 +52,14 @@ const daysFrom = (rows: readonly OutcomeRow[], pick: readonly number[]): Analogu
 const isolated = (episodes: number): number[] =>
   Array.from({ length: episodes }, (_, i) => 100 + i * 40)
 
+/** A base-rate row. Distinct values per flag, so a cell reading the wrong one shows. */
+const BASE: BaseRates = {
+  touchUp5: 0.41, touchUp10: 0.22, touchDn5: 0.38, touchDn10: 0.19,
+  endUp0: 0.57, endUp5: 0.31, endUp10: 0.17, endDn5: 0.24, endDn10: 0.11, n: 6418,
+}
+
 const analysisWith = (episodes: number, horizon = 30): PublishedAnalysis =>
-  publishAnalysis(outcomeFrequencies(daysFrom(rowsAt(horizon), isolated(episodes)), horizon))
+  publishAnalysis(outcomeFrequencies(daysFrom(rowsAt(horizon), isolated(episodes)), horizon), BASE)
 
 /**
  * `runs` clustered runs of consecutive days, so `n` is far larger than `n_eff`.
@@ -64,7 +71,7 @@ const clustered = (runs: number, daysPerRun: number): number[] =>
     Array.from({ length: daysPerRun }, (_, d) => 100 + r * 60 + d)).flat()
 
 const analysisClustered = (runs: number, daysPerRun: number, horizon = 30): PublishedAnalysis =>
-  publishAnalysis(outcomeFrequencies(daysFrom(rowsAt(horizon), clustered(runs, daysPerRun)), horizon))
+  publishAnalysis(outcomeFrequencies(daysFrom(rowsAt(horizon), clustered(runs, daysPerRun)), horizon), BASE)
 
 describe('the three bands of METHODOLOGY.md §7', () => {
   it('uses the thresholds the doc names', () => {
@@ -109,6 +116,10 @@ describe('below the gate the probability is ABSENT, not null (acceptance)', () =
       // acceptance criterion draws, so it is tested the way the criterion words it.
       expect(Object.keys(cell).sort()).toEqual(
         ['direction', 'evidence', 'flag', 'horizon', 'n', 'nEff', 'metric', 'target'].sort())
+      // baseRate and edge are absent too: the edge contains p̂, so publishing it would
+      // publish the suppressed claim by subtraction (ADR-012 does not override §7).
+      expect('baseRate' in cell).toBe(false)
+      expect('edge' in cell).toBe(false)
     }
   })
 
@@ -149,7 +160,7 @@ describe('below the gate the probability is ABSENT, not null (acceptance)', () =
   })
 
   it('suppresses an empty analogue set the same way', () => {
-    const empty = publishAnalysis(outcomeFrequencies([], 30))
+    const empty = publishAnalysis(outcomeFrequencies([], 30), BASE)
     expect(empty.evidence).toBe('INSUFFICIENT')
     expect(empty.n).toBe(0)
     expect(JSON.stringify(empty)).not.toContain('"probability"')
@@ -306,5 +317,70 @@ describe('the gate is applied to n_eff, not to n', () => {
     expect(suppressed.n).toBe(published.n)
     expect(suppressed.evidence).toBe('INSUFFICIENT')
     expect(published.evidence).toBe('LIMITED')
+  })
+})
+
+describe('every published probability carries its base rate and edge (ADR-012)', () => {
+  const analysis = analysisWith(30)
+  if (analysis.evidence === 'INSUFFICIENT') throw new Error('fixture should publish')
+
+  it('cannot be constructed without base rates at all', () => {
+    // Required argument, not optional. ADR-012's point is that dropping edge should
+    // take deliberate work; here it does not even compile.
+    expect(publishAnalysis).toHaveLength(2)
+  })
+
+  it('gives every cell an edge of p̂ − base_rate', () => {
+    for (const cell of [...analysis.touch, ...analysis.endAbove]) {
+      expect(cell.baseRate).toBe(BASE[cell.flag])
+      expect(cell.edge.value).toBeCloseTo(cell.probability - BASE[cell.flag], 12)
+      expect(cell.edge.baseRate).toBe(BASE[cell.flag])
+    }
+  })
+
+  it('reads the base rate of its own flag, never a neighbouring one', () => {
+    // BASE has a distinct value per flag, so a cell wired to the wrong one shows up as
+    // a wrong base rate rather than as a plausible number.
+    const seen = [...analysis.touch, ...analysis.endAbove].map((c) => c.baseRate)
+    expect(new Set(seen).size).toBe(9)
+    expect(analysis.touch.find((c) => c.target === 0.05)!.baseRate).toBe(BASE.touchUp5)
+    expect(analysis.endAbove.find((c) => c.target === 0.05)!.baseRate).toBe(BASE.endUp5)
+  })
+
+  it('shifts the conditional interval by the base rate, exactly', () => {
+    for (const cell of [...analysis.touch, ...analysis.endAbove]) {
+      expect(cell.edge.ci.low).toBeCloseTo(cell.ci.low - cell.baseRate, 12)
+      expect(cell.edge.ci.high).toBeCloseTo(cell.ci.high - cell.baseRate, 12)
+      // Width is preserved: a shift carries no extra or lost uncertainty.
+      expect(cell.edge.ci.high - cell.edge.ci.low).toBeCloseTo(cell.ci.high - cell.ci.low, 12)
+      // And the interval contains the edge, because the conditional one contains p̂.
+      expect(cell.edge.ci.low).toBeLessThanOrEqual(cell.edge.value)
+      expect(cell.edge.ci.high).toBeGreaterThanOrEqual(cell.edge.value)
+    }
+  })
+
+  it('reports a negative edge rather than flooring it at zero', () => {
+    const negatives = [...analysis.touch, ...analysis.endAbove].filter((c) => c.edge.value < 0)
+    expect(negatives.length).toBeGreaterThan(0)
+    for (const cell of negatives) expect(cell.edge.value).toBeLessThan(0)
+  })
+
+  it('reports an interval that straddles zero as the real result it is', () => {
+    const straddling = [...analysis.touch, ...analysis.endAbove].filter((c) => edgeStraddlesZero(c.edge))
+    // On this fixture most cells cannot establish an edge either way. That is the
+    // honest reading at n_eff = 30 and it is published, not suppressed (API.md §4).
+    expect(straddling.length).toBeGreaterThan(0)
+  })
+
+  it('refuses a base rate that is not a frequency', () => {
+    expect(() => edgeOf(0.5, { low: 0.4, high: 0.6 }, 1.4)).toThrow(/baseRate must be in \[0,1\]/)
+    expect(() => edgeOf(0.5, { low: 0.4, high: 0.6 }, -0.1)).toThrow(/baseRate must be in \[0,1\]/)
+    expect(() => edgeOf(1.2, { low: 0.4, high: 0.6 }, 0.5)).toThrow(/probability must be in \[0,1\]/)
+  })
+
+  it('keeps edge out of the payload below the gate', () => {
+    const json = JSON.stringify(analysisWith(4))
+    expect(json).not.toContain('"edge"')
+    expect(json).not.toContain('"baseRate"')
   })
 })

@@ -2,9 +2,9 @@ import type pg from 'pg'
 import {
   FEATURE_KEYS, HORIZONS, findAnalogues, outcomeFrequencies, publishAnalysis,
   toFeatureVector,
-  type AnalogueDay, type AnalogueSearchResult, type Candidate, type EndAboveFlags,
-  type FeatureVector, type Interval, type OutcomeFrequencies, type PublishedAnalysis,
-  type TouchFlags,
+  type AnalogueDay, type AnalogueSearchResult, type BaseRates, type Candidate,
+  type EndAboveFlags, type Edge, type FeatureVector, type Interval,
+  type OutcomeFrequencies, type PublishedAnalysis, type TouchFlags,
 } from '@sahamz/core'
 import { FEATURE_VERSION } from './compute.js'
 
@@ -44,6 +44,29 @@ const SELECT_OUTCOME_FLAGS = [
   'o.touch_dn5 AS "touchDn5"', 'o.touch_dn10 AS "touchDn10"',
   'o.end_up0 AS "endUp0"', 'o.end_up5 AS "endUp5"', 'o.end_up10 AS "endUp10"',
   'o.end_dn5 AS "endDn5"', 'o.end_dn10 AS "endDn10"',
+].join(', ')
+
+/**
+ * The `base_rates` view, selected under the flag names `core` keys `BaseRates` by, so a
+ * cell reads its own base rate with `baseRates[cell.flag]` and there is no mapping table
+ * between column and question to fall out of step (`METHODOLOGY.md §10`, `ADR-012`).
+ *
+ * This view spans ALL history. That is correct for display and a look-ahead leak inside
+ * a walk-forward run — `BACK-004` asserts the backtest never reads it. This is the only
+ * place in the repository that does.
+ */
+const SELECT_BASE_RATES = [
+  // ::float8 and ::int are load-bearing. `avg(bool::int)` is NUMERIC and `count(*)` is
+  // BIGINT, and node-postgres hands both back as STRINGS to avoid losing precision on
+  // values a double cannot hold. Without the casts every base rate arrives as
+  // "0.79257010696733159873"; JavaScript's `-` would coerce it and the arithmetic would
+  // look right, while a string shipped in a field documented as a number. `edgeOf`
+  // rejected it instead, which is what the range check is there for.
+  'base_touch_up5::float8 AS "touchUp5"', 'base_touch_up10::float8 AS "touchUp10"',
+  'base_touch_dn5::float8 AS "touchDn5"', 'base_touch_dn10::float8 AS "touchDn10"',
+  'base_end_up0::float8 AS "endUp0"', 'base_end_up5::float8 AS "endUp5"',
+  'base_end_up10::float8 AS "endUp10"', 'base_end_dn5::float8 AS "endDn5"',
+  'base_end_dn10::float8 AS "endDn10"', 'n::int AS "n"',
 ].join(', ')
 
 type CandidateRow = Record<string, number> & {
@@ -132,12 +155,24 @@ export async function searchAnalogues(
     date: a.date, barIndex: a.barIndex, outcome: byDate.get(a.date)!,
   }))
 
+  const { rows: [baseRateRow] } = await pool.query<BaseRates>(
+    `SELECT ${SELECT_BASE_RATES} FROM base_rates WHERE stock_id = $1 AND horizon = $2`,
+    [stock.id, request.horizon])
+  if (!baseRateRow) {
+    // ADR-012: a probability without its base rate is not publishable. Refusing is the
+    // only honest response — the alternative is shipping the probability alone, which is
+    // exactly the omission that ADR-012's four separate slots exist to prevent.
+    throw new Error(
+      `${request.ticker} H=${request.horizon}: no base_rates row. Run \`npm run compute\`, ` +
+      `which refreshes the view (PROB-004).`)
+  }
+
   const frequencies = outcomeFrequencies(days, request.horizon)
 
   return {
     ...result,
     frequencies,
-    published: publishAnalysis(frequencies),
+    published: publishAnalysis(frequencies, baseRateRow),
     ticker: request.ticker,
     queryDate: request.queryDate,
     horizon: request.horizon,
@@ -179,6 +214,14 @@ const target = (v: number): string => `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)
  */
 const ci = (interval: Interval | null): string =>
   interval === null ? 'no interval — no episodes' : `95% CI ${pct(interval.low)}–${pct(interval.high)}`
+/**
+ * `ADR-012`: this number is allowed to be bad and is not allowed to be hidden. It is
+ * printed next to every probability, with its interval, including when it is negative
+ * and including when the interval straddles zero.
+ */
+const edgeOf = (edge: Edge): string =>
+  `base ${pct(edge.baseRate)}  edge ${(edge.value >= 0 ? '+' : '')}${(edge.value * 100).toFixed(1)}pp` +
+  ` [${(edge.ci.low * 100).toFixed(1)}, ${(edge.ci.high * 100).toFixed(1)}]`
 
 /**
  * The frequency block for one horizon, rendered FROM THE GATED PAYLOAD.
@@ -210,11 +253,11 @@ function formatFrequencies(analysis: PublishedAnalysis): string[] {
   }
   lines.push('    touch — reached the target at any point in the window')
   for (const cell of analysis.touch) {
-    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.probability)}  ${ci(cell.ci)}   ${cell.flag}`)
+    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.probability)}  ${ci(cell.ci)}  ${edgeOf(cell.edge)}`)
   }
   lines.push('    end_above — finished at or beyond the target on the closing bar')
   for (const cell of analysis.endAbove) {
-    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.probability)}  ${ci(cell.ci)}   ${cell.flag}`)
+    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.probability)}  ${ci(cell.ci)}  ${edgeOf(cell.edge)}`)
   }
   if (analysis.directionScore !== undefined) {
     // §6 defines the score on the 30-bar horizon only, so it appears only there rather

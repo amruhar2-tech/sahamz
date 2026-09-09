@@ -20,25 +20,25 @@ updated, then switch.
 Lanjutkan project Sahamz di /home/amruhar2/PROJECT/sahamz.
 
 Baca dulu, berurutan:
-  1. README.md          — peta dokumen dan keputusan yang sudah terkunci
-  2. TASKS.md           — status semua task, ini satu-satunya sumber status
-  3. plans/current-plan.md — milestone yang sedang berjalan
-  4. docs/DECISIONS.md  — ADR, jangan buka ulang keputusan di sini tanpa alasan baru
+  1. HANDOFF.md         — cara masuk, dan hal yang tidak obvious
+  2. README.md          — peta dokumen dan keputusan terkunci
+  3. TASKS.md           — status semua task (satu-satunya sumber status)
+  4. plans/current-plan.md
+  5. docs/DECISIONS.md  — ADR, jangan buka ulang tanpa alasan baru
 
-Lalu baca dokumen yang relevan untuk task berikutnya saja (lihat
-docs/AI_DEVELOPMENT.md §2 untuk konteks apa yang dibutuhkan per jenis task).
+Lalu baca dokumen yang relevan untuk task berikutnya saja
+(docs/AI_DEVELOPMENT.md §2 menentukan konteks apa per jenis task).
 
-Database produksi sudah jalan di vps5 dengan 87.704 bar real.
-Buka tunnel dulu:  ssh -f -N -L 5433:127.0.0.1:5433 vps5
-Kredensial ada di .env (Tiingo) dan .env.vps5 (Postgres) — keduanya gitignored.
+Buka tunnel: ssh -f -N -L 5433:127.0.0.1:5433 vps5
+Verifikasi state: npm run check:all
 
-Verifikasi state sebelum mulai:
-  npm run check:all
-  psql "$DATABASE_URL" -f packages/db/assertions.sql
-
-Kerjakan task berikutnya yang BACKLOG di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
+Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
 ```
+
+The block above is generic. The per-phase version — which phase, which task, and what
+already exists so it is not rebuilt — is under **Current position** at the bottom of this
+file. Paste both.
 
 ## What the new window needs to know that is not obvious
 
@@ -86,13 +86,19 @@ episode-weighted, each cell carrying a 95% Wilson interval **on `n_eff`**, plus 
 direction score. Measured over 1,728 production cells: every interval contains its own
 `p̂`, and every one is wider than the same cell computed on `n` — mean 3.2×, max 52×.
 
-**`PROB-003` closed 2026-09-09.** Below `n_eff = 10` the probability, interval and score
-are absent from the payload. 70 of 288 production payloads suppress — PLTR 23/24, and
-0/24 for AAPL, MSFT and NVDA.
+**Phase 4 complete** 2026-09-09 — `PROB-001` … `PROB-004` all `DONE`. The engine now
+produces a full claim: probability, 95% Wilson interval on `n_eff`, direction score,
+evidence gate, base rate and edge. 70 of 288 production payloads suppress entirely.
 
-Next: **`PROB-004`**, base rate and edge — the last task in Phase 4. `edge = p̂ − base_rate`
-with its own interval, `base_rates` refreshed after ingest, and **the backtest must never
-read that view** (`DATA_MODEL.md §8`; `BACK-004` asserts it).
+⚠ **The edge number already has a reading, and it is not flattering.** Over 1,962
+published production cells: **mean −0.94pp, 55.9% negative, 89.7% of intervals straddling
+zero.** That is the *display* base rate, not the point-in-time one a backtest must use,
+so it is not the verdict — but do not walk into `G3` expecting good news. Full table and
+caveats under `PROB-004` in `TASKS.md`.
+
+Next: **Phase 5, `BACK-001`** (`OPUS`) — the walk-forward harness, described in
+`AI_DEVELOPMENT.md §3` as the highest-risk file in the repository. Then `BACK-002`
+(`OPUS`), the leakage suite, which decides whether anything in Phase 5 can be believed.
 
 What already exists and should not be rebuilt:
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
@@ -111,6 +117,13 @@ What already exists and should not be rebuilt:
   because in doubles the interval can otherwise **exclude its own point estimate**
   (`high = 0.9999999999999999` at `p̂ = 1, n = 21`). Anything past 1e-9 is refused, not
   clamped. So `low ≤ p̂ ≤ high` holds without a tolerance — rely on it.
+- **`publishAnalysis(frequencies, baseRates)` is the only way to get a payload**, and
+  `baseRates` is REQUIRED — `ADR-012` says dropping edge should take deliberate work, so
+  it is not droppable by omitting a parameter.
+- **Numeric and bigint arrive from Postgres as STRINGS.** `avg(bool::int)` gave
+  `"0.79257010696733159873"`; JavaScript's `-` would have coerced it and shipped a string
+  in a numeric field. Cast at the boundary — `::float8`, `::int` — as every other query
+  here does.
 - **The gate lives in `evidence.ts` and nowhere else.** `directionScore` still returns a
   number at `n_eff = 3` by design; `publishAnalysis` is what withholds it. Anything that
   displays or serialises reads `published`, never `frequencies` — `PROB-004` needs the

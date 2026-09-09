@@ -6,17 +6,19 @@
 
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
-**Status: Phases 0–3 complete, gates G1 and G2 passed. Phase 4 (probability) in flight.**
-29 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+**Status: Phases 0–4 complete, gates G1 and G2 passed. Phase 5 (backtest) next, gate G3.**
+32 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
 ## What this repository currently contains
 
 The planning documents below, which are the contract, **and the pipeline that implements
-Phases 0–3**: ingestion, adjustment, indicators, forward outcomes, similarity search,
-episode clustering and outcome frequency. There is **no API and no UI yet** — all of
-Phase 6 is `BACKLOG`.
+Phases 0–4**: ingestion, adjustment, indicators, forward outcomes, similarity search,
+episode clustering, outcome frequency, Wilson intervals on `n_eff`, the direction score,
+the evidence gates and edge vs base rate. There is **no API and no UI yet** — all of
+Phase 6 is `BACKLOG`, and the backtest that tests whether any of it beats a base rate is
+Phase 5.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
 (1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo. See

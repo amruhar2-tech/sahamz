@@ -1,4 +1,5 @@
 import { directionScoreFor, DIRECTION_SCORE_HORIZON } from './score.js'
+import { edgeOf, type BaseRates, type Edge } from './edge.js'
 import type { EndAboveFlags, OutcomeFrequencies, TouchFlags, Direction } from './probability.js'
 import type { Interval } from './wilson.js'
 
@@ -27,6 +28,13 @@ import type { Interval } from './wilson.js'
  * WHAT IS NEVER PUBLISHED AT ANY LEVEL: `pHatDayWeighted`. It exists in `episodes.ts`
  * only so the wrong number stays visible in tests and on `/methodology`, and nothing
  * may present it as a probability (`ADR-007`). It has no field here.
+ *
+ * EVERY PUBLISHED PROBABILITY CARRIES ITS BASE RATE AND EDGE (`ADR-012`, PROB-004).
+ * `BaseRates` is a required argument, not an optional one, so a probability without the
+ * unconditional frequency beside it is unrepresentable rather than merely discouraged.
+ * Below the gate neither appears, because both branches of the union are built
+ * separately and the suppressed one has no such fields — the edge contains `p̂`, and
+ * publishing it would publish the suppressed claim by subtraction.
  *
  * NOT IN THIS FILE: the headline key (`PRD.md §4.1`, e.g. `sedikit_cenderung_naik`).
  * That is a display mapping over the score and it belongs with the API and the locale
@@ -69,6 +77,10 @@ export interface PublishedTouch extends CellIdentity {
   readonly evidence: 'STRONG' | 'LIMITED'
   readonly probability: number
   readonly ci: Interval
+  /** Unconditional frequency of this same outcome. `METHODOLOGY.md §10`. */
+  readonly baseRate: number
+  /** `p̂ − base_rate`, with its own interval. Allowed to be bad; never hidden. */
+  readonly edge: Edge
 }
 
 /** A touch cell that did not. No `probability`, no `ci` — not null, absent. */
@@ -85,6 +97,10 @@ export interface PublishedEndAbove extends CellIdentity {
   readonly evidence: 'STRONG' | 'LIMITED'
   readonly probability: number
   readonly ci: Interval
+  /** Unconditional frequency of this same outcome. `METHODOLOGY.md §10`. */
+  readonly baseRate: number
+  /** `p̂ − base_rate`, with its own interval. Allowed to be bad; never hidden. */
+  readonly edge: Edge
 }
 
 /** An ending cell that did not. */
@@ -128,7 +144,9 @@ export type PublishedAnalysis =
  * deleted. Deleting is a step that can be skipped, and a partially-applied deletion
  * looks exactly like a successful one.
  */
-export function publishAnalysis(frequencies: OutcomeFrequencies): PublishedAnalysis {
+export function publishAnalysis(
+  frequencies: OutcomeFrequencies, baseRates: BaseRates,
+): PublishedAnalysis {
   const { horizon, n, nEff } = frequencies
   const evidence = evidenceLevel(nEff)
 
@@ -154,18 +172,27 @@ export function publishAnalysis(frequencies: OutcomeFrequencies): PublishedAnaly
     n,
     nEff,
     evidence,
-    touch: frequencies.touch.map((cell) => ({
-      metric: 'touch', flag: cell.flag, horizon, target: cell.target,
-      direction: cell.direction, n: cell.n, nEff: cell.nEff, evidence,
-      probability: required(cell.pHat, cell.flag, nEff),
-      ci: requiredInterval(cell.ci, cell.flag, nEff),
-    })),
-    endAbove: frequencies.endAbove.map((cell) => ({
-      metric: 'end_above', flag: cell.flag, horizon, target: cell.target,
-      direction: cell.direction, n: cell.n, nEff: cell.nEff, evidence,
-      probability: required(cell.pHat, cell.flag, nEff),
-      ci: requiredInterval(cell.ci, cell.flag, nEff),
-    })),
+    touch: frequencies.touch.map((cell) => {
+      const probability = required(cell.pHat, cell.flag, nEff)
+      const ci = requiredInterval(cell.ci, cell.flag, nEff)
+      // `cell.flag` is `keyof TouchFlags`, so this cannot reach an ending base rate.
+      const baseRate = baseRates[cell.flag]
+      return {
+        metric: 'touch' as const, flag: cell.flag, horizon, target: cell.target,
+        direction: cell.direction, n: cell.n, nEff: cell.nEff, evidence,
+        probability, ci, baseRate, edge: edgeOf(probability, ci, baseRate),
+      }
+    }),
+    endAbove: frequencies.endAbove.map((cell) => {
+      const probability = required(cell.pHat, cell.flag, nEff)
+      const ci = requiredInterval(cell.ci, cell.flag, nEff)
+      const baseRate = baseRates[cell.flag]
+      return {
+        metric: 'end_above' as const, flag: cell.flag, horizon, target: cell.target,
+        direction: cell.direction, n: cell.n, nEff: cell.nEff, evidence,
+        probability, ci, baseRate, edge: edgeOf(probability, ci, baseRate),
+      }
+    }),
     // Spread rather than assigned, so at any other horizon the KEY is absent — not
     // present and undefined, which `'directionScore' in payload` would still see.
     ...(horizon === DIRECTION_SCORE_HORIZON ? { directionScore: directionScoreFor(frequencies) } : {}),
@@ -199,7 +226,9 @@ function requiredInterval(ci: Interval | null, flag: string, nEff: number): Inte
  * survived in any form — present-and-null included, since "not nulled" is the explicit
  * requirement (`TASKS.md`, `PROB-003`).
  */
-export const SUPPRESSED_KEYS = Object.freeze(['probability', 'ci', 'directionScore', 'pHat', 'pHatDayWeighted'])
+export const SUPPRESSED_KEYS = Object.freeze([
+  'probability', 'ci', 'directionScore', 'pHat', 'pHatDayWeighted', 'baseRate', 'edge',
+])
 
 export function assertSuppressed(analysis: PublishedAnalysis): void {
   if (analysis.evidence !== 'INSUFFICIENT') return

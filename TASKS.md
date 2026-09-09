@@ -15,13 +15,13 @@ at any time, and should rather than guess.
 | 1 Data | 10 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
-| 4 Probability | 4 | **3** | — |
+| 4 Probability | 4 | **4** | — |
 | 5 Backtest | 8 | 0 | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **31** | |
+| **Total** | **72** | **32** | |
 
 ---
 
@@ -665,9 +665,94 @@ Touch and end-above, per horizon and target, episode-weighted.
 > it is and flagged here. **It needs a one-word correction before `API-004`**, or that
 > task will implement the contradiction.
 
-**PROB-004** · Base rate + edge · `SONNET` · deps: IND-004 · `BACKLOG`
+**PROB-004** · Base rate + edge · `SONNET` · deps: IND-004 · `DONE`
 `base_rates` materialised view; `edge = p̂ − base_rate` with CI.
 ✔ Refreshed after ingest · **backtest never reads this view** (`BACK-004` asserts it).
+> **Closed 2026-09-09.** `packages/core/src/edge.ts`, migration
+> `011_base_rates_full_surface.sql`, 51 tests across `evidence.test.ts` and
+> `test/base-rates.test.ts`. Applied to production.
+>
+> **The view covered five of the nine flags.** `007` implemented the column list printed
+> in `DATA_MODEL.md §8` — `touch_up5`, `touch_up10`, `touch_dn5`, `end_up0`, `end_up5` —
+> leaving `touch_dn10`, `end_up10`, `end_dn5` and `end_dn10` with no base rate, so four
+> of nine cells could carry a probability with no edge beside it. `METHODOLOGY.md §10`
+> wants it "for every prediction" and `ADR-012` beside every probability; five of nine
+> satisfies neither. `011` adds the four averages and changes nothing else.
+> **`DATA_MODEL.md §8`'s printed DDL is now four columns behind the schema** — it needs
+> the planner's edit, which is why it was not made here.
+>
+> **`BaseRates` is a required argument to `publishAnalysis`, not an optional one.** A
+> published probability without its base rate is unrepresentable rather than discouraged
+> — `ADR-012` says dropping edge should take four deliberate deletions, so it should not
+> be droppable by omitting a parameter. It is keyed by the nine flag names, so a cell
+> reads `baseRates[cell.flag]` with no mapping table to fall out of step, and a touch
+> cell's `flag` cannot index an ending base rate.
+>
+> **The edge interval is the conditional interval shifted by the base rate.**
+> `METHODOLOGY.md §10` requires "its own confidence interval" and does not say how, so
+> the choice is recorded rather than assumed: this is **exact** under the stated
+> assumption that the base rate is a known constant — a change of variable, not an
+> approximation. Its cost is understatement, the safe direction, and the base rate rests
+> on thousands of rows against `n_eff` of 4–50. **Newcombe's difference-of-proportions
+> interval was rejected**: it assumes the two samples are independent, and the analogue
+> set is a subset of the very history the base rate averages. ⚠ **A planner decision, not
+> an implementer's** — flagged for review.
+>
+> **A real bug the range check caught.** `avg(bool::int)` is `NUMERIC` and `count(*)` is
+> `BIGINT`, and node-postgres returns both as **strings**. Every base rate arrived as
+> `"0.79257010696733159873"`. JavaScript's `-` would have coerced it and the arithmetic
+> would have looked right while a string shipped in a field documented as a number;
+> `edgeOf` refused it instead. Fixed with `::float8` / `::int` at the boundary, as the
+> rest of the codebase already does.
+>
+> **Five mutations, each shown to fail** (2, 2, 2, 2 and 6 tests): edge sign reversed ·
+> interval not shifted · negative edge floored at zero · an ending cell reading a touch
+> base rate · the base rate leaking below the gate. `test/base-rates.test.ts` also pins
+> that the view is **queried from exactly one place**, so a second reader has to be added
+> deliberately — the cheap half of `BACK-004`, which still owns the backtest's own
+> point-in-time base rate.
+>
+> ⚠ **THE EDGE NUMBER, REPORTED AS MEASURED.** 1,962 published cells over 12 tickers ×
+> 6 dates × 4 horizons:
+>
+> | | |
+> |---|---|
+> | mean edge | **−0.94pp** |
+> | negative | 1,097 / 1,962 (**55.9%**) |
+> | interval straddles zero | 1,759 / 1,962 (**89.7%**) |
+> | `touch` / `end_above` mean | **−2.69pp** / **+0.46pp** |
+> | interval width preserved by the shift | 1,962 / 1,962 |
+> | edge interval contains the edge | 1,962 / 1,962 |
+>
+> This is the acid test in `METHODOLOGY.md §10` and it currently reads as **no edge**.
+> Recorded here whatever it says, per `ADR-012`. **Three reasons not to over-read it
+> yet**, none of which is an excuse: (1) this is the *display* base rate over all
+> history, not the point-in-time one — §10's real verdict is `G3`, from `BACK-*`, and
+> nothing here substitutes for it; (2) `touch` fares much worse than `end_above`, and
+> these tickers have very high unconditional touch rates (NVDA `touch_up5` at H=30 is
+> **79.3%**), so there is little headroom above the base; (3) the base rate spans
+> ineligible early history the analogue pool excludes — measured below. **If G3 confirms
+> this, it is a finding to publish on `/performance`, not a parameter to tune.**
+>
+> ⚠ **Finding for the planner — the base rate is computed over a different history than
+> the analogues.** `METHODOLOGY.md §10` says "over the same eligible history", but
+> `DATA_MODEL.md §8`'s DDL is `FROM outcomes GROUP BY stock_id, horizon` with no
+> eligibility filter, so it includes dates before bar 500 and dates with no feature
+> vector — which the candidate pool excludes by conditions 1 and 2. Implemented as the
+> DDL specifies. Measured difference in `base_end_up0` at H=30, eligible pool vs all
+> history:
+>
+> | | |
+> |---|---|
+> | **PLTR** | 0.5664 → 0.6400, **+7.35pp** (1,460 rows → 961) |
+> | AMZN | −1.12pp |
+> | every other ticker | **≤ 0.60pp**, NVDA exactly 0.00 |
+>
+> Only PLTR is materially affected, because a third of its short history is ineligible
+> and its early period is nothing like its later one — and PLTR is suppressed in 23 of
+> 24 production payloads anyway. So this is not urgent, but it is a real inconsistency
+> between two documents and it will matter more as `BACK-004` defines the point-in-time
+> base rate.
 
 ---
 
