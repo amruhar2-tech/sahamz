@@ -96,11 +96,44 @@ zero.** That is the *display* base rate, not the point-in-time one a backtest mu
 so it is not the verdict — but do not walk into `G3` expecting good news. Full table and
 caveats under `PROB-004` in `TASKS.md`.
 
-Next: **Phase 5, `BACK-001`** (`OPUS`) — the walk-forward harness, described in
-`AI_DEVELOPMENT.md §3` as the highest-risk file in the repository. Then `BACK-002`
-(`OPUS`), the leakage suite, which decides whether anything in Phase 5 can be believed.
+**`BACK-001` closed 2026-09-09.** The walk-forward harness exists and has been run over
+the whole universe: 12 tickers, **15,148 prediction dates, 60,592 searches**, twice, with
+an identical digest. The live path and the harness were compared on 240 identical
+production queries and produced **byte-identical** results. Nothing was written — see the
+next paragraph.
+
+Next: **`BACK-002`** (`OPUS`), the leakage suite, which decides whether anything in
+Phase 5 can be believed. `HIST-006` and the `G2` table set the bar: plant the leak in the
+**shipped source**, watch the suite go red, restore. It does not need stored predictions —
+the harness's dry run produces everything it needs in memory.
+
+⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
+the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
+are the all-history `base_rates` view (a leak) or an invented number. So the base rate is
+an injected port (`BaseRateSource` in `packages/jobs/src/backtest.ts`), `BACK-001` ships
+**no implementation of it**, and `npm run backtest` accepts `--dry-run` only. This also
+means **`BACK-003` is blocked behind `BACK-004`**, not merely behind `BACK-001` — it
+evaluates stored predictions and there are none. Both findings are under `BACK-001` in
+`TASKS.md` for the planner.
 
 What already exists and should not be rebuilt:
+- **`analyseQuery` (`packages/core/src/analysis.ts`) is the ONE path** from a query date
+  to its evidence, and the live job and the harness both call it. It is
+  `findAnalogues` + the analogue-to-outcome join + `outcomeFrequencies`, written once.
+  The outcome travels **attached** to its own candidate (`EvidenceCandidate`), so the
+  join happens in one checked place. Do not re-sequence those three steps anywhere;
+  `backtest.test.ts` fails if either caller does.
+- **`packages/jobs/src/backtest.ts` has no candidate filter — not a correct one, none.**
+  It loads a stock's whole history per horizon and hands it over unfiltered, so
+  conditions 2 and 4 exist only in `findAnalogues`. The live path's `bar_index >= 500 AND
+  end_date < q` is an optimisation and was measured to be one: 240 production queries,
+  filtered and unfiltered, byte-identical. **Do not add a `WHERE` clause to the harness.**
+- `walkForwardSchedule` owns "bar 1000, step 5". It steps in **bar ordinals**, not in
+  positions within the eligible array — the two differ wherever a bar is not an eligible
+  date, and the doc says trading bars.
+- The reproducibility digest excludes `eligible` / `rejectedNotClosed` on purpose: those
+  change when a caller pre-filters for speed, and a digest that moved would report an
+  optimisation as an unreproducible run.
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
   `pHatDayWeighted` — the last one carried *only* so the wrong number stays visible.
   Nothing may publish it as a probability.

@@ -1,12 +1,13 @@
 import type pg from 'pg'
 import {
-  FEATURE_KEYS, HORIZONS, findAnalogues, outcomeFrequencies, publishAnalysis,
-  toFeatureVector,
-  type AnalogueDay, type AnalogueSearchResult, type BaseRates, type Candidate,
-  type EndAboveFlags, type Edge, type FeatureVector, type Interval,
-  type OutcomeFrequencies, type PublishedAnalysis, type TouchFlags,
+  HORIZONS, analyseQuery, publishAnalysis, toFeatureVector,
+  type AnalogueSearchResult, type BaseRates, type Edge, type FeatureVector,
+  type Interval, type OutcomeFrequencies, type PublishedAnalysis,
 } from '@sahamz/core'
 import { FEATURE_VERSION } from './compute.js'
+import {
+  SELECT_FEATURES, SELECT_OUTCOME_FLAGS, rowToCandidate, type CandidateRow,
+} from './candidates.js'
 
 /**
  * Loads a same-stock candidate pool, runs the similarity search (HIST-003) and reports
@@ -20,31 +21,19 @@ import { FEATURE_VERSION } from './compute.js'
  * from the backtest, and a leak-critical predicate that lives only in SQL is one that
  * has to be written correctly twice.
  *
+ * SEARCH AND CLUSTERING ARE `analyseQuery`, WHICH THE BACKTEST ALSO CALLS (BACK-001).
+ * This file no longer sequences `findAnalogues` -> join -> `outcomeFrequencies` itself.
+ * That sequence contains a join — analogue to outcome row — with a wrong answer
+ * available, and writing it twice is how the two paths become *equivalent* instead of
+ * identical (`ARCHITECTURE.md §2`). What is left here is SQL, the base rate, and
+ * formatting. `packages/jobs/src/backtest.ts` differs from this file in exactly one
+ * respect that matters: where the base rate comes from.
+ *
  * THE HORIZON IS NOT A DISPLAY PARAMETER. It selects which `outcomes` row is joined, it
  * sets condition 4 through `end_date < q`, and it sets the episode gap. The four
  * horizons are therefore four separate searches over four different candidate pools, not
  * one search read four ways — see `searchAnalogueSurface`.
  */
-
-const COLUMNS: Record<(typeof FEATURE_KEYS)[number], string> = {
-  fMomentum: 'f_momentum', fTrendMid: 'f_trend_mid', fTrendLong: 'f_trend_long',
-  fTrendStruct: 'f_trend_struct', fRetShort: 'f_ret_short', fRetMid: 'f_ret_mid',
-  fVolume: 'f_volume', fVolatility: 'f_volatility', fPos52w: 'f_pos_52w', fBbPos: 'f_bb_pos',
-}
-
-const SELECT_FEATURES = FEATURE_KEYS.map((k) => `f.${COLUMNS[k]} AS "${k}"`).join(', ')
-
-/**
- * The nine stored outcome flags, selected under the names `core` already uses for them.
- * Not renamed on the way through: a rename between the column and the question is
- * exactly where a touch number would get to wear an ending label (METHODOLOGY.md §5.1).
- */
-const SELECT_OUTCOME_FLAGS = [
-  'o.touch_up5 AS "touchUp5"', 'o.touch_up10 AS "touchUp10"',
-  'o.touch_dn5 AS "touchDn5"', 'o.touch_dn10 AS "touchDn10"',
-  'o.end_up0 AS "endUp0"', 'o.end_up5 AS "endUp5"', 'o.end_up10 AS "endUp10"',
-  'o.end_dn5 AS "endDn5"', 'o.end_dn10 AS "endDn10"',
-].join(', ')
 
 /**
  * The `base_rates` view, selected under the flag names `core` keys `BaseRates` by, so a
@@ -68,15 +57,6 @@ const SELECT_BASE_RATES = [
   'base_end_up10::float8 AS "endUp10"', 'base_end_dn5::float8 AS "endDn5"',
   'base_end_dn10::float8 AS "endDn10"', 'n::int AS "n"',
 ].join(', ')
-
-type CandidateRow = Record<string, number> & {
-  date: string; barIndex: number; endDate: string
-} & TouchFlags & EndAboveFlags
-
-const rowToCandidate = (r: CandidateRow): Candidate => ({
-  date: r.date, endDate: r.endDate, barIndex: Number(r.barIndex),
-  features: toFeatureVector(r as unknown as FeatureVector),
-})
 
 export interface AnalogueQuery {
   readonly ticker: string
@@ -141,19 +121,16 @@ export async function searchAnalogues(
       ORDER BY f.date`,
     [stock.id, FEATURE_VERSION, request.horizon, request.queryDate])
 
-  const result = findAnalogues(
+  // Search and clustering, in the ONE function the backtest also calls (BACK-001).
+  // Clustered over the analogues the search RETURNED, not the whole pool, and the stored
+  // outcome row travels in attached to its own candidate — which cell reads which flag
+  // is `probability.ts`'s decision and is made once.
+  const analysis = analyseQuery(
     toFeatureVector(queryRow as unknown as FeatureVector),
     rows.map(rowToCandidate),
     request.queryDate,
+    request.horizon,
   )
-
-  // Clustered over the analogues the search RETURNED, not the whole pool. The stored
-  // row travels into the core intact, so no flag is picked out here — which cell reads
-  // which flag is `probability.ts`'s decision and is made once.
-  const byDate = new Map(rows.map((r) => [r.date, r]))
-  const days: AnalogueDay[] = result.analogues.map((a) => ({
-    date: a.date, barIndex: a.barIndex, outcome: byDate.get(a.date)!,
-  }))
 
   const { rows: [baseRateRow] } = await pool.query<BaseRates>(
     `SELECT ${SELECT_BASE_RATES} FROM base_rates WHERE stock_id = $1 AND horizon = $2`,
@@ -167,12 +144,10 @@ export async function searchAnalogues(
       `which refreshes the view (PROB-004).`)
   }
 
-  const frequencies = outcomeFrequencies(days, request.horizon)
-
   return {
-    ...result,
-    frequencies,
-    published: publishAnalysis(frequencies, baseRateRow),
+    ...analysis.search,
+    frequencies: analysis.frequencies,
+    published: publishAnalysis(analysis.frequencies, baseRateRow),
     ticker: request.ticker,
     queryDate: request.queryDate,
     horizon: request.horizon,

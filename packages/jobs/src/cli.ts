@@ -7,6 +7,7 @@ import { assessCoverage, formatCoverage } from './coverage.js'
 import { runCompute } from './compute.js'
 import { formatAnalogues, formatSurface, searchAnalogues, searchAnalogueSurface } from './analogues.js'
 import { computeLevels, formatLevels } from './levels-job.js'
+import { formatBacktest, runBacktest } from './backtest.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -195,6 +196,45 @@ async function main(): Promise<void> {
       return
     }
 
+    if (command === 'backtest') {
+      const get = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+      const tickers = get('tickers')?.split(',')
+      const horizons = get('horizons')?.split(',').map(Number)
+      const maxDates = get('max-dates')
+      const startBar = get('start-bar')
+      const step = get('step')
+
+      // BACK-001 ships no BaseRateSource. `base_rates` spans all history and reading it
+      // inside a run is a look-ahead leak (DATA_MODEL.md §8); a constant would be an
+      // invented number (AI_DEVELOPMENT.md §4.9). So a storing run has no honest input
+      // yet and the command refuses instead of choosing one of those two.
+      if (!args.includes('--dry-run')) {
+        console.error(
+          'backtest: --dry-run is the only mode available. Storing a prediction needs a\n' +
+          'point-in-time base rate, which BACK-004 builds. Until then the two ways to\n' +
+          'produce one are the all-history `base_rates` view (a look-ahead leak) and a\n' +
+          'made-up number, so the harness refuses rather than picking either.')
+        process.exitCode = 1
+        return
+      }
+
+      console.log('walk-forward dry run — computes and reports, writes nothing\n')
+      const started = Date.now()
+      const summary = await runBacktest(pool, {
+        mode: 'dry-run',
+        log: (m) => { console.log(m) },
+        ...(tickers ? { tickers } : {}),
+        ...(horizons ? { horizons } : {}),
+        ...(maxDates ? { maxDatesPerTicker: Number(maxDates) } : {}),
+        ...(startBar ? { startBar: Number(startBar) } : {}),
+        ...(step ? { step: Number(step) } : {}),
+      })
+      console.log('')
+      console.log(formatBacktest(summary))
+      console.log(`  ${((Date.now() - started) / 1000).toFixed(1)}s`)
+      return
+    }
+
     if (command === 'levels') {
       const tickerArg = args.find((a) => a.startsWith('--tickers='))
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
@@ -209,7 +249,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | backtest --dry-run [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

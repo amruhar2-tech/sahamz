@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | 0 | **G3** |
+| 5 Backtest | 8 | **1** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **32** | |
+| **Total** | **72** | **33** | |
 
 ---
 
@@ -758,9 +758,114 @@ Touch and end-above, per horizon and target, episode-weighted.
 
 ## Phase 5 — Backtest · Gate **G3**
 
-**BACK-001** · Walk-forward harness · **`OPUS`** · deps: PROB-002 · `BACKLOG`
+**BACK-001** · Walk-forward harness · **`OPUS`** · deps: PROB-002 · `DONE`
 `METHODOLOGY.md §9`: step 5 bars, start bar 1000, store with all three versions.
 ✔ Live and backtest call the **same** core functions · every prediction stores its `analogue_dates` · seeded and reproducible.
+> **Closed 2026-09-09.** `packages/core/src/analysis.ts`, `packages/core/src/walkforward.ts`,
+> `packages/jobs/src/backtest.ts`, `packages/jobs/src/candidates.ts`, `npm run backtest`.
+> 69 new tests (523 total, all passing). No schema change, no new dependency, nothing
+> written to production.
+>
+> **"The same core functions" was made literal, not parallel.** The live path used to
+> sequence `findAnalogues` → join the analogue back to its outcome row → `outcomeFrequencies`.
+> Writing that sequence a second time for the backtest would have been *equivalent* code,
+> and `ARCHITECTURE.md §2` asks for "the same function, differing only in the bars handed
+> to it". The middle step is the dangerous one — pair an analogue with a neighbour's
+> outcome row and every number downstream is confident, well-formed and false. So the
+> sequence is now `analyseQuery` in `packages/core`, the outcome travels **attached** to
+> its own candidate rather than joined back by date, and both callers take it whole.
+> `analogues.ts` lost that code; it did not gain a twin.
+>
+> **The harness contains no candidate filter at all.** Not a correct one — none. The live
+> SQL pre-filters `bar_index >= 500 AND end_date < q` and documents it as an optimisation;
+> the harness loads a stock's whole history once per horizon and hands it over unfiltered,
+> so conditions 2 and 4 exist in exactly one place and there is no second copy to get
+> right. That is the leak `plans/current-plan.md` names, removed by construction rather
+> than by care. `backtest.test.ts` greps the shipped file to keep it true.
+>
+> ⚠ **VERIFIED AS OUTPUT, NOT ONLY AS SOURCE SHAPE.** The live path and the harness were
+> run against production on the **same** dates and their canonical forms compared:
+> **240 predictions — 12 tickers × 5 dates spread across each walk × 4 horizons — 0
+> mismatched.** Identical analogue lists, `n`, `n_eff`, `p̂` and every interval, despite
+> one path pre-filtering in SQL and the other not filtering at all. That is the
+> acceptance criterion measured rather than asserted, and it is also direct evidence that
+> the SQL pre-filter is what it claims to be.
+>
+> **Reproducibility: two full runs, one digest.** The whole universe was walked twice —
+> 12 tickers, 15,148 prediction dates, **60,592 searches** each — and both runs produced
+> `d3f1b14ae6a6fcc9dd3d82829740fa4feb527987880784f4f64cd9f3e8c59d02`. The digest is
+> SHA-256 over every query's canonical form: analogue dates, `n`, `n_eff`, the similarity
+> floor, and each cell's `p̂` and interval. It deliberately **excludes** the pool counts
+> (`eligible`, `rejectedNotClosed`), which change when a caller pre-filters for speed —
+> including them would report an optimisation as an unreproducible run. The harness reads
+> no clock and consumes no randomness; `config.seed` is recorded for `BACK-006`, not used.
+>
+> **The walk, measured on production** (~5 min per full run, nothing stored):
+>
+> | | |
+> |---|---|
+> | prediction dates | 15,148 (bar 1000, step 5) |
+> | searches | 60,592 (× 4 horizons) |
+> | evidence `STRONG` | 15,395 (**25.4%**) |
+> | evidence `LIMITED` | 31,678 (**52.3%**) |
+> | evidence `INSUFFICIENT` | 13,519 (**22.3%**) — publishes and stores nothing |
+> | `n` / `n_eff` | 11,951,515 / 1,299,004 = **9.2×** |
+> | publishable rows | 423,657, from 47,073 published searches |
+>
+> **Nearly a quarter of the walk publishes nothing**, and that is the gate working, not a
+> defect — `METHODOLOGY.md §7`. It matters for `BACK-005`: the backtest scores **what the
+> product would actually have published**, which is the only population a calibration
+> curve can honestly be about. Nothing is lost by not storing the rest, because the
+> schedule is a pure function of `config` and the `features` table and is recoverable
+> exactly with `walkForwardSchedule`.
+>
+> ⚠ **THE HARNESS CANNOT STORE ANYTHING YET, BY DESIGN. `BACK-004` UNBLOCKS IT.**
+> `predictions.base_rate` is `NOT NULL`, and there are exactly three ways to fill it: the
+> `base_rates` view (spans all history — a look-ahead leak inside a run, `DATA_MODEL.md
+> §8`), an invented constant (`AI_DEVELOPMENT.md §4.9`), or the point-in-time base rate
+> **`BACK-004` owns**. So the base rate is an injected port, `BaseRateSource`, required
+> exactly when a run stores — expressed as a union, so "store without a base rate" has no
+> representation rather than being a runtime check — and **`BACK-001` ships no
+> implementation of it**. `npm run backtest` accepts `--dry-run` only and refuses
+> anything else with a message naming `BACK-004`. The storage path itself is written and
+> reviewed: three versions on every row, `analogue_dates` off the search, batched inside
+> one transaction per stock and horizon, and **no `ON CONFLICT`** — see the finding below.
+>
+> **`test/base-rates.test.ts` was extended, not duplicated.** It now also pins that the
+> harness performs no SQL access to the view (prose naming it is not access) and that the
+> `BaseRateSource` port is still just a port. What it cannot yet check is that the base
+> rate a run uses came from data ≤ t — there is no implementation to check, and that
+> assertion belongs to `BACK-004` alongside it.
+>
+> **Fixtures are clustered everywhere.** `n === n_eff` fixtures cannot test anything that
+> distinguishes the two, and that blind spot passed 34 of `PROB-003`'s tests once. Every
+> fixture here plants runs of consecutive matching days: 108 days → 12 episodes at H=30,
+> and one fixture holds `n` fixed at 36 while `n_eff` moves from 12 to 36 by changing the
+> horizon alone — a day-weighted `p̂` would report the same number for both.
+>
+> **Two fixtures were wrong in a way worth recording.** Both `clustered(13, 9)` and
+> `clustered(14, 9)` produced the identical prediction, because condition 4 rejects the
+> runs nearest the query date — so a test asserting "the canonical form changes when the
+> prediction changes" was comparing a prediction against itself and passing. Caught by
+> checking the counts rather than by trusting them.
+>
+> ⚠ **Finding for the planner — the unique key cannot hold a live and a backtest
+> prediction for the same cell.** `predictions`'s `UNIQUE (stock_id, prediction_date,
+> horizon, target, metric, model_version, feature_version)` includes neither
+> `backtest_run_id` nor `dataset_version`. So (a) re-running a backtest at the same model
+> and feature version fails on the second run, and (b) a live prediction for a date that
+> is also on the step grid collides with the backtest's. (a) is arguably correct — the
+> table is append-only, the first run's predictions are evidence and they stay
+> (`DATA_MODEL.md §5`), which is why no `ON CONFLICT` clause was added to hide it — but
+> (b) is unlikely to be intended. Nothing writes live predictions yet, so it is not
+> urgent. Flagged rather than schema-changed.
+>
+> ⚠ **Finding for the planner — `BACK-003` is blocked behind `BACK-004`, not just
+> `BACK-001`.** `plans/current-plan.md` draws `BACK-002`, `-003` and `-004` as siblings
+> under `BACK-001`. But `BACK-003` evaluates **stored** predictions, and nothing can be
+> stored until `BACK-004` supplies the base rate. `BACK-002` is unaffected — it works on
+> the harness's output in memory. Suggested order: `BACK-001` → `BACK-002` → `BACK-004`
+> → `BACK-003`.
 
 **BACK-002** · Leakage test suite · **`OPUS`** · deps: BACK-001 · `BACKLOG`
 All four tests from `METHODOLOGY.md §9`.

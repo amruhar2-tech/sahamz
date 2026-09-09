@@ -6,8 +6,8 @@
 
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
-**Status: Phases 0–4 complete, gates G1 and G2 passed. Phase 5 (backtest) next, gate G3.**
-32 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+**Status: Phases 0–4 complete, gates G1 and G2 passed. Phase 5 (backtest) in flight, gate G3.**
+33 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -16,9 +16,10 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 The planning documents below, which are the contract, **and the pipeline that implements
 Phases 0–4**: ingestion, adjustment, indicators, forward outcomes, similarity search,
 episode clustering, outcome frequency, Wilson intervals on `n_eff`, the direction score,
-the evidence gates and edge vs base rate. There is **no API and no UI yet** — all of
-Phase 6 is `BACKLOG`, and the backtest that tests whether any of it beats a base rate is
-Phase 5.
+the evidence gates and edge vs base rate — **plus the walk-forward harness** (`BACK-001`),
+which runs but cannot store a prediction until `BACK-004` supplies a point-in-time base
+rate. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
+that tests whether any of it beats a base rate is Phase 5.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
 (1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo. See
@@ -93,10 +94,11 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 355 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 523 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers
+npm run backtest -- --dry-run                        # walk-forward, ~5 min, writes nothing
 ```
 
 `npm run dev` is wired in `package.json` but has nothing to start: `packages/web` holds

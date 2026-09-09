@@ -26,6 +26,7 @@
     "reconcile": "tsx packages/jobs/src/cli.ts reconcile",
     "compute": "tsx packages/jobs/src/cli.ts compute",
     "analogues": "tsx packages/jobs/src/cli.ts analogues",
+    "backtest": "tsx packages/jobs/src/cli.ts backtest",
     "levels": "tsx packages/jobs/src/cli.ts levels"
   },
   "devDependencies": {
