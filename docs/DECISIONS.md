@@ -137,7 +137,11 @@ wider than competitors'. They are also honest. Expect real `n` in the 40–250 r
 ---
 
 ### ADR-008 · Direction Score has no invented weights
-**Accepted** · 2026-09-08
+**Accepted** · 2026-09-08 · **Superseded by `ADR-019` 2026-09-10** — the score is retired, because its input
+(conditional `p_up`) was refuted by `ADR-018` and rebuilding it on the base rate would
+have required exactly the invented cut-points this entry forbids. **The second paragraph
+below still stands in full**: feature weights remain equal in `features-v1`, and
+`BACK-007` refused `features-v2` (`ADR-016`).
 
 PRD2 §16 forbade arbitrary weights. Rather than invent some and label them provisional,
 the score is a transformation of one measured quantity:
@@ -184,7 +188,12 @@ trusted, so a direct-to-origin setup must switch to Let's Encrypt.
 ---
 
 ### ADR-011 · Verdict labels describe evidence; they never instruct
-**Accepted** · 2026-09-08
+**Accepted** · 2026-09-08 · **Amended 2026-09-10 (`ADR-019`)** — the principle is unchanged and
+unweakened; the evidence being described changed. There is no longer a score-to-label
+table: the headline is the measured base rate with its horizon, `n_eff` and interval.
+"Never instruct" now binds a sentence rather than a label, and `PRD.md §7`'s banned
+strings are untouched. **"Level historis" below is unaffected** — it never depended on
+the similarity engine.
 
 PRD1 wanted `BUY` / `ACCUMULATE` / `SELL`. PRD2 banned them. PRD1's underlying insight is
 right — a beginner needs one unmistakable headline — but an imperative verb is a claim
@@ -200,7 +209,14 @@ instruction does not.
 ---
 
 ### ADR-012 · Edge vs base rate is a shipped, prominent feature
-**Accepted** · 2026-09-08
+**Accepted** · 2026-09-08 · **Amended 2026-09-10 (`ADR-018`, `PROD-001`)** — this entry got the
+answer it was built to survive. The base rate is now the *published* probability, so edge
+against it is 0 by construction and is not displayed as such. Edge keeps its meaning and
+its prominence in the other direction: **the conditional figure is shown against the
+published base rate**, with the difference and the measured skill beside it. The four
+artifacts this entry demanded all survive — `backtest_metrics.mean_edge`, an API field
+(now `signal.conditional`), a UI slot, and `PERF-003`, which `PROD-001` promoted from a
+footnote to a headline feature of `/performance`.
 
 Every probability is displayed alongside the **unconditional** frequency of the same
 outcome — what you would say knowing nothing about today's conditions — and the
@@ -539,3 +555,180 @@ either way.
 `ADR-011`'s verdict labels; `API.md §4`'s response shape; and `PERF-003`, which becomes
 more central rather than less — the negative finding is now a headline feature of
 `/performance`, not a footnote. Tracked as `PROD-001`.
+
+---
+
+### ADR-019 · The Direction Score is retired, not rebuilt on the base rate
+**Accepted** · 2026-09-10 · *Supersedes `ADR-008` and the label table in `PRD.md §4.1`.*
+*`PROD-001`, the specification revision `ADR-018` required.*
+
+`METHODOLOGY.md §6` defined the headline number as
+`score = 50 + (p_up − 0.5) × 100 × n_eff/(n_eff + 20)`, where `p_up` is the **conditional**
+probability of an up close over the selected analogues. `ADR-018` retired that conditional
+quantity as a claim, so the score inherits a refuted input and cannot simply be left
+standing. The choice was: rebuild it on the unconditional base rate, or retire it.
+
+**Decision: retire it.** There is no 0–100 score in the product. The headline is the
+measured base rate itself, rendered with its horizon, its effective sample size and its
+interval.
+
+**Why rebuilding on the base rate fails, measured rather than argued.** The unconditional
+`p_up` at `H = 30` over each ticker's eligible pool, on production:
+
+| | AMD | WDC | TSLA | INTC | AAPL | MSFT | AMZN | GOOGL | NVDA | META | PLTR | AVGO |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base `p_up` | .513 | .541 | .561 | .570 | .594 | .606 | .606 | .612 | .613 | .633 | .640 | .646 |
+| `n_eff` (windows) | 347 | 315 | 118 | 372 | 366 | 322 | 228 | 167 | 213 | 102 | 32 | 125 |
+| score under §6 | 51 | 54 | 55 | 57 | 59 | 60 | 60 | 60 | 60 | 61 | 59 | 63 |
+
+Four things break at once, and the fourth is disqualifying.
+
+1. **It would be constant.** A base rate is an average over 1,000–11,000 eligible days;
+   one more day moves it by about 0.01pp. A dashboard column reading `61` for NVDA every
+   day looks like a daily signal and is not one. The old score at least moved.
+2. **It does not discriminate.** All twelve land in 51–63 — two adjacent bands of a
+   five-band table, and ten of the twelve in one of them. Every ticker in the universe is above 50, which restates the equity
+   risk premium and says nothing about the stock.
+3. **Its shrinkage goes inert.** `n_eff/(n_eff + 20)` is 0.62–0.95 at these sample sizes, and above 0.85 for
+   eleven of the twelve,
+   so "small samples cannot shout" — the property `ADR-008` built the formula around —
+   stops doing anything. The `n_eff < 10` override never fires either.
+4. **The cut-points would become invented weights, which `ADR-008` forbids.** With the
+   spread collapsed into 51–64, the 65 / 55 / 45 / 36 boundaries alone decide the label.
+   They were chosen for the spread of a shrunk conditional quantity. Re-choosing them now,
+   having seen where the twelve base rates fall, is picking a threshold to make the output
+   look informative — the failure `G3` exists to catch (`AI_DEVELOPMENT.md §6`). And they
+   cannot be left alone: unchanged, they label ten of the twelve tickers identically.
+
+**What replaces it.** `PRD1`'s insight — a beginner needs one unmistakable headline —
+survives; the instrument does not. The headline becomes the base-rate sentence for the
+selected cell, rendered through `<Probability>`, which cannot compile without horizon and
+`n_eff` (`PRD.md §6`):
+
+> *"NVDA menyentuh +5% dalam 30 hari bursa pada 78% dari 213 jendela historis independen.
+> Rentang kepercayaan 95%: 72,3%–83,3%."*
+
+That is one sentence, comprehensible in five seconds, and it is the measurement rather
+than a banding of it. `PRD.md §8`'s five-second criterion is unchanged and still applies.
+
+**What was rejected.**
+- *Keeping the score on conditional `p_up`.* It is the refuted quantity. Displaying it as
+  the headline is `ADR-018` undone by omission.
+- *Rebuilding on the base rate.* The four reasons above.
+- *A coarse verbal band with no number* ("historisnya lebih sering naik"). Same cut-point
+  problem in cheaper clothing, and it discards the interval — which is the part that makes
+  the sentence honest.
+
+**What survives.** `ADR-011` in full: the headline describes evidence and never instructs.
+No imperative verbs; `PRD.md §7`'s banned strings are unchanged. The evidence badge and
+the `n_eff < 10` suppression (`METHODOLOGY.md §7`) are untouched and now carry the whole
+gating job.
+
+**What would change the answer.** A headline scalar built on a quantity that varies day to
+day *and* has demonstrated out-of-sample skill against the point-in-time base rate. There
+is no such quantity in this repository today, and finding one is a new entry, not a
+setting.
+
+---
+
+### ADR-020 · The published base rate is the point-in-time one, and its unit of independence is the disjoint outcome window
+**Accepted** · 2026-09-10 · *Settles the `BACK-004` escalation. Partly defers `BACK-005`.*
+*`PROD-001`. Supersedes the display half of `DATA_MODEL.md §8`'s caveat.*
+
+`ADR-018` made the base rate the product. Two questions that were tolerable while it was
+merely the subtrahend in `edge` are now blocking, and neither has an implementation.
+
+**1. Which base rate is published.** Two coexist by design (`BACK-004`): the all-history
+`base_rates` materialised view, which display was to read, and `pointInTimeBaseRates`,
+computed over the eligible pool at `t`, which the backtest is structurally forbidden from
+replacing with the view.
+
+**Decision: display publishes `pointInTimeBaseRates` at today's date. The view is retired
+from the display path.** Two reasons.
+
+- *Only one of them has been measured.* 421,659 walk-forward predictions scored the
+  point-in-time number. The view has never been validated against anything. Publishing the
+  unmeasured one as the headline would ship a number no evidence covers.
+- *They differ, and worst where it matters most.* The view averages over every `outcomes`
+  row; the eligible pool starts at bar 500, where the expanding percentile base is stable.
+  That is a fixed 499-day difference, so it is negligible for a long history and large for
+  a short one. At `H = 30`, on production:
+
+  | | NVDA | TSLA | AVGO | AMD | MSFT | AAPL | INTC | **PLTR** |
+  |---|---|---|---|---|---|---|---|---|
+  | view − point-in-time | 0.00pp | +0.05pp | +0.16pp | +0.23pp | +0.39pp | −0.60pp | −0.51pp | **−7.35pp** |
+
+  PLTR has 1,460 outcome rows and 961 eligible days: a third of its history is pre-bar-500.
+  The youngest ticker — the one whose base rate is thinnest and most needs to be right — is
+  where the two definitions disagree by 7pp.
+
+`base_rates` is kept as a diagnostic and reconciliation artifact, and `/methodology` no
+longer has to explain why one word means two computations in the product. It means one.
+
+**2. What `n_eff` a base rate has — and this one blocks Phase 6.** `ADR-018`'s own worked
+claim names *"41 independent episodes, 95% CI"*. **No code path can produce those numbers
+for a base rate.** `pointInTimeBaseRates` returns a day-weighted point estimate, no `n_eff`
+and no interval, deliberately — it entered the product only as a constant subtracted from
+`p̂`. And the interval machinery that does exist cannot be pointed at it: `clusterEpisodes`
+starts a new episode when the gap between selected days *exceeds* `H`, and the eligible pool
+is every consecutive trading bar, so the gap is always 1. Measured on production, at `H = 30`:
+**`n_eff = 1` for all twelve tickers.** Under `PRD.md §6` rule 3 that suppresses the entire
+product.
+
+That is not a bug in clustering. Clustering answers *"how many independent events did this
+**selection** of days touch?"*, which is the right question for scattered analogues and the
+wrong shape of question for a contiguous population.
+
+**Decision: the unit of independence is the disjoint outcome window.** For a contiguous
+eligible pool of `N` days at horizon `H`, `n_eff = ⌊N / H⌋` — the number of non-overlapping
+`H`-bar windows the history contains. This is `clusterEpisodes`' own boundary rule
+(`gap > H` ⇒ independent, because at a gap of `H` the windows no longer share a bar) applied
+to the length of a run instead of to the gaps between runs. It is one principle, two
+computations, and both follow from `METHODOLOGY.md §5.2`.
+
+It yields publishable numbers — 32 to 372 windows at `H = 30`, 15 to 541 across the
+surface — and the `n_eff ≥ 10` gate stays live rather than becoming vacuous: PLTR at
+`H = 60` has 15 windows, which is inside the *Bukti terbatas* band, and a newer listing
+would fail the gate outright.
+
+**Two constraints on the implementation, both load-bearing.**
+
+- **The point estimate does not change.** `pointInTimeBaseRates` stays day-weighted and
+  byte-identical. It is the quantity 423,657 stored `predictions.base_rate` values hold and
+  the whole `G3` evidence rests on; re-weighting it would silently restate Phase 5. Only an
+  interval is added beside it — the same design-effect shape `§5.2` already uses, a point
+  estimate over `N` correlated days with its variance taken on `n_eff` independent units.
+- **No second interval call site.** `episodeInterval` takes no sample-size parameter on
+  purpose — it reads `nEff` off a statistics object so `n` has nowhere to get in. The base
+  rate must therefore arrive as a statistics-shaped value carrying its own `nEff`, not as a
+  new function that takes `n` as an argument. That invariant survives `PROD-001` intact.
+
+Tracked as `PROD-002`, which blocks `API-003` and `API-004`.
+
+**3. `BACK-005`'s interval on the backtest mean — principle settled, computation deferred.**
+`backtest_metrics.edge_ci_low` / `edge_ci_high` are `NULL` because 423,657 overlapping
+predictions are not 423,657 independent observations, and nothing was invented to fill the
+column. **It is the same escalation as (2)** and takes the same answer: the independent unit
+is the disjoint `H`-bar window within a ticker. The *computation* is not the same — a mean
+over predictions needs a block or clustered resample, not a Wilson interval — so it is
+deferred to `BACK-010` rather than settled here. It is not on Phase 6's critical path: only
+`/performance` consumes it, via `API-006`. **Until `BACK-010` lands the columns stay `NULL`
+and `/performance` says the interval is not yet computed.** It does not print a number.
+
+**What was rejected.**
+- *Publishing the day-weighted base rate with no interval.* Violates `PRD.md §6` rule 1 and
+  the README's second overriding rule. The base rate is a probability; it ships with its
+  interval or it does not ship.
+- *Using `n` for the interval.* `√H` too narrow — the exact error `§5.2` exists to prevent,
+  committed one level up.
+- *Changing `clusterEpisodes` so runs decompose into windows.* It would restate every
+  published conditional interval and the backtest's `n_eff`, which is a `model_version`
+  bump (`METHODOLOGY.md §12`), for a path `ADR-018` has demoted. Not worth it, and not a
+  change to make while its only motivation is that a different quantity needs a number.
+- *Filling `edge_ci_*` with a normal approximation on `N`.* Same error, and it would make
+  a wrong interval look settled.
+
+**What would change the answer.** A measured demonstration that `⌊N/H⌋` is the wrong
+design effect for this data — for instance an autocorrelation estimate showing eligible-day
+outcomes remain dependent beyond `H` bars. That widens the interval; it does not restore
+the conditional claim.

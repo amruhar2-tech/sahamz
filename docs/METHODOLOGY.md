@@ -205,6 +205,33 @@ n = 6 matching days  →  n_eff = 3 independent episodes
 - **Both are displayed.** "187 hari serupa · 41 episode berbeda". The gap between the
   two numbers is itself informative and users should see it.
 
+**The same principle for a base rate, which is a different shape of population** (`ADR-020`,
+added after `G3`). Episode clustering asks "how many independent events did this
+*selection* of days touch?" and reads the gaps *between* selected days. A base rate is not a
+selection — it is the whole eligible pool, every consecutive trading bar, so the gap is
+always 1 and clustering returns exactly **one** episode. Measured on production at `H = 30`:
+`n_eff = 1` for all twelve tickers. That is the wrong question asked of the right data.
+
+The right question is how many **disjoint outcome windows** the history contains, which is
+this section's own boundary rule (`gap > H` ⇒ independent, because at a gap of `H` the
+windows no longer share a bar) applied to the *length of a run* rather than to the gaps
+between runs:
+
+```
+contiguous eligible pool of N days, horizon H   →   n_eff = ⌊N / H⌋
+```
+
+NVDA has 6,419 eligible days at `H = 30` → **213 independent windows**, not 1 and not 6,419.
+Across the surface the figure runs from 15 (PLTR at `H = 60`) to 541 (AVGO at `H = 7`), so
+the `n_eff ≥ 10` gate in §7 stays live rather than becoming vacuous.
+
+**The point estimate is unaffected and must stay unaffected.** The base rate is
+day-weighted — every eligible day is in it exactly once, and it is the number 423,657
+stored predictions carry. Only its *variance* is taken on `n_eff`. That pairing, a point
+estimate over `N` correlated observations with an interval on `n_eff` independent units, is
+the same design-effect correction as everywhere else in this section; it is only written
+differently because the population is contiguous rather than scattered.
+
 ### 5.3 Confidence interval
 
 **Wilson score interval** at 95% (`z = 1.96`) on `n_eff` — chosen over the normal
@@ -234,10 +261,14 @@ The interval is **not optional decoration**. `<Probability>` requires it (`PRD.m
 
 ---
 
-## 6. Direction Score
+## 6. Direction Score — **RETIRED** (`ADR-019`, 2026-09-10)
 
-A single 0–100 number for the headline. It contains **no invented weights** — it is a
-transformation of one measured quantity, shrunk by evidence strength.
+**There is no Direction Score in this product.** This section is kept, rather than deleted,
+because a stored `direction_score` exists in code and in `walkforward` output and a reader
+needs to know what it was and why it stopped being published.
+
+**What it was.** A single 0–100 number for the headline, containing no invented weights —
+a transformation of one measured quantity, shrunk by evidence strength:
 
 ```
 p_up   = P(close[d+30] > close[d])           over episodes, per §5.2
@@ -245,15 +276,26 @@ shrink = n_eff / (n_eff + 20)
 score  = round( 50 + (p_up − 0.5) × 100 × shrink )      clamped to [0, 100]
 ```
 
-Worked example: `p_up = 0.64`, `n_eff = 41` → `shrink = 0.672` → `score = 50 + 14 × 0.672 = 59.4` → **59**.
+**Why it is retired.** `p_up` here is the **conditional** probability over the selected
+analogues. `ADR-018` retired that conditioning as a claim — it scores −5.09% against the
+stock's own base rate, in 0 of 12 tickers and 0 of 15 eras. The score therefore inherited a
+refuted input, and could not be left standing.
 
-Properties, all intentional:
-- No evidence → `n_eff = 0` → score 50 (neutral). It cannot be confidently wrong.
-- Weak evidence is pulled toward neutral automatically. A 90% rate on 3 episodes
-  scores 55, not 90 — small samples cannot shout.
-- Reproducible from stored data. Reversible: given a score and `n_eff` you recover `p_up`.
-- `n_eff < 10` → the score is suppressed entirely and the headline becomes
-  **"Bukti tidak cukup"** (`PRD.md §4.1`).
+**Why it was not rebuilt on the base rate.** Measured, not argued (`ADR-019`): on the
+unconditional `p_up` all twelve tickers score 51–63, ten of them in one band; the value is an
+average over thousands of days so it barely moves from one day to the next while looking
+like a daily signal; the shrinkage term that justified the formula goes inert at
+`n_eff` in the hundreds; and re-choosing the 65/55/45/36 band cut-points to fit that
+collapsed spread would be inventing exactly the weights `ADR-008` forbade.
+
+**What replaced it.** The headline is the base rate itself, with its horizon, its `n_eff`
+(§5.2, disjoint windows) and its interval (§5.3). `PRD.md §4.1`.
+
+**What survives here.** §7's gate, below, unchanged: at `n_eff < 10` the headline is
+**"Bukti tidak cukup"** and the number is suppressed rather than styled. `directionScore()`
+remains in `packages/core/src/evidence.ts` and remains covered by its tests — nothing was
+deleted, because `evidence.ts` is also what withholds it, and because a stored backtest
+column must stay readable. **Nothing may publish it.**
 
 ---
 
@@ -348,7 +390,7 @@ Report the curve, plus **Brier score** `(1/N)Σ(pᵢ − oᵢ)²` and **ECE**
 A model that says 70% and is right 70% of the time is *useful and honest*. A model that
 says 90% and is right 60% of the time is *dangerous*, even though it sounds better.
 
-### Edge vs base rate — the acid test
+### Edge vs base rate — the acid test · **it has been run, and the answer is no**
 
 For every prediction, also compute the **unconditional** frequency of that same outcome
 for that stock over the same eligible history — what you would say knowing nothing
@@ -360,7 +402,7 @@ edge = p̂_conditional − p̂_base_rate
 
 If `edge ≈ 0` across the backtest, **the similarity engine is adding nothing** and the
 product's central claim is empty. This is displayed on `/performance` and on every
-stock detail page, with its own confidence interval.
+stock detail page.
 
 > This number is allowed to be bad. It is not allowed to be hidden. Shipping without it,
 > or quietly dropping it because it looks unflattering, is the most serious failure mode
@@ -372,12 +414,68 @@ buy & hold. Beating a coin flip is not an achievement; beating the base rate is 
 **Stability** (`BACK-008`): break results by 3-year era and by ticker. A model that
 works only in 2020–2021 is a model that learned one bull market.
 
+#### The result, 2026-09-10 — 421,659 walk-forward predictions
+
+| | |
+|---|---|
+| mean edge | **−0.29pp**, 52.1% of cells negative |
+| model Brier / base-rate Brier | 0.1987 / **0.1890** |
+| **skill vs base rate** | **−5.09%** |
+| tickers with positive skill | **0 of 12** |
+| 3-year eras with positive skill | **0 of 15** |
+| calibration | monotonically overconfident — says 93%, right 81% |
+| 16 pre-registered reweightings, out of sample | none helped (`ADR-016`) |
+| 5 neighbourhood configurations, out of sample | none helped (`ADR-017`) |
+
+The model clears the coin flip (Brier 0.3329) and **fails the bar**, in every partition
+tested. `ADR-018` retired the conditional claim on this evidence; `PRD.md §1` now promises
+the base rate instead.
+
+⚠ **Mean edge understates it, and skill is the honest statistic.** Edge is a first moment
+and Brier skill is a second moment; they disagree in sign on 9 of 15 eras. The model
+deviates from the base rate in *both* directions, averaging to nearly nothing, while the
+deviations carry no information about the outcome. So "edge ≈ 0 means the engine adds
+nothing" is too kind — the engine moves away from the base rate without information.
+**`/performance` reports skill beside edge**, never edge alone.
+
+#### What "base rate" means, in one computation only (`ADR-020`)
+
+It is `pointInTimeBaseRates`: the unconditional frequency over the **eligible pool at the
+query date** — conditions 1–4 of §4, unconditioned — computed by the same
+`eligibleCandidates` the search uses, so edge's numerator and denominator are one
+population under one predicate.
+
+**This is now also the number the product publishes.** Until `G3` there were two: display
+was to read the all-history `base_rates` materialised view, and only the backtest computed
+point-in-time. `ADR-020` retired the view from the display path, because only the
+point-in-time number has ever been measured, and because the two differ by **7.35pp** on
+PLTR — the youngest ticker, a third of whose history precedes the bar-500 eligibility
+floor. Using the view inside the backtest remains a look-ahead leak and remains forbidden
+three ways (`BACK-004`: no connection, a runtime guard, and `test/base-rates.test.ts`).
+
+#### The interval on a backtest mean is still open (`BACK-010`)
+
+`backtest_metrics.edge_ci_low` and `edge_ci_high` are `NULL`, on purpose. 423,657
+overlapping predictions are not 423,657 independent observations, and treating them as such
+would be the `n` vs `n_eff` error of §5.2 committed one level up. **The unit of independence
+is settled** — the disjoint `H`-bar window within a ticker, per `ADR-020` — but the
+computation is not a Wilson interval; a mean over predictions needs a block or clustered
+resample. Deferred to `BACK-010`. **Until it lands the columns stay `NULL` and
+`/performance` states that the interval is not yet computed. It does not print a number.**
+
 ---
 
 ## 11. Known limitations — published, not buried
 
 These appear verbatim on `/methodology`.
 
+0. **Conditioning does not work here, and we measured it.** The similarity engine — the
+   feature vector, the neighbourhood, the analogue selection — does not beat each stock's
+   own unconditional frequency. Skill **−5.09%** over 421,659 walk-forward predictions,
+   negative in every ticker and every era. It is still computed and still shown, as a
+   disclosed negative. The number the product publishes is the base rate. This is the
+   first limitation because it is the largest, and because `ADR-018` chose to publish it
+   rather than ship the claim it refutes.
 1. **Survivorship bias.** The universe is 12 companies that succeeded. Their history
    systematically excludes failure. Probabilities are conditional on "this company is
    still a mega-cap in 2026" — a fact not available at the analogue's date.

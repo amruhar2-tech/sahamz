@@ -12,8 +12,9 @@ than shipped anyway. [ADR-018](docs/DECISIONS.md).*
 
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
-**Status: Phases 0–5 complete. G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).**
-41 of 74 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+**Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
+G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
+42 of 76 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -21,7 +22,8 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 
 The planning documents below, which are the contract, **and the pipeline that implements
 Phases 0–4**: ingestion, adjustment, indicators, forward outcomes, similarity search,
-episode clustering, outcome frequency, Wilson intervals on `n_eff`, the direction score,
+episode clustering, outcome frequency, Wilson intervals on `n_eff`, the direction score
+(computed, tested, and **no longer published** — [ADR-019](docs/DECISIONS.md)),
 the evidence gates and edge vs base rate — **plus the walk-forward harness** (`BACK-001`),
 its leakage suite (`BACK-002`) and the point-in-time base rate the backtest measures edge
 against (`BACK-004`) and the evaluation of what actually happened (`BACK-003`). What is
@@ -35,9 +37,11 @@ analogue neighbourhood ([ADR-017](docs/DECISIONS.md)) rescues it, and the result
 **uniform**: positive skill in **0 of 12 tickers and 0 of 15 three-year eras**. See the
 `G3` evidence in [TASKS.md](TASKS.md). **`G3` passed on 2026-09-10 with a pivot**: the
 product reports base rates and publishes this finding rather than shipping a claim the
-backtest refuted ([ADR-018](docs/DECISIONS.md)). `PROD-001` revises the specification and
-blocks Phase 6. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
-that tests whether any of it beats a base rate is Phase 5.
+backtest refuted ([ADR-018](docs/DECISIONS.md)). **`PROD-001` closed 2026-09-10**: `PRD.md` is at **v2.0** and `API.md` at **v2.0**, the
+direction score is retired rather than rebuilt ([ADR-019](docs/DECISIONS.md)), and the
+base rate now has one definition and a publishable interval
+([ADR-020](docs/DECISIONS.md)). There is **no API and no UI yet** — all of Phase 6 is
+`BACKLOG`, and `API-003`/`API-004` wait on `PROD-002`.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
 (1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo, and
@@ -92,6 +96,8 @@ means editing [docs/DECISIONS.md](docs/DECISIONS.md) first.
 | Database | **PostgreSQL 16**, tuned small | Relational queries + reproducibility |
 | Cache | **Postgres + in-process LRU. No Redis.** | Saves a service and ~50 MB for no measurable loss |
 | Design | **Quiet Terminal** | Chosen; specified as enforceable rules in DESIGN_SYSTEM.md |
+| The claim | **Base rates, not conditional analogues** | Phase 5 measured the conditioning and it does not work ([ADR-018](docs/DECISIONS.md)) |
+| Headline number | **No direction score** | Its input was the refuted conditional `p_up`; rebuilding it on the base rate needs invented cut-points ([ADR-019](docs/DECISIONS.md)) |
 
 ---
 
@@ -100,8 +106,9 @@ means editing [docs/DECISIONS.md](docs/DECISIONS.md) first.
 1. **Never fabricate a number.** No placeholder probabilities, no invented sample
    sizes, no demo data that looks real. If it cannot be computed, the UI says so.
 2. **Never publish a probability without its horizon and its effective sample size.**
-   `64%` is not a claim. `64% to touch +5% within 30 trading days, 47 independent
-   episodes, 95% CI 48,7–76,9%` is a claim.
+   `64%` is not a claim. `78% to touch +5% within 30 trading days, 213 independent
+   windows, 95% CI 72,3–83,3%` is a claim. Since [ADR-018](docs/DECISIONS.md) this rule
+   is not a guardrail on the product — it **is** the product.
 3. **Never let a backtest see the future.** Every historical prediction uses only bars
    that existed on its own prediction date. This is tested, not assumed.
 

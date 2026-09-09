@@ -16,13 +16,13 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 9 | **9** | **G3 ✔** |
+| 5 Backtest | 10 | **9** | **G3 ✔** |
 | 6 API + UI | 14 | 0 | — |
-| — Pivot | 1 | 0 | — |
+| — Pivot | 2 | **1** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **74** | **41** | |
+| **Total** | **76** | **42** | |
 
 ---
 
@@ -1124,6 +1124,14 @@ All four tests from `METHODOLOGY.md §9`.
 > leak-free reading — but the two documents still disagree about the display view, and
 > `/methodology` will have to explain why the same word means two computations.
 >
+> ✅ **RESOLVED by `PROD-001` / `ADR-020` (2026-09-10): there is now only one.** `ADR-018`
+> made the base rate the published claim, which raised the bar the view does not clear —
+> it has never been measured, and it reads **7.35pp** off on PLTR at H=30 because a third
+> of that ticker's outcome rows precede the bar-500 eligibility floor. Display publishes
+> `pointInTimeBaseRates` at today's date. The view is kept as a diagnostic and reaches no
+> user, and `/methodology` explains one computation, not two. `DATA_MODEL.md §8` is
+> corrected — the DDL now shows all ten columns.
+>
 > **The insert path had never executed, so `--rehearse` was added and it has now.**
 > `predictions`'s unique key excludes the run id, so a smoke insert over one ticker would
 > permanently block the full walk from writing those same rows — the first execution had
@@ -1243,6 +1251,17 @@ Accuracy, precision, recall, Brier, ECE, calibration bins.
 > fill the column.** §10's requirement that edge carry an interval is already met at the
 > prediction level (`PROB-004`); what is open is the interval around their mean, and
 > `BACK-008` needs the same answer per ticker and per era.
+>
+> ✅ **UNIT SETTLED, COMPUTATION DEFERRED — `PROD-001` / `ADR-020`, `BACK-010`.** The
+> observation above that `ADR-007`'s rule yields **one** episode per ticker per horizon
+> was exactly right, and `PROD-001` hit the same pathology from the other side: pointed at
+> the base rate's contiguous eligible pool, `clusterEpisodes` returns `n_eff = 1` for all
+> twelve tickers, measured on production. **They are one escalation.** The unit of
+> independence is the **disjoint `H`-bar window** — this section's own rule (`gap > H` ⇒
+> independent) applied to the length of a run rather than the gaps between runs. The
+> computation here is not a Wilson interval — a mean over overlapping predictions needs a
+> block or clustered resample — so it is **`BACK-010`**, pre-registered before it is run.
+> The columns stay `NULL` until then and `/performance` prints no number in their place.
 >
 > **Accuracy is 68.8% and is never printed without the number that kills it.** The realised
 > frequency is 35.8%, so "always say no" scores **64.2%**. Precision 57.5%, recall 48.8%.
@@ -1563,7 +1582,10 @@ Does a tighter analogue neighbourhood carry information the shipped one does not
 > a number scraped off a chart. The similarity engine is retained and still computed — it
 > is demoted from the claim to a disclosed, measured negative.
 >
-> **Next: `PROD-001`, the specification revision. Phase 6 does not start until it lands.**
+> ✅ **`PROD-001` closed 2026-09-10. The specification is revised and Phase 6 is unblocked**
+> — except that `PROD-001` found a blocker of its own: the base rate had no publishable
+> `n_eff` and no interval, so `API-003` and `API-004` now depend on **`PROD-002`**. See
+> `PROD-001` below and `ADR-020`.
 >
 > ---
 >
@@ -1629,48 +1651,145 @@ Does a tighter analogue neighbourhood carry information the shipped one does not
 >    mean (`BACK-005` — the unit of independence for overlapping windows) and the two
 >    coexisting base-rate definitions (`BACK-004`). `BACK-007`'s third condition is a
 >    heuristic standing in for the first.
+>    ✅ *Both settled by `PROD-001` / `ADR-020`. They turned out to be **one** escalation:
+>    the unit of independence is the disjoint `H`-bar window in both cases. `BACK-004` is
+>    fully closed — display publishes the point-in-time base rate and the view is retired
+>    from the display path. `BACK-005`'s computation is deferred to `BACK-010`.*
 > 3. Three documentation corrections are outstanding: `API.md` line 82, `DATA_MODEL.md §8`'s
 >    DDL and its `'2015-2018'` era example, and `baseline_always_up`'s name.
+>    ✅ *All three done in `PROD-001`.*
 
 ---
 
 ## Pivot — specification revision after `G3`
 
-**PROD-001** · Rewrite the product claim after `G3` · **`OPUS` (planner)** · deps: G3 · `BACKLOG`
+**PROD-001** · Rewrite the product claim after `G3` · **`OPUS` (planner)** · deps: G3 · `DONE` 2026-09-10
 Bring the specification into line with `ADR-018`: the product reports base rates, not
 conditional analogues.
 ✔ `PRD.md` no longer promises a claim the backtest refuted · the negative finding is a **named feature**, not a disclaimer · every downstream doc agrees · no code changes.
 
-> **This is planner work and it blocks all of Phase 6.** Writing an API or a UI against a
-> superseded product claim is how the retired claim survives into the shipped product.
+**What was revised.** `PRD.md` → **v2.0** (§1 the promise, §3 one sentence, §4.1 verdict
+labels, §5 information architecture, §6 display rules, §8 acceptance criteria) ·
+`API.md` → **v2.0** (§2, §4, §5) · `METHODOLOGY.md` (§5.2, §6, §10, §11) ·
+`DATA_MODEL.md` (§6, §8) · `DESIGN_SYSTEM.md` (§5 components) · `DECISIONS.md`
+(**`ADR-019`**, **`ADR-020`**, amendments to `ADR-008`, `ADR-011`, `ADR-012`) ·
+`README.md` · `HANDOFF.md`. **No code was changed and `npm run check:all` is green at 729
+tests before and after.**
+
+> **DECISION 1 — the direction score is RETIRED, not rebuilt (`ADR-019`).**
+> It was `50 + (p_up − 0.5) × 100 × n_eff/(n_eff+20)` on the **conditional** `p_up`, so it
+> inherited the refuted claim and could not be left standing. Rebuilding it on the base
+> rate was measured on production first, and fails four ways:
 >
-> **What has to change, and why each one:**
-> - **`PRD.md §1`** — the founding question. *"Ketika pasar pernah terlihat seperti ini,
->   biasanya apa yang terjadi setelahnya?"* becomes a question about the stock's own
->   history, not about today's conditions.
-> - **`PRD.md §4.1`** — the headline verdict. The direction score is built on the
->   conditional `p_up` (`METHODOLOGY.md §6`) and inherits the refuted claim. Decide whether
->   it is rebuilt on the base rate, or retired.
-> - **`PRD.md §6`** — the three display rules. Rule 2 ("never publish a probability without
->   its horizon and effective sample size") survives untouched and is now the *whole*
->   product rather than a guardrail on it.
-> - **`ADR-011`** — verdict labels describe evidence and never instruct. Still right; the
->   evidence they describe changes.
-> - **`API.md §4`** — the response shape. `probability` becomes the base rate; the
->   conditional figure and its edge move to a disclosed comparison block.
-> - **`PERF-003`** — promoted. The negative result is a headline feature of
->   `/performance`, not a footnote: *"we tested whether conditioning helps, here is the
->   measurement, it does not."*
+> | | AMD | WDC | TSLA | INTC | AAPL | MSFT | AMZN | GOOGL | NVDA | META | PLTR | AVGO |
+> |---|---|---|---|---|---|---|---|---|---|---|---|---|
+> | base `p_up`, H=30 | .513 | .541 | .561 | .570 | .594 | .606 | .606 | .612 | .613 | .633 | .640 | .646 |
+> | score it would give | 51 | 54 | 55 | 57 | 59 | 60 | 60 | 60 | 60 | 61 | 59 | 63 |
 >
-> ⚠ **Two methodology escalations are still open and should be settled here or explicitly
-> deferred**: the interval around a backtest mean (`BACK-005` — the unit of independence
-> for overlapping windows, currently `NULL` in `backtest_metrics`) and the two coexisting
-> base-rate definitions (`BACK-004` — display spans all history, backtest is point-in-time).
-> The second one now matters more, because the base rate **is** the product.
+> 1. **Constant.** An average over 1,000–11,000 days moves ~0.01pp per day. A column
+>    reading `60` for NVDA every day looks like a daily signal and is not one.
+> 2. **No discrimination.** All twelve in 51–63; ten of them in a single band.
+> 3. **Shrinkage inert.** `n_eff/(n_eff+20)` is 0.62–0.95 here, above 0.85 for eleven of
+>    twelve — "small samples cannot shout" stops doing anything, and the `n_eff < 10`
+>    override never fires.
+> 4. **The cut-points would become invented weights**, which `ADR-008` forbids. Unchanged
+>    they label ten of twelve identically; re-chosen after seeing where the base rates
+>    fall, they are a threshold picked to make the output look informative — the exact
+>    failure `G3` exists to catch.
 >
-> ⚠ **Three documentation corrections outstanding**: `API.md` line 82's
-> `directionScore: null`, `DATA_MODEL.md §8`'s DDL (four columns behind) and its
-> `'2015-2018'` four-year era example, and `baseline_always_up`'s name.
+> The headline becomes the base-rate sentence itself, through `<Probability>`.
+> `directionScore()` stays in `evidence.ts`, still tested, still unpublishable — the stored
+> backtest column has to remain readable.
+
+> 🔴 **DECISION 2 — the base rate had no publishable interval, and this was blocking
+> Phase 6 (`ADR-020`).** Found while writing `API.md §4`, and it is the substantive
+> discovery of this task.
+>
+> `ADR-018`'s own worked claim names *"41 independent episodes, 95% CI"*. **No code path
+> could produce those numbers for a base rate.** `pointInTimeBaseRates` returns a
+> day-weighted point estimate with no `n_eff` and no interval — deliberately, because it
+> only ever entered the product as a constant subtracted from `p̂`. And the interval
+> machinery cannot be pointed at it: `clusterEpisodes` opens a new episode when the gap
+> between selected days *exceeds* `H`, and the eligible pool is every consecutive trading
+> bar, so the gap is always 1. **Measured on production at H=30: `n_eff = 1` for all twelve
+> tickers.** Under `PRD.md §6` rule 3 that suppresses the entire product.
+>
+> **Settled: the unit of independence is the disjoint outcome window, `n_eff = ⌊N/H⌋`** —
+> `clusterEpisodes`' own boundary rule applied to the length of a run instead of the gaps
+> between runs. Yields 15 (PLTR H=60) to 541 (AVGO H=7); the `n_eff ≥ 10` gate stays live
+> rather than becoming vacuous. **The point estimate does not change** — it is what 423,657
+> stored `predictions.base_rate` values hold and what the whole `G3` evidence rests on;
+> only an interval is added beside it. Implementation is **`PROD-002`**, which blocks
+> `API-003` and `API-004`.
+
+> ✅ **DECISION 3 — `BACK-004`'s two base rates are now one (`ADR-020`).** Display
+> publishes `pointInTimeBaseRates` at today's date; the all-history `base_rates` view is
+> **retired from the display path** and kept as a diagnostic. Two reasons: only the
+> point-in-time number has ever been measured (421,659 predictions scored it; the view has
+> been validated against nothing), and they differ worst exactly where it matters most —
+> at H=30 the view reads 0.00pp off for NVDA and **−7.35pp off for PLTR**, a third of whose
+> 1,460 outcome rows precede the bar-500 eligibility floor. `/methodology` no longer has to
+> explain why one word means two computations. **Inside the backtest the view remains a
+> leak and remains forbidden three ways.**
+
+> ⚠ **DECISION 4 — `BACK-005`'s edge interval: principle settled, computation deferred to
+> `BACK-010`.** It is the *same* escalation as decision 2 and takes the same unit — the
+> disjoint `H`-bar window within a ticker. The computation differs: a mean over 423,657
+> overlapping predictions needs a block or clustered resample, not a Wilson interval. Not
+> on Phase 6's critical path — only `/performance` consumes it, via `API-006`. **Until
+> `BACK-010` lands, `edge_ci_low`/`edge_ci_high` stay `NULL` and `/performance` states that
+> the interval is not yet computed. It prints no number.**
+
+> ✅ **The three documentation corrections are done.** `API.md` line 82's
+> `directionScore: null` — resolved by deletion, and the "absent, never `null`" rule
+> restated in §2 · `DATA_MODEL.md §8`'s `base_rates` DDL brought up to all ten columns and
+> verified against production · its `'2015-2018'` four-year era example corrected to
+> `'2016-2018'` with the three-year rule stated · `baseline_always_up` documented as
+> misnamed, exposed through the API as `alwaysReached`, column left alone (renaming it is a
+> migration against a completed run and buys nothing the alias does not).
+
+> **What did NOT change, deliberately.** No parameter, threshold or weight. `features-v1`,
+> `k = 250`, floor `0.80`, `model-v1`, the evidence gate, `episodeStatistics`,
+> `clusterEpisodes`, `pointInTimeBaseRates` and all 423,657 stored predictions are
+> untouched. `ADR-011` holds in full — the headline still describes evidence and never
+> instructs. `PRD.md §4.2` "Level historis", §4.3 templates, §7 banned strings, §9 and §10
+> are unchanged. **No third search for a setting that rescues the old claim was performed
+> or proposed.**
+
+---
+
+**PROD-002** · The base rate becomes publishable · `SONNET` · deps: PROD-001 · `BACKLOG`
+Give the base rate an `n_eff` and an interval, per `ADR-020`. **Blocks `API-003` and
+`API-004`** — without it every payload suppresses.
+✔ `n_eff = ⌊N/H⌋` disjoint windows, computed once, beside a **byte-identical**
+`pointInTimeBaseRates` point estimate · Wilson interval via the existing `episodeInterval`,
+reading `nEff` off a statistics-shaped value — **no new sample-size parameter and no second
+interval call site** · a test proves the point estimate is unchanged against stored
+`predictions.base_rate` values · a test proves passing `N` where `n_eff` belongs produces
+an interval ≈ `√H` too narrow and fails · `n_eff` carries its unit (`disjoint_window` vs
+`episode`) through to the payload.
+
+> ⚠ **The regression this task exists to prevent is publishing the day count as `n_eff`.**
+> It produces a confident-looking interval about `√30 ≈ 5.5×` too narrow on the number
+> that is now the entire product. Write the failing-direction test first.
+>
+> ⚠ **`episodeStatistics` and `clusterEpisodes` must not be modified.** Making runs
+> decompose into windows there would restate every published conditional interval and the
+> backtest's `n_eff` — a `model_version` bump (`METHODOLOGY.md §12`) — for a path
+> `ADR-018` has demoted. `ADR-020` rejected it explicitly.
+
+**BACK-010** · An interval for the mean edge · **`OPUS`** · deps: PROD-001 · `BACKLOG`
+Fill `backtest_metrics.edge_ci_low` / `edge_ci_high`, which are `NULL` because nothing was
+invented to fill them. Unit of independence settled by `ADR-020`: the disjoint `H`-bar
+window within a ticker.
+✔ Pre-registered before it is run, per `ADR-008`'s standard · a block or clustered
+resample, not a Wilson interval on `N` · the interval is **wider** than a naive one on `N`
+and the ratio is reported · published whatever it says.
+
+> Not on Phase 6's critical path — only `API-006` and `/performance` consume it. Until it
+> lands, `/performance` states the interval is not yet computed rather than printing a
+> number. **An interval that straddles zero is the expected result and is publishable**;
+> `METHODOLOGY.md §10` notes that skill, not edge, is the honest statistic here anyway.
 
 ---
 
@@ -1682,17 +1801,25 @@ conditional analogues.
 **API-002** · Envelope, errors, LRU · `SONNET` · deps: API-001 · `BACKLOG`
 ✔ `meta` on every success · cache key includes `datasetVersion` + `modelVersion`.
 
-**API-003** · `/api/stocks` · `SONNET` · deps: API-002, PROB-003 · `BACKLOG`
-✔ One request renders the dashboard · `INSUFFICIENT` omits the probability entirely.
+**API-003** · `/api/stocks` · `SONNET` · deps: API-002, PROB-003, **PROD-002** · `BACKLOG`
+✔ One request renders the dashboard · `INSUFFICIENT` omits the probability entirely ·
+**`signal.probability` is the base rate with `basis: "base_rate"`** · no `directionScore`,
+no `headline`, no conditional figure on this endpoint at all (`API.md §2`, `ADR-019`).
 
-**API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003 · `BACKLOG`
-✔ Matches `API.md §4` exactly · **returns both `touch` and `endAbove`** · `episodes` grouped by episode, never by day.
+**API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003, **PROD-002** · `BACKLOG`
+✔ Matches `API.md §4` **v2.0** exactly · **returns both `touch` and `endAbove`** ·
+`episodes` grouped by episode, never by day · **`signal` and `conditional` are separate
+objects**, each carrying a required `basis` · `conditional.edge` ships with no `ci` while
+`BACK-010` is open — absent, never `null`.
 
 **API-005** · `/bars`, `/indicators` · `SONNET` · deps: API-002 · `BACKLOG`
 ✔ Raw for candles, `sa_*` for overlays, each labelled · downsampled >2000 bars.
 
 **API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005 · `BACKLOG`
-✔ `/methodology` returns **live** engine params, not hardcoded copies.
+✔ `/methodology` returns **live** engine params, not hardcoded copies, **including the
+`n_eff` unit per basis** · `/performance` leads with **Brier skill vs base rate**, not
+with the calibration curve (`PERF-003`) · `edgeCi` absent, and a stated reason, while
+`BACK-010` is open · `baseline_always_up` exposed as `alwaysReached`.
 
 **API-007** · Rate limit + security headers · `SONNET` · deps: API-001 · `BACKLOG`
 ✔ 60/min per IP · ticker validated against `^[A-Z]{1,6}$` and resolved via DB.
@@ -1700,20 +1827,29 @@ conditional analogues.
 **UI-001** · Design system + 3 reference components · **`OPUS`** · deps: FOUND-006 · `BACKLOG`
 Tokens as CSS vars + Tailwind config; `<Delta>`, `<Probability>`, `<EvidenceBadge>` per
 `DESIGN_SYSTEM.md §5`. *Invoke the `ui-ux-pro-max` skill for this task (PRD2 §32).*
-✔ `<Probability>` **cannot compile without horizon and `n_eff`** · `<Delta>` is the only user of up/down tokens · all bans pass · contrast verified.
+**No `<DirectionScore>` — it is not built** (`ADR-019`). Three components, not four.
+✔ `<Probability>` **cannot compile without horizon, `n_eff` and the `n_eff` unit** ·
+`<Delta>` is the only user of up/down tokens · all bans pass · contrast verified.
 
 **UI-002** · App shell + routing · `SONNET` · deps: UI-001 · `BACKLOG`
 ✔ No hero, no marketing copy, no onboarding · nav is text, not icons.
 
 **UI-003** · Dashboard table · `SONNET` · deps: UI-002, API-003 · `BACKLOG`
-✔ Sortable with real `aria-sort` · keyboard navigable · **no zebra striping** · numbers monospaced and right-aligned.
+✔ Sortable with real `aria-sort` · keyboard navigable · **no zebra striping** · numbers
+monospaced and right-aligned · **every probability row carries its CI and `n_eff`** ·
+no score column, no headline column, no conditional figure (`PRD.md §5.1`, §6 rule 6).
 
 **UI-004** · Stock detail layout · `SONNET` · deps: UI-002, API-004 · `BACKLOG`
 Section order fixed per `PRD.md §5.2`.
 ✔ **Sections 1–3 above the fold at 1440×900 — measured in a test, not judged.**
 
-**UI-005** · Distribution + honesty row · `SONNET` · deps: UI-004 · `BACKLOG`
-✔ Edge shown **including when negative** · CI rendered as a band whose width reads as uncertainty.
+**UI-005** · Distribution + honesty row + **conditional disclosure** · `SONNET` · deps: UI-004 · `BACKLOG`
+Builds `<ConditionalDisclosure>` per `DESIGN_SYSTEM.md §5`.
+✔ Edge shown **including when negative** — which is what it is · CI rendered as a band
+whose width reads as uncertainty · **the measured skill (−5.09%) renders beside the edge**,
+never edge alone (`METHODOLOGY.md §10`) · the block is visually quieter than the headline
+and never above the fold · **`<Delta>` is NOT used for edge** — a negative edge is not a
+falling price and must not be coloured like one.
 
 **UI-006** · Chart · `SONNET` · deps: UI-004, API-005 · `BACKLOG`
 Lightweight Charts restyled per `DESIGN_SYSTEM.md §6`.
@@ -1752,9 +1888,18 @@ Lightweight Charts restyled per `DESIGN_SYSTEM.md §6`.
 
 ## Ongoing
 
-**PERF-001** Bundle < 250 KB gzipped · **PERF-002** Dashboard and detail < 2s on cached data ·
-**PERF-003** **Edge vs base rate visible on every stock page and on `/performance`.**
+**PERF-001** Bundle < 250 KB gzipped · **PERF-002** Dashboard and detail < 2s on cached data
 
-> `PERF-003` is listed as a task because omitting it is the most tempting failure this
-> project has. A dashboard that shows probabilities but hides whether they beat a base
-> rate is a confident-looking product with nothing behind it.
+**PERF-003** · **PROMOTED by `PROD-001` — the negative finding is a named feature** ·
+**`OPUS`** · deps: UI-005, API-006 · `BACKLOG`
+✔ Edge vs base rate visible on every stock page and on `/performance` · **`/performance`
+opens with the finding, above the fold**: conditioning was tested and does not work,
+skill **−5.09%**, 0 of 12 tickers, 0 of 15 eras, with links to `ADR-016`, `ADR-017`,
+`ADR-018` · **skill reported beside edge, never edge alone** · per-ticker and per-era
+breakdowns shown in full, including the partitions with few predictions, with their `n`.
+
+> `PERF-003` was already listed as a task because omitting it is the most tempting failure
+> this project has. **After `G3` it is no longer a guardrail — it is the product's most
+> defensible claim.** Most tools in this category never compute this number, which is why
+> they can always look useful. This one computed it, lost, and says so on the page.
+> Burying it at the bottom of `/performance` fails the task.

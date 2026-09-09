@@ -149,12 +149,22 @@ Props are all required; omitting one is a TypeScript error, so a bare percentage
 unrepresentable (`PRD.md §6`).
 
 ```
-KEMUNGKINAN MENYENTUH +5%                  ← what, including the target
-64,2%                                       ← --text-lg, mono
-dalam 30 hari bursa                         ← horizon. Never separated from the number.
-Rentang 95%: 48,7% – 76,9%                      ← --text-xs, --text-muted
-187 hari serupa · 41 episode · Bukti kuat   ← n, n_eff, badge
+PERNAH MENYENTUH +5%                         ← what, including the target
+78,3%                                        ← --text-lg, mono
+dalam 30 hari bursa                          ← horizon. Never separated from the number.
+Rentang 95%: 72,3% – 83,3%                   ← --text-xs, --text-muted
+6.419 jendela · 213 independen · Bukti kuat  ← n, n_eff, badge
 ```
+
+**Past tense in the label, always.** `PERNAH MENYENTUH`, not `KEMUNGKINAN MENYENTUH`. The
+number is a historical frequency, and a label that opens with *"kemungkinan"* turns it into
+a forecast in the reader's head before they reach the interval. `PRD.md §1`.
+
+**`n_eff` is labelled for what it counts.** A base rate counts *disjoint windows*
+(`⌊N/H⌋`, `ADR-020`); the conditional figure counts *episodes* (`METHODOLOGY.md §5.2`).
+The component takes the unit as a required prop and renders the right word — "213
+jendela independen" or "41 episode". Both are `n_eff`; neither is the day count, and a
+reader must never have to guess which of the two a number is.
 
 The confidence interval also renders as a **thin horizontal band** with a tick at the
 point estimate — the width of that band is the honest visual, and a wide band should
@@ -170,13 +180,37 @@ the DOM.**
 `Bukti tidak cukup` (<10) `--text-muted`. 11px, uppercase, 1px border, 2px radius,
 no fill. Never a pill, never a coloured chip.
 
-### `<DirectionScore>`
+### ~~`<DirectionScore>`~~ — **not built** (`ADR-019`, `PROD-001`)
 
-A 20-segment horizontal bar, filled to the score, plus the number and the headline.
-Neutral 50 is marked with a tick so a score's *distance from neutral* is visible.
-Bar is `--text-secondary`, **not** up/down coloured — the score is evidence strength,
-not a market call, and colouring it green would restate the headline in a way that
-overstates it.
+There is no Direction Score in the product, so there is no component for it. The
+headline is `<Probability>` above, at `--text-lg`. `UI-001` builds three reference
+components, not four.
+
+### `<ConditionalDisclosure>` — the demoted engine, `PRD.md §5.2` section 4
+
+The conditional figure, its edge against the published base rate, and the measured skill
+of that edge. Renders **only** below the fold on the detail page and never on the
+dashboard (`PRD.md §6` rule 6).
+
+```
+JIKA DIKONDISIKAN PADA HARI INI               ← --text-xs, --text-muted
+64,2%  (angka dasar: 78,3%)                  ← --text-base, mono, NOT --text-lg
+selisih −14,1 poin                           ← <Delta> is NOT used here — see below
+187 hari serupa · 41 episode
+Diuji pada 421.659 prediksi: skor −5,1%      ← --warning
+terhadap angka dasarnya sendiri.
+```
+
+**`<Delta>` is not used for the edge**, and this is the one place a signed number does not
+go through it. `<Delta>` is the only component allowed `--up`/`--down` because it means *the
+price moved*. A negative edge is not a price falling; colouring it red would read as a
+bearish signal when it means "this conditioning does not work". Edge renders in
+`--text-secondary` with an explicit sign, and the skill line in `--warning`.
+
+The block must be **visually quieter than the headline** — smaller type, no accent colour
+on the number itself. It is a disclosure, not a competing answer. A layout where the reader
+has to work out which of two percentages is the claim has reintroduced exactly what
+`ADR-018` retired.
 
 **Tables** are the primary layout, not a fallback. Zebra striping is banned; a 1px
 `--border` between rows and a `--surface-raised` hover is enough. Numeric columns are
@@ -252,6 +286,15 @@ Before any UI task is `DONE`, answer these. A "no" means it is not done.
 8. Can a beginner state the headline correctly in 5 seconds?
 9. Can a technical user reach raw analogue dates in two clicks?
 10. Does the page still make sense with CSS disabled?
+11. **Can a reader tell in 5 seconds which number is the claim?** If the base rate and the
+    conditional figure read as two competing percentages, `ADR-018` did not survive into
+    the product. Added by `PROD-001`; it is `G4`'s version of question #1.
+12. **Is every label in the past tense?** *"Pernah menyentuh"*, not *"kemungkinan
+    menyentuh"*. `ADR-011` allowed *"cenderung naik"* because it described what the data
+    did; with the conditional claim retired there is no present-tense subject left to
+    describe, so the grammar should say "this is history" before the reader reaches the
+    number (`PRD.md §1`). Not a banned-string rule — §7's list is unchanged — a review
+    question.
 
 If the honest answer to #1 is "AI product launch", redesign. Do not ship it and plan to
 fix it later — visual debt in this product is not repaid, it is normalised.

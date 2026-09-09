@@ -25,12 +25,15 @@ Baca dulu, berurutan:
   3. TASKS.md           — status semua task (satu-satunya sumber status)
   4. plans/current-plan.md
   5. docs/DECISIONS.md  — ADR, jangan buka ulang tanpa alasan baru
+                          (ADR-018/019/020 = keputusan G3 dan revisi spesifikasi)
 
 Lalu baca dokumen yang relevan untuk task berikutnya saja
 (docs/AI_DEVELOPMENT.md §2 menentukan konteks apa per jenis task).
 
-Buka tunnel: ssh -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all
+Buka tunnel:
+  ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
+      -f -N -L 5433:127.0.0.1:5433 vps5
+Verifikasi state: npm run check:all   (729 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -289,29 +292,70 @@ they are what makes a base rate trustworthy rather than a number scraped off a c
 similarity engine is retained and still computed; it is demoted from the claim to a
 disclosed, measured negative.
 
-**Next: `PROD-001` — the specification revision, and it BLOCKS all of Phase 6.** Writing
-an API or a UI against a superseded product claim is how the retired claim survives into
-the shipped product. It is planner work: `PRD.md §1`, `§4.1`, `§6`; `ADR-011`; `API.md §4`;
-and `PERF-003`, which gets promoted rather than demoted. The full list is under `PROD-001`
-in `TASKS.md`.
+## ✅ **`PROD-001` CLOSED 2026-09-10 — the specification is revised**
 
-⚠ **The direction score is the subtle one.** `METHODOLOGY.md §6` builds it on the
-*conditional* `p_up`, so it inherits the refuted claim. `PROD-001` has to decide whether
-it is rebuilt on the base rate or retired — it cannot simply be left as it is.
+`PRD.md` is at **v2.0**, `API.md` at **v2.0**. `METHODOLOGY.md`, `DATA_MODEL.md`,
+`DESIGN_SYSTEM.md`, `README.md` and `TASKS.md` all agree with them. **No code changed;
+`npm run check:all` is green at 729 tests before and after.** Three new decisions:
 
-⚠ **`BACK-004`'s two base-rate definitions now matter much more**, because the base rate
-IS the product: display reads the all-history view, the backtest computes point-in-time.
-Settle it in `PROD-001` or defer it explicitly.
+**`ADR-019` — the direction score is RETIRED, not rebuilt.** It was built on the
+conditional `p_up`, so it inherited the refuted claim. Rebuilding it on the base rate was
+*measured* before being rejected: all twelve tickers score 51–63, ten of them in one band;
+the value is an average over thousands of days so it barely moves while looking like a
+daily signal; the shrinkage term goes inert; and the band cut-points would become the
+invented weights `ADR-008` forbids. **The headline is now the base-rate sentence itself,
+through `<Probability>`.** `directionScore()` stays in `evidence.ts`, still tested, still
+unpublishable — the stored backtest column has to stay readable. There is no
+`<DirectionScore>` component and `UI-001` builds three, not four.
 
-⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
-the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
-are the all-history `base_rates` view (a leak) or an invented number. So the base rate is
-an injected port (`BaseRateSource` in `packages/jobs/src/backtest.ts`), `BACK-001` ships
-**no implementation of it**, and `npm run backtest` accepts `--dry-run` only. This also
-means **`BACK-003` is blocked behind `BACK-004`**, not merely behind `BACK-001` — it
-evaluates stored predictions and there are none. Both findings are under `BACK-001` in
-`TASKS.md` for the planner.
+🔴 **`ADR-020` — THE BASE RATE HAD NO PUBLISHABLE INTERVAL, AND THIS BLOCKS `API-003` AND
+`API-004`.** This is the substantive finding of `PROD-001` and nothing before it had named
+it. `ADR-018`'s own worked claim says *"41 independent episodes, 95% CI"* — **no code path
+could produce those numbers for a base rate.** `pointInTimeBaseRates` returns a
+day-weighted point estimate with no `n_eff` and no interval, deliberately, because it only
+ever entered the product as a constant subtracted from `p̂`. And the interval machinery
+cannot be pointed at it: `clusterEpisodes` opens a new episode when the gap between
+selected days *exceeds* `H`, and the eligible pool is every consecutive trading bar, so the
+gap is always 1. **Measured on production at H=30: `n_eff = 1` for all twelve tickers.**
+Under `PRD.md §6` rule 3 that suppresses the entire product.
 
+**Settled: `n_eff = ⌊N/H⌋` disjoint outcome windows** — `clusterEpisodes`' own boundary
+rule applied to the length of a run instead of the gaps between runs. 15 (PLTR H=60) to
+541 (AVGO H=7), so the `n_eff ≥ 10` gate stays live. Implementation is **`PROD-002`**.
+
+⚠ **`PROD-002` must not change the point estimate and must not touch `episodeStatistics`.**
+The day-weighted number is what 423,657 stored `predictions.base_rate` values hold and what
+the whole `G3` evidence rests on. Only an interval is added beside it. And
+`episodeInterval` still takes no sample-size parameter — the base rate arrives as a
+statistics-shaped value carrying its own `nEff`, so `n` still has nowhere to get in.
+
+✅ **`BACK-004`'s two base rates are now one.** Display publishes `pointInTimeBaseRates` at
+today's date; the all-history `base_rates` view is retired from the display path and kept
+as a diagnostic. Only the point-in-time number has ever been measured, and the two differ
+by **7.35pp on PLTR** at H=30 because a third of that ticker's outcome rows precede the
+bar-500 floor. **Inside the backtest the view is still a leak and still forbidden three
+ways.**
+
+⚠ **`BACK-005`'s edge interval is the SAME escalation and is deferred to `BACK-010`.** Same
+unit — the disjoint `H`-bar window within a ticker — but a mean over 423,657 overlapping
+predictions needs a block or clustered resample, not a Wilson interval. **`edge_ci_low` /
+`edge_ci_high` stay `NULL` and `/performance` prints no number in their place.** Not on
+Phase 6's critical path; only `API-006` consumes it.
+
+✅ **The three outstanding documentation corrections are done**: `API.md` line 82 (resolved
+by deleting the field), `DATA_MODEL.md §8`'s DDL (now all ten columns, verified against
+production) and its `'2015-2018'` era example, and `baseline_always_up` (documented as
+misnamed, exposed as `alwaysReached`, column left alone).
+
+**Next: `PROD-002`, then Phase 6.** `API-001`, `API-002`, `API-005`, `API-007` and `UI-001`
+are unblocked now; `API-003` and `API-004` wait on `PROD-002`.
+
+⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
+pivot surviving into the shipped product: **the conditional figure is never rendered as the
+answer** — not in the dashboard table, not above the fold, not through the headline
+component. The most likely way `ADR-018` gets undone is a UI reading the wrong key.
+
+What already exists and should not be rebuilt:
 What already exists and should not be rebuilt:
 - **`analyseQuery` (`packages/core/src/analysis.ts`) is the ONE path** from a query date
   to its evidence, and the live job and the harness both call it. It is

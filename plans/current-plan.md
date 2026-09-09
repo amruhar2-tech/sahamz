@@ -1,117 +1,96 @@
-# Current Plan — Milestone 4: Backtest · Gate **G3**
+# Current Plan — Milestone 5: API + Dashboard · Gate **G4**
 
-**Status** Ready to start · **Tasks** `BACK-001` … `BACK-008` · **Gate** **G3**
-**Primary model** Sonnet, except `BACK-001`, `BACK-002` and `BACK-007` (**Opus**)
+**Status** Ready to start · **Tasks** `PROD-002`, `API-001` … `API-007`, `UI-001` … `UI-007`
+**Primary model** Sonnet, except `UI-001` (**Opus**)
 
-> Milestone 3 (Probability, `PROB-001…004`) closed 2026-09-09 and is archived in
-> [completed/milestone-3-probability.md](completed/milestone-3-probability.md).
+> Milestone 4 (Backtest, `BACK-001…009`) closed 2026-09-10 and is archived in
+> [completed/milestone-4-backtest.md](completed/milestone-4-backtest.md). `G3` passed with
+> a pivot (`ADR-018`) and `PROD-001` revised the specification to match.
 
 ---
 
 ## Objective
 
-Find out whether the central claim is true, and report the answer whatever it is.
+Build the API and the dashboard **against the specification as revised**, so that what
+ships is the product `G3` decided on and not the one `G3` refuted.
 
-Everything before this milestone built a machine that produces probabilities. Nothing so
-far has tested whether those probabilities are *better than knowing nothing*. That is
-what Phase 5 measures, and `G3` is where the project learns the answer.
-
----
-
-## Why this is the milestone that matters
-
-`AI_DEVELOPMENT.md §6`: **"G3 is the one that matters most. It is where the project finds
-out whether the central claim holds."** `METHODOLOGY.md §10` names the number that could
-kill the product, and `ADR-012` makes it undroppable.
-
-There is already a reading, and it is not flattering. `PROB-004` measured edge on the
-**display-time** base rate over 1,962 published production cells: **mean −0.94pp, 55.9%
-negative, and 89.7% of intervals straddling zero.** That is not the verdict — the
-display base rate spans all history and is not the point-in-time one a backtest must use
-(`BACK-004`) — but nobody should arrive at `G3` expecting a pleasant surprise. See
-`PROB-004`'s entry in `TASKS.md` for the full table and the three reasons not to
-over-read it.
-
-**If the honest answer is "no edge", the deliverable is that finding, published on
-`/performance`.** Tuning parameters until the backtest looks good, on data already seen,
-is how this class of product becomes a lie with good typography. `G3` exists to catch
-exactly that.
+Everything this milestone serves already exists as a computed number. What is new is the
+surface, and the surface is where a retired claim comes back to life if nobody is watching
+for it.
 
 ---
 
-## Order
+## What changed under you, if you were here before `G3`
 
-```
-BACK-001 walk-forward harness    ← OPUS. The highest-risk file in the repository.
-    ├─ BACK-002 leakage suite    ← OPUS. Written wrong, it passes and proves nothing.
-    ├─ BACK-003 outcome evaluation
-    └─ BACK-004 point-in-time base rate
-                    │
-            BACK-005 metrics
-                    ├─ BACK-006 benchmarks
-                    ├─ BACK-007 weight validation   ← OPUS
-                    └─ BACK-008 stability  →  G3
-```
+The product **reports base rates**. It does not report conditional analogues. The
+similarity engine still runs, its number is still computed and still shown — as a
+disclosed, measured negative, below the fold, never as the answer.
 
-`BACK-002` is not "tests for BACK-001" to be written afterwards if there is time. It is
-the task that decides whether anything in Phase 5 can be believed.
+Read `PRD.md` **v2.0** and `API.md` **v2.0** before writing a line. Then `ADR-018`,
+`ADR-019` and `ADR-020`. If a task's acceptance criterion seems to contradict something you
+remember about this codebase, the memory is from v1.
 
----
-
-## What each task must not do
-
-**`BACK-001`** — the live path and the backtest call **the same core functions**, not
-equivalent ones. Every leak-critical predicate already lives in `packages/core`
-(`findAnalogues` re-asserts conditions 2 and 4 on everything handed to it) precisely so
-this is a reuse, not a reimplementation. A second copy of the candidate filter written
-for the backtest is the leak.
-
-**`BACK-002`** — a leakage test that has never been seen to fail is decoration. `HIST-006`
-set the standard: introduce the leak into the **shipped source**, watch the suite go red,
-restore. Four mutations are recorded under `G2` in `TASKS.md`; match that bar or beat it.
-
-**`BACK-004`** — `base_rates` spans all history and must never be read during a run.
-`test/base-rates.test.ts` already pins that the view has exactly one reader
-(`packages/jobs/src/analogues.ts`); extend it rather than writing a second guard.
-
-**`BACK-007`** — `features-v2` ships **only if it wins out-of-sample**. A negative result
-is written into `DECISIONS.md` and kept. `features-v1` is never edited (`ADR-008`).
+**Do not re-open the `G3` decision, and do not look for a configuration that rescues the
+conditional claim.** Two alternative explanations were pre-registered, tested out of sample
+and published as negatives (`ADR-016` weights, `ADR-017` neighbourhood). A third search
+chosen after seeing those results is the failure `G3` existed to catch
+(`AI_DEVELOPMENT.md §6`).
 
 ---
 
-## Definition of done for this milestone
+## Order, and why it is this order
 
-- A backtest run over all 12 tickers, stepping 5 bars from bar 1000, stored with
-  `model_version`, `feature_version` and `dataset_version`
-- All four leakage tests pass, and each has been **shown to fail** against a planted leak
-- Calibration curve, Brier and ECE computed; each metric checked against a hand-computed
-  small example
-- Five benchmarks on identical prediction dates, with the **base rate** as the stated bar
-- `mean_edge` with its interval, per ticker and per era, **published whatever it says**
-- Re-running the same dataset and model version is byte-identical
+**`PROD-002` first, and it is not optional.** The base rate is now the published claim and
+it has no `n_eff` and no interval — `clusterEpisodes` pointed at a contiguous eligible pool
+returns `n_eff = 1` for every ticker, measured on production. Under `PRD.md §6` rule 3 that
+suppresses the entire product. `API-003` and `API-004` have nothing to serve until it
+lands. See `ADR-020`.
 
----
+`API-001`, `API-002`, `API-005`, `API-007` and `UI-001` do not depend on it and may run in
+parallel.
 
-## Risks
-
-| Risk | Why it matters | Mitigation |
-|---|---|---|
-| **A leak makes results look good** | Unexpectedly good numbers are evidence of a bug far more often than of a discovery (`AI_DEVELOPMENT.md §3`) | `BACK-002`, and "results look great" is an escalation trigger, not a celebration |
-| **A near-zero edge invites tuning** | It is the exact failure `G3` exists to catch | The result is published; parameter changes need an ADR and out-of-sample validation |
-| **`n` vs `n_eff` confusion, again** | It has already been caught twice — `PROB-002` structurally, `PROB-003` only after a mutation revealed the tests could not see it | **A fixture where `n === n_eff` cannot test anything that distinguishes them.** Write clustered fixtures |
-| **`base_rates` read during a run** | Silent look-ahead leak; inflates edge | `BACK-004` plus the existing single-reader guard |
+Then `API-003` → `API-004` → the `UI-*` chain. `API-006` and `PERF-003` come last because
+`/performance` is where the finding is published, and it reads better once the stock page
+exists to link from.
 
 ---
 
-## Explicitly not in this milestone
+## The three regressions this milestone exists to avoid
 
-Any API endpoint · any UI · deployment. `TASKS.md` lists them and they are `BACKLOG`.
+**1. The conditional figure occupying the headline slot.** `PRD.md §6` rule 6 and
+`API.md §4` are shaped to make this require an active mistake: `signal` and `conditional`
+are separate objects with different shapes, and every probability object carries a required
+`basis`. Do not merge them into one map keyed by a flag. Do not let a shared component
+render both without knowing which it holds.
+
+**2. Publishing the day count as `n_eff`.** For a base rate at `H = 30` that is an interval
+about **5.5× too narrow** on the number that is now the entire product — the `n` versus
+`n_eff` error this project has already caught twice, committed on the headline. `PROD-002`
+writes the failing-direction test first.
+
+**3. Quietly dropping the negative finding.** `ADR-012` gave edge a database column, an API
+field, a UI slot and a task specifically so that dropping it takes four deliberate
+deletions. `PROD-001` promoted `PERF-003`: `/performance` **opens** with the finding.
+Burying it at the bottom of a calibration page fails the task.
 
 ---
 
-## Next milestone (do not start yet)
+## What must not be touched
 
-Phase 6, API + Dashboard. Two documentation corrections are outstanding and both belong
-to the planner before that phase starts — see the flagged findings under `PROB-003` and
-`PROB-004` in `TASKS.md`: `API.md` line 82's `directionScore: null`, and
-`DATA_MODEL.md §8`'s DDL now being four columns behind the schema.
+- `episodeStatistics`, `clusterEpisodes`, `pointInTimeBaseRates` — `ADR-020` rejected
+  changing them explicitly. `PROD-002` adds beside; it does not edit.
+- `episodeInterval`'s signature. It takes no sample-size parameter so `n` has nowhere to
+  get in, and the product builds an interval in exactly one place.
+- Any parameter, threshold or weight. `features-v1`, `k = 250`, floor `0.80`, `model-v1`.
+- The 423,657 stored predictions. `predictions` is append-only and superseding is a
+  `model_version` bump (`METHODOLOGY.md §12`), never a delete.
+
+---
+
+## Gate **G4**
+
+`DESIGN_SYSTEM.md §10`, answered honestly. Plus one question this milestone adds:
+
+> **Can a reader tell, in five seconds, which number is the claim?** If the base rate and
+> the conditional figure read as two competing percentages, the pivot did not survive
+> into the product and the UI is wrong regardless of how it scores on anything else.

@@ -183,7 +183,7 @@ CREATE TABLE outcomes (
 
   touch_up5   BOOLEAN NOT NULL, touch_up10  BOOLEAN NOT NULL,
   touch_dn5   BOOLEAN NOT NULL, touch_dn10  BOOLEAN NOT NULL,
-  end_up0     BOOLEAN NOT NULL,             -- drives the direction score
+  end_up0     BOOLEAN NOT NULL,             -- P(up over H); the published base rate's p_up
   end_up5     BOOLEAN NOT NULL, end_up10    BOOLEAN NOT NULL,
   end_dn5     BOOLEAN NOT NULL, end_dn10    BOOLEAN NOT NULL,
 
@@ -275,13 +275,13 @@ CREATE TABLE backtest_metrics (
   id SERIAL PRIMARY KEY,
   run_id INT NOT NULL REFERENCES backtest_runs(id) ON DELETE CASCADE,
   scope TEXT NOT NULL,                      -- 'overall' | 'ticker' | 'era'
-  scope_key TEXT,                           -- 'NVDA' | '2015-2018'
+  scope_key TEXT,                           -- 'NVDA' | '2016-2018'  (eras are 3 years)
   horizon INT, target DOUBLE PRECISION, metric TEXT,
   n INT NOT NULL,
   accuracy DOUBLE PRECISION, precision_up DOUBLE PRECISION, recall_up DOUBLE PRECISION,
   brier DOUBLE PRECISION, ece DOUBLE PRECISION,
   mean_edge DOUBLE PRECISION, edge_ci_low DOUBLE PRECISION, edge_ci_high DOUBLE PRECISION,
-  baseline_base_rate DOUBLE PRECISION, baseline_always_up DOUBLE PRECISION,
+  baseline_base_rate DOUBLE PRECISION, baseline_always_up DOUBLE PRECISION,  -- see note
   baseline_random DOUBLE PRECISION, baseline_buy_hold DOUBLE PRECISION,
   calibration_bins JSONB                    -- [{bin,pred,obs,n}]
 );
@@ -290,6 +290,27 @@ CREATE TABLE backtest_metrics (
 `mean_edge` with its confidence interval is the number `PRD.md §8` requires be shown
 whether or not it flatters the model. It has a column so it cannot be quietly omitted
 from a report.
+
+⚠ **`edge_ci_low` / `edge_ci_high` are `NULL` for run 2 and that is the correct value, not
+missing data.** 423,657 overlapping predictions are not 423,657 independent observations;
+an interval computed as if they were would be the `n` vs `n_eff` error one level up.
+`ADR-020` settles the *unit* (the disjoint `H`-bar window within a ticker) and defers the
+*computation*, which needs a block or clustered resample, to `BACK-010`. Nothing was
+invented to fill the column. `/performance` says the interval is not yet computed rather
+than printing a number.
+
+⚠ **`baseline_always_up` is misnamed and the stored value is right** (`BACK-006`,
+corrected here by `PROD-001`). The positive class on this surface is *"the target was
+reached"*, so on a down target — `touch_dn5` — this column holds "always predict a 5%
+**fall**". The name reads backwards for four of the nine cells. Read it as
+`baseline_always_reached`. **`API.md` and `/performance` must not repeat the column name**;
+they expose it as `alwaysReached`. Renaming the column is a migration against a table
+holding a completed run and buys nothing the alias does not — it is not scheduled.
+
+**Eras are three years**, `floor(year / 3) × 3` — 1983–1985, 1986–1988, … — a pure function
+of the year, so eras never re-cut as new bars arrive (`BACK-008`, `METHODOLOGY.md §10`).
+The `scope_key` example above previously read `'2015-2018'`, which spans four; the
+implementation was always three and the comment was wrong.
 
 ---
 
@@ -348,27 +369,49 @@ is the evidence, and without it the failure is unreproducible.
 ## 8. Materialised views
 
 ```sql
--- Unconditional outcome frequency per stock/horizon/target: the base rate that
--- 'edge' is measured against. METHODOLOGY.md §10.
+-- Unconditional outcome frequency per stock/horizon/target, over ALL history.
+-- DIAGNOSTIC ONLY since ADR-020 — see the caveat below. Not a display source.
 CREATE MATERIALIZED VIEW base_rates AS
 SELECT stock_id, horizon,
        avg(touch_up5::int)  AS base_touch_up5,
        avg(touch_up10::int) AS base_touch_up10,
        avg(touch_dn5::int)  AS base_touch_dn5,
+       avg(touch_dn10::int) AS base_touch_dn10,
        avg(end_up0::int)    AS base_end_up0,
        avg(end_up5::int)    AS base_end_up5,
+       avg(end_up10::int)   AS base_end_up10,
+       avg(end_dn5::int)    AS base_end_dn5,
+       avg(end_dn10::int)   AS base_end_dn10,
        count(*)             AS n
 FROM outcomes GROUP BY stock_id, horizon;
 
 CREATE UNIQUE INDEX ON base_rates (stock_id, horizon);
 ```
 
-Refreshed `CONCURRENTLY` after each ingest.
+Refreshed `CONCURRENTLY` after each ingest. **The DDL above was four columns behind the
+migrations** (`011_base_rates_full_surface.sql` extended it to the whole `PROB-004`
+surface); corrected here by `PROD-001`, verified against production.
 
-> **Caveat that must reach the UI.** This view is computed over *all* history, so the
-> live "edge" figure compares today's conditional probability against a base rate that
-> includes the future relative to older analogues. That is fine for display — it is a
-> descriptive reference, not a prediction — but it is **not** the number used in the
-> backtest. The backtest computes its base rate point-in-time, from data available at
-> each prediction date. Using this view inside the backtest would be a look-ahead leak.
-> `BACK-004` asserts the backtest never reads `base_rates`.
+> 🔴 **This view is no longer a display source** (`ADR-020`, 2026-09-10). It was written
+> when the base rate was merely the subtrahend in `edge` and display could afford a
+> descriptive reference. `ADR-018` made the base rate **the published claim**, and that
+> raised the bar this view does not clear:
+>
+> - **It has never been measured.** The 421,659-prediction backtest scored
+>   `pointInTimeBaseRates`. Nothing has ever validated this view's numbers.
+> - **It averages over every `outcomes` row**, including dates before bar 500 where the
+>   expanding percentile base is not yet stable and no analogue could ever be drawn from.
+>   That is a fixed 499-day difference — negligible on a long history, large on a short
+>   one. At `H = 30` on production it is 0.00pp for NVDA and **−7.35pp for PLTR**, whose
+>   961 eligible days sit inside 1,460 outcome rows.
+>
+> **Display now publishes `pointInTimeBaseRates` at today's date**, the same function and
+> the same eligible pool the backtest uses, so the product publishes exactly the quantity
+> Phase 5 measured. The view stays for reconciliation and diagnostics — comparing the two
+> is a useful check that the eligibility floor is doing what it claims — and for nothing
+> that reaches a user.
+>
+> **Inside the backtest the view remains a look-ahead leak and remains forbidden three
+> ways** (`BACK-004`: `BaseRateSource` is handed no connection, `guarded()` refuses SQL
+> naming it, and `test/base-rates.test.ts` pins both). Nothing about `ADR-020` relaxes
+> that. `BACK-004` asserts the backtest never reads `base_rates`.

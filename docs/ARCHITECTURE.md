@@ -46,7 +46,7 @@ sahamz/
 │  │  ├─ indicators/     sma, ema, rsi, macd, atr, bollinger, hv, obv, rvol
 │  │  ├─ features/       vector construction, point-in-time percentile ranking
 │  │  ├─ similarity/     distance, selection, episode clustering
-│  │  ├─ probability/    outcome frequency, Wilson interval, direction score
+│  │  ├─ probability/    outcome frequency, Wilson interval, direction score †
 │  │  ├─ levels/         swing detection, clustering
 │  │  └─ stats/          brier, ECE, calibration bins, base rate
 │  ├─ db/          ← migrations/*.sql, typed query functions
@@ -144,7 +144,7 @@ GET /api/stocks/NVDA/analysis?horizon=30&target=0.05
       distance + select top-k           (core, pure, ~10 ms)
       cluster into episodes             (core, pure, <1 ms)
       join precomputed outcomes         (indexed, ~5 ms)
-      Wilson CI + direction score       (core, pure, <1 ms)
+      Wilson CI + direction score †     (core, pure, <1 ms)
       base rate (materialised view)     (~1 ms)
   → ~35 ms cold, <1 ms warm
 ```
@@ -215,3 +215,7 @@ Postgres bound to loopback, never exposed. HSTS, CSP, `X-Content-Type-Options`,
 validated by Fastify JSON Schema at the boundary — ticker params matched against
 `^[A-Z]{1,6}$` and resolved against the database, never interpolated. No user accounts
 in MVP, so no session or password surface exists at all.
+
+---
+
+† **`directionScore` is computed and stored but no longer published** (`ADR-019`, `PROD-001`). It was built on the conditional `p_up` that `ADR-018` retired. The code stays — `evidence.ts` is also what withholds it, and `predictions.direction_score` has to remain readable — but nothing in the API or the UI may serve it. `PRD.md §4.1`, `METHODOLOGY.md §6`.

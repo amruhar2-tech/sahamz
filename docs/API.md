@@ -1,5 +1,14 @@
 # API Contract
 
+**Version** 2.0 · revised by `PROD-001`, 2026-09-10.
+
+> **v2.0 changes §2 and §4 and is not backward compatible with v1.** `directionScore` and
+> `headline` are removed (`ADR-019`); `signal.probability` is now the **base rate**, not the
+> conditional figure (`ADR-018`); the conditional figure and its edge move to a separate
+> `conditional` block (§4); every probability object carries a required `basis`. Nothing has
+> been implemented against v1 — Phase 6 is entirely `BACKLOG` — so there is no migration,
+> which is exactly why `PROD-001` had to land before `API-001`.
+
 Base `https://sahamz.space/api` · REST/JSON · no auth in MVP (read-only public data) ·
 all responses `application/json; charset=utf-8`.
 
@@ -62,26 +71,44 @@ Dashboard table. One request renders the whole page.
                "asOf": "2026-09-05T20:00:00Z", "delayMinutes": 15,
                "marketState": "CLOSED", "source": "tiingo" },
     "signal": {
-      "directionScore": 59,
-      "headline": "sedikit_cenderung_naik",
-      "probability": { "value": 0.64, "target": 0.05, "horizonDays": 30,
-                       "metric": "touch", "sampleSize": 187,
-                       "effectiveSampleSize": 41,
-                       "ci": { "low": 0.487, "high": 0.769 },
-                       "baseRate": 0.57, "edge": 0.07 },
+      // THE PUBLISHED CLAIM: the point-in-time base rate (ADR-018, ADR-020).
+      "probability": { "value": 0.7831, "target": 0.05, "horizonDays": 30,
+                       "metric": "touch",
+                       "sampleSize": 6419,           // eligible days
+                       "effectiveSampleSize": 213,   // disjoint H-bar windows, ⌊N/H⌋
+                       "ci": { "low": 0.723, "high": 0.833 },
+                       "basis": "base_rate" },
       "evidence": "STRONG"                    // STRONG | LIMITED | INSUFFICIENT
     },
     "sparkline": [178.2, 179.4, 181.0, 183.6, 184.52]   // 30 sa_close
 }] }
 ```
 
-`headline` is a **key, not a sentence.** All display strings live in the frontend
-locale file. The API never returns prose — that keeps wording changes out of the
-backend and makes a future language toggle a frontend concern only.
+**`directionScore` and `headline` are gone** (`ADR-019`). There is no 0–100 score and no
+label key. A client that still sends one is running against `API.md` v1.
 
-When `evidence` is `"INSUFFICIENT"`, `directionScore` is `null` and `probability` is
-**omitted from the payload entirely**. The client cannot render a number it was never
-sent (`METHODOLOGY.md §7` — suppression is structural, not a CSS class).
+`probability.basis` is `"base_rate"` and is **required**, not decorative. It exists so that
+a conditional figure can never occupy this field silently: the shape carries which claim is
+being made, the way `episodes`-by-episode in §4 carries the statistics. A `"conditional"`
+value here is invalid on this endpoint.
+
+The dashboard row deliberately carries `ci` and `effectiveSampleSize` — a probability never
+travels alone, in a list response least of all (`PRD.md §6` rule 1).
+
+**The conditional figure is not on this endpoint at all.** It lives in §4's `conditional`
+block, on the detail page, below the fold (`PRD.md §6` rule 6). One request still renders
+the whole dashboard; the dashboard just no longer has a slot for a refuted number.
+
+When `evidence` is `"INSUFFICIENT"`, `probability` is **omitted from the payload entirely**.
+The client cannot render a number it was never sent (`METHODOLOGY.md §7` — suppression is
+structural, not a CSS class).
+
+> **Correction, `PROD-001`.** v1 of this document said "`directionScore` is `null` and
+> `probability` is omitted". `directionScore` was implemented as *absent*, never `null`, per
+> `METHODOLOGY.md §6` and `PROB-003` — the doc was wrong and was flagged rather than edited
+> while `PROB-003` was in flight. The field no longer exists, so the contradiction is now
+> resolved by deletion. **`null` is still never used for a suppressed value anywhere in this
+> API** (§7: absent ≠ zero, and `null` means "computed, genuinely empty").
 
 ---
 
@@ -101,29 +128,57 @@ The stock detail page. One request, everything.
 ```jsonc
 { "data": {
   "ticker": "NVDA",
-  "signal": { /* as §2, plus: */
+
+  // ── 1. THE ANSWER — base rates. PRD.md §5.2 section 2. ──────────────────────
+  "signal": {
+    "basis": "base_rate",
     "probabilities": {
-      "touch":     { "value": 0.64, "ci": {...}, "sampleSize": 187, "effectiveSampleSize": 41 },
-      "endAbove":  { "value": 0.51, "ci": {...}, "sampleSize": 187, "effectiveSampleSize": 41 }
-    }
+      "touch":    { "value": 0.7831, "ci": { "low": 0.723, "high": 0.833 },
+                    "sampleSize": 6419, "effectiveSampleSize": 213 },
+      "endAbove": { "value": 0.6132, "ci": { "low": 0.546, "high": 0.676 },
+                    "sampleSize": 6419, "effectiveSampleSize": 213 }
+    },
+    "evidence": "STRONG"
   },
+
+  // ── 2. WHAT HAPPENED, over all eligible windows ─────────────────────────────
   "distribution": {
     "horizonDays": 30,
-    "buckets": [ { "key": "up_5_plus",  "probability": 0.64, "count": 26 },
-                 { "key": "flat_5",     "probability": 0.21, "count": 9  },
-                 { "key": "down_5_plus","probability": 0.15, "count": 6  } ],
+    "basis": "base_rate",
+    "buckets": [ { "key": "up_5_plus",  "probability": 0.64, "count": 4108 },
+                 { "key": "flat_5",     "probability": 0.21, "count": 1348 },
+                 { "key": "down_5_plus","probability": 0.15, "count": 963  } ],
     "returnStats": { "mean": 0.032, "median": 0.021, "p10": -0.058,
                      "p90": 0.121, "best": 0.143, "worst": -0.112,
                      "basis": "total_adj" }
   },
+
+  // ── 3. THE DISCLOSED NEGATIVE — the demoted conditional engine. ─────────────
+  //     ADR-012 kept edge prominent and undroppable; ADR-018 made the base rate
+  //     the published claim, so edge now points this way. Never rendered as the
+  //     answer (PRD.md §6 rule 6).
+  "conditional": {
+    "basis": "conditional",
+    "probability": { "value": 0.64, "ci": { "low": 0.487, "high": 0.769 },
+                     "sampleSize": 187, "effectiveSampleSize": 41 },
+    "edge": { "value": -0.143, "vsBaseRate": 0.7831 },
+    "measuredSkill": {                       // from backtest_metrics, not recomputed
+      "brierSkillScore": -0.0509,            // vs the base rate, this cell's scope
+      "scope": "overall", "n": 421659,
+      "runId": 2, "modelVersion": "model-v1",
+      "verdict": "no_skill"                  // key, not prose — see below
+    },
+    "similarityMin": 0.83
+  },
+
+  // ── 4. HONESTY ROW — how the published number has behaved ───────────────────
   "honesty": {
-    "edge": { "value": 0.07, "ci": { "low": -0.02, "high": 0.16 },
-              "baseRate": 0.57 },
     "calibration": { "bucket": "0.60-0.70", "predicted": 0.65,
                      "observed": 0.63, "n": 312 },
-    "sampleQuality": { "sampleSize": 187, "effectiveSampleSize": 41,
-                       "similarityMin": 0.83, "evidence": "STRONG" }
+    "sampleQuality": { "sampleSize": 6419, "effectiveSampleSize": 213,
+                       "unit": "disjoint_window", "evidence": "STRONG" }
   },
+
   "why": { "features": [
       { "key": "f_momentum",   "raw": 67.2, "unit": "rsi",
         "normalized": 0.672, "percentile": 0.71, "matchQuality": 0.94 },
@@ -145,16 +200,38 @@ The stock detail page. One request, everything.
 
 Notes that matter:
 
-- `probabilities` returns **both** `touch` and `endAbove` always, under distinct keys.
-  `METHODOLOGY.md §5.1` forbids conflating them; returning both by name makes conflation
-  require an active mistake rather than an omission.
+- **`signal` is the base rate and `conditional` is a separate object.** They are not two
+  entries in one map and not distinguished by a flag on one shared field. `ADR-018` retired
+  the conditional claim, and the most likely way for it to come back is a UI reading the
+  wrong key out of a uniform structure. Two names, two shapes, one of them documented as
+  the answer.
+- **Every probability object carries `basis`**, `"base_rate"` or `"conditional"`, and it is
+  required. `PRD.md §6` rule 6 forbids rendering the conditional figure as the answer; a
+  component can enforce that only if the payload says which it is holding.
+- `signal.probabilities` returns **both** `touch` and `endAbove` always, under distinct
+  keys. `METHODOLOGY.md §5.1` forbids conflating them; returning both by name makes
+  conflation require an active mistake rather than an omission.
+- **`effectiveSampleSize` means two different counts and `unit` says which.** For a base
+  rate it is the disjoint-window count `⌊N/H⌋` (`ADR-020`); for the conditional figure it is
+  the episode count (`METHODOLOGY.md §5.2`). Both are `n_eff`, both carry the interval, and
+  neither is ever the day count.
 - `episodes` is **grouped by episode, not by day.** The client cannot accidentally
   display 187 rows and imply 187 independent observations — the shape of the payload
   carries the statistics.
 - `matchQuality` is per-feature `1 − |f(query) − mean(f(analogues))|`: it shows *which
   features actually matched well*, which is the honest answer to "why", rather than an
   invented contribution weight (`METHODOLOGY.md §3.2`).
-- `edge.ci` may straddle zero. That is a real and publishable result, not an error.
+- **`conditional.edge` has no `ci`** and that is deliberate, not an omission. The interval
+  on a backtest mean needs the unit of independence for overlapping windows and is deferred
+  to `BACK-010` (`ADR-020` §3). While `backtest_metrics.edge_ci_*` is `NULL`, no interval is
+  serialised — absent, never `null` standing in for a number (§7). `measuredSkill` is what
+  the reader gets in the meantime, and it is the more honest statistic anyway
+  (`METHODOLOGY.md §10`: edge and skill disagree in sign on 9 of 15 eras).
+- `verdict` is a **key, not a sentence** — `no_skill` | `positive_skill` | `not_measured` —
+  like `headline` was. All display strings live in the frontend locale file. It is derived
+  from `brierSkillScore` by a fixed rule, not authored per response.
+- **`conditional` is omitted entirely when its own `n_eff < 10`**, on the same rule as
+  `signal`. A suppressed figure is absent, never `null` and never `0`.
 
 ---
 
@@ -164,10 +241,10 @@ Notes that matter:
 |---|---|
 | `GET /api/stocks/:ticker/bars?timeframe=1M\|3M\|6M\|1Y\|5Y\|MAX` | OHLCV for the chart. **`raw` for candles, `sa_*` for overlays** — labelled per series so the client cannot mix them. Downsampled above 2,000 bars. |
 | `GET /api/stocks/:ticker/indicators?date=` | Full indicator row for the technical drawer |
-| `GET /api/performance` | Global backtest: calibration curve, Brier, ECE, edge, baselines, per-era and per-ticker breakdown |
+| `GET /api/performance` | Global backtest: **Brier skill vs base rate first**, then calibration curve, Brier, ECE, edge, baselines, per-era and per-ticker breakdown. `PERF-003` — the negative finding is this endpoint's headline field, not a trailing one. `edgeCi` is absent while `BACK-010` is open. |
 | `GET /api/predictions?ticker=&from=&to=` | Stored prediction history with realised outcomes |
 | `GET /api/data-status` | Per-ticker coverage, gaps, last ingest, reconciliation, open flags |
-| `GET /api/methodology` | Machine-readable model params: version, k, threshold, features, weights, horizons |
+| `GET /api/methodology` | Machine-readable model params: version, k, threshold, features, weights, horizons, **and the `n_eff` unit per basis** (`ADR-020`) |
 | `GET /api/health` | `{status, version, uptime, checks:{database, dataFreshness, provider}}`. 503 if DB down or data older than two expected closes. |
 
 `/api/methodology` returning the live parameters — rather than the page hardcoding
