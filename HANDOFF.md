@@ -136,12 +136,19 @@ The two base rates differ by a mean of **3.34pp** (max 29.93pp) at the same pred
 dates, and the view reads higher in only 54.8% of cases, so it is noise rather than a
 correctable bias. That is roughly **eleven times** the −0.29pp being measured.
 
-Next: **`BACK-003`** (`SONNET`), outcome evaluation — blocked only until a `--store` run
-exists. **`--store` has not been run yet, but it has been rehearsed.** `npm run backtest
--- --rehearse` runs the real insert and rolls every transaction back; on 2026-09-09 all
-**423,657 rows were accepted** and nothing survived. So the remaining risk is not the
-insert path, it is that `predictions` is append-only with a unique key that excludes the
-run id: a partial run permanently blocks a clean retry, and the run cannot be undone.
+✅ **The backtest is stored.** `backtest_runs` id 2, `COMPLETED`, **423,657 predictions**
+over 12 tickers and 7,295 prediction dates, 522 MB, `model-v1` / `features-v1` /
+`rederive-2026-09-08`, base rate `point-in-time/eligible-pool`. Every integrity check
+clean, and `METHODOLOGY.md §9`'s test 3 was run **as SQL over the stored rows** for the
+first time: 0 predictions contain an analogue whose outcome window had not closed.
+
+**Do not re-run `--store` at `model-v1` / `features-v1`.** `predictions` is append-only —
+the app role has no `UPDATE` and no `DELETE` — and the unique key excludes the run id, so
+a second run fails on its first insert. Superseding is a `model_version` bump
+(`METHODOLOGY.md §12`), never a delete. `npm run backtest -- --rehearse` is the safe way
+to exercise the write path: real inserts, every transaction rolled back.
+
+Next: **`BACK-003`** (`SONNET`), outcome evaluation — now unblocked.
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives

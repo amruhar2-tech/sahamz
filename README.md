@@ -18,11 +18,13 @@ Phases 0–4**: ingestion, adjustment, indicators, forward outcomes, similarity 
 episode clustering, outcome frequency, Wilson intervals on `n_eff`, the direction score,
 the evidence gates and edge vs base rate — **plus the walk-forward harness** (`BACK-001`),
 its leakage suite (`BACK-002`) and the point-in-time base rate the backtest measures edge
-against (`BACK-004`). No backtest has been stored yet. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
+against (`BACK-004`). The first backtest run is stored; its outcomes are not yet
+evaluated. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
 that tests whether any of it beats a base rate is Phase 5.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
-(1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo. See
+(1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo, and
+**423,657 stored walk-forward predictions** from the first backtest run. See
 [HANDOFF.md](HANDOFF.md) for how to reach it — the database is behind an SSH tunnel and
 nothing works without it.
 

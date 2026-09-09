@@ -947,12 +947,12 @@ All four tests from `METHODOLOGY.md §9`.
 > not scripts. The run was measuring the old build. `npm run typecheck` first, or the
 > evidence is about code that is not the code under test. Added to `HANDOFF.md`.
 
-**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BLOCKED`
+**BACK-003** · Outcome evaluation · `SONNET` · deps: BACK-001 · `BACKLOG`
 ✔ Append-only · evaluated only after the horizon closes.
-> **Blocked 2026-09-09 on `BACK-004`, not on its stated dependency.** It evaluates stored
-> predictions and there are none: `predictions.base_rate` is `NOT NULL`, so nothing can be
-> written until the point-in-time base rate exists. Taken out of order for that reason;
-> the finding is under `BACK-001`.
+> **Was `BLOCKED` on `BACK-004` rather than on its stated dependency** — it evaluates
+> stored predictions and there were none, because `predictions.base_rate` is `NOT NULL`.
+> **Unblocked 2026-09-09**: run 2 stored 423,657 predictions across 12 tickers and 7,295
+> prediction dates.
 
 **BACK-004** · Point-in-time base rate · `SONNET` · deps: BACK-001 · `DONE`
 ✔ Backtest base rate uses only data ≤ t · **asserted that `base_rates` is never queried during a backtest run**.
@@ -1062,8 +1062,27 @@ All four tests from `METHODOLOGY.md §9`.
 > traces: `predictions_id_seq` advanced to 423,657 (sequences are not transactional) and
 > the database grew 11 MB of dead tuples for autovacuum to reclaim.
 >
-> **A `--store` run is now de-risked and is the milestone's definition of done.** It
-> appends ~423,657 rows, takes ~15 minutes, and cannot be undone.
+> ✅ **STORED 2026-09-09 — `backtest_runs` id 2, `COMPLETED`, 423,657 predictions, 522 MB,
+> 1033s.** The milestone's definition of done. Authorised explicitly after the rehearsal.
+> The run id is 2 because the rehearsal took id 1 and deleted it; sequences are not
+> transactional.
+>
+> | check | result |
+> |---|---|
+> | rows · distinct prediction dates · tickers | 423,657 · 7,295 · 12 |
+> | distinct (model, feature, dataset, run) tuples | **1** — `model-v1` / `features-v1` / `rederive-2026-09-08` / run 2 |
+> | `direction_score` present | 101,601 rows, **all at H=30**, absent at 7/14/60 (`§6`) |
+> | rows below the evidence gate | **0** (min `n_eff` 10, min `n` 19) |
+> | `ci_low ≤ p̂ ≤ ci_high` violations · outside [0,1] | 0 · 0 |
+> | `cardinality(analogue_dates) ≠ n` · `n_eff > n` | 0 · 0 |
+> | `edge ≠ p̂ − base_rate` beyond 1e-12 | 0 |
+> | mean edge · negative | **−0.2941pp** · 220,714 |
+>
+> ⚠ **`METHODOLOGY.md §9` TEST 3, IN ITS LITERAL FORM, FOR THE FIRST TIME.** "Assert no
+> analogue date `d` in any **stored** prediction satisfies `d + H ≥ t`" — until now there
+> were no stored predictions, so `BACK-002` could only check it in memory. Run as SQL over
+> all 423,657 rows, unnesting `analogue_dates` and joining `outcomes.end_date`:
+> **0 rows contain an analogue whose outcome window had not closed.**
 
 **BACK-005** · Metrics · `SONNET` · deps: BACK-003 · `BACKLOG`
 Accuracy, precision, recall, Brier, ECE, calibration bins.
