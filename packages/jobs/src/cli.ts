@@ -10,6 +10,7 @@ import { computeLevels, formatLevels } from './levels-job.js'
 import { formatBacktest, runBacktest, POINT_IN_TIME_BASE_RATES } from './backtest.js'
 import { formatEvaluation, runEvaluation, type EvaluateMode } from './evaluate.js'
 import { formatMetrics, runMetrics } from './metrics-job.js'
+import { formatWeights, validateWeights } from './weights.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -299,6 +300,24 @@ async function main(): Promise<void> {
       return
     }
 
+    if (command === 'weights') {
+      const get = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+      const tickers = get('tickers')?.split(',')
+      const horizons = get('horizons')?.split(',').map(Number)
+      const splitDate = get('split')
+      // Read-only by construction: BACK-007 writes nothing and never edits features-v1.
+      console.log('weight validation — out-of-sample, read-only, writes nothing\n')
+      const summary = await validateWeights(pool, {
+        log: (m) => { console.log(m) },
+        ...(tickers ? { tickers } : {}),
+        ...(horizons ? { horizons } : {}),
+        ...(splitDate ? { splitDate } : {}),
+      })
+      console.log('')
+      console.log(formatWeights(summary))
+      return
+    }
+
     if (command === 'levels') {
       const tickerArg = args.find((a) => a.startsWith('--tickers='))
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
@@ -313,7 +332,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | weights [--tickers=A,B] [--horizons=30] [--split=YYYY-MM-DD] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

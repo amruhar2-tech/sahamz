@@ -29,6 +29,7 @@
     "backtest": "tsx packages/jobs/src/cli.ts backtest",
     "evaluate": "tsx packages/jobs/src/cli.ts evaluate",
     "metrics": "tsx packages/jobs/src/cli.ts metrics",
+    "weights": "tsx packages/jobs/src/cli.ts weights",
     "levels": "tsx packages/jobs/src/cli.ts levels"
   },
   "devDependencies": {

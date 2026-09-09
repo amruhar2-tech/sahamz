@@ -1333,7 +1333,7 @@ Base rate, always-up, always-down, seeded random, buy & hold.
 > Two fixtures had to be rewritten to dyadic values (`0.125`, `−0.03125`) so the
 > hand-computed expectations stay exact, the same trap `BACK-005` hit with `0.2`.
 
-**BACK-007** · Weight validation · `OPUS` · deps: BACK-005 · `BACKLOG`
+**BACK-007** · Weight validation · `OPUS` · deps: BACK-005 · `IN_PROGRESS`
 Test whether non-equal feature weights improve out-of-sample calibration.
 ✔ Produces `features-v2` **only if it wins out-of-sample** · v1 untouched · negative result documented in `DECISIONS.md` and kept.
 
