@@ -5,6 +5,7 @@ import {
   touchFrequency, TOUCH_CELLS,
   type AnalogueDay, type EndAboveFrequency, type OutcomeFrequencies, type TouchFrequency,
 } from './probability.js'
+import { wilsonInterval } from './wilson.js'
 import type { AdjustedBar } from './types.js'
 
 /**
@@ -312,5 +313,41 @@ describe('the flag on each cell is the audit trail back to the stored column', (
     const f = outcomeFrequencies(daysFrom(computeOutcomes(flat, 7), [0, 20, 40]), 7)
     expect(endAboveFrequency(f, 0)!.pHat).toBe(0)
     expect(touchFrequency(f, 0.05)!.pHat).toBe(0)
+  })
+})
+
+describe('every cell carries its interval, computed on n_eff (PROB-002)', () => {
+  const f = outcomeFrequencies(daysFrom(rowsFor(30), SPREAD), 30)
+
+  it('attaches a Wilson interval on nEff to every cell', () => {
+    for (const cell of [...f.touch, ...f.endAbove]) {
+      expect(cell.ci).not.toBeNull()
+      expect(cell.ci).toEqual(wilsonInterval(cell.pHat!, cell.nEff))
+    }
+  })
+
+  it('is never the interval computed on n', () => {
+    // n = 20, n_eff = 5 here, so the two differ substantially on every cell. A
+    // probability published with the n-interval would claim roughly twice the
+    // precision the evidence supports (METHODOLOGY.md §5.3).
+    expect(f.n).toBeGreaterThan(f.nEff)
+    for (const cell of [...f.touch, ...f.endAbove]) {
+      if (cell.pHat === 0 || cell.pHat === 1) continue    // both bounds pin to the edge
+      const onN = wilsonInterval(cell.pHat!, cell.n)
+      expect(cell.ci!.high - cell.ci!.low).toBeGreaterThan(onN.high - onN.low)
+    }
+  })
+
+  it('contains its own point estimate, on every cell', () => {
+    for (const cell of [...f.touch, ...f.endAbove]) {
+      expect(cell.ci!.low).toBeLessThanOrEqual(cell.pHat!)
+      expect(cell.ci!.high).toBeGreaterThanOrEqual(cell.pHat!)
+    }
+  })
+
+  it('reports no interval where there is no estimate', () => {
+    for (const cell of [...outcomeFrequencies([], 30).touch, ...outcomeFrequencies([], 30).endAbove]) {
+      expect(cell.ci).toBeNull()
+    }
   })
 })

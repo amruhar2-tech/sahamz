@@ -1,4 +1,5 @@
 import { episodeStatistics, type AnalogueOutcome, type EpisodeStatistics } from './episodes.js'
+import { episodeInterval, type Interval } from './wilson.js'
 
 /**
  * Outcome frequency over the whole horizon x target x metric surface (PROB-001).
@@ -98,6 +99,8 @@ export interface TouchFrequency extends EpisodeStatistics {
   readonly direction: Direction
   /** The stored flag this number was counted from. The audit trail back to the column. */
   readonly flag: keyof TouchFlags
+  /** 95% Wilson on `nEff` (PROB-002). `null` when there are no episodes. */
+  readonly ci: Interval | null
 }
 
 /** "Was it there at the end." Never assignable to `TouchFrequency`. */
@@ -107,6 +110,8 @@ export interface EndAboveFrequency extends EpisodeStatistics {
   readonly target: number
   readonly direction: Direction
   readonly flag: keyof EndAboveFlags
+  /** 95% Wilson on `nEff` (PROB-002). `null` when there are no episodes. */
+  readonly ci: Interval | null
 }
 
 export interface OutcomeFrequencies {
@@ -131,23 +136,33 @@ export interface OutcomeFrequencies {
 export function outcomeFrequencies(
   days: readonly AnalogueDay[], horizon: number,
 ): OutcomeFrequencies {
-  const touch = TOUCH_CELLS.map((cell): TouchFrequency => ({
-    metric: 'touch',
-    horizon,
-    target: cell.target,
-    direction: cell.direction,
-    flag: cell.flag,
-    ...episodeStatistics(touchOutcomes(days, cell.flag), horizon),
-  }))
+  const touch = TOUCH_CELLS.map((cell): TouchFrequency => {
+    const statistics = episodeStatistics(touchOutcomes(days, cell.flag), horizon)
+    return {
+      metric: 'touch',
+      horizon,
+      target: cell.target,
+      direction: cell.direction,
+      flag: cell.flag,
+      ...statistics,
+      // The ONE place in the product an interval is constructed. `episodeInterval`
+      // takes no sample size — it reads `nEff` itself — so `n` has nowhere to get in.
+      ci: episodeInterval(statistics),
+    }
+  })
 
-  const endAbove = END_ABOVE_CELLS.map((cell): EndAboveFrequency => ({
-    metric: 'end_above',
-    horizon,
-    target: cell.target,
-    direction: cell.direction,
-    flag: cell.flag,
-    ...episodeStatistics(endAboveOutcomes(days, cell.flag), horizon),
-  }))
+  const endAbove = END_ABOVE_CELLS.map((cell): EndAboveFrequency => {
+    const statistics = episodeStatistics(endAboveOutcomes(days, cell.flag), horizon)
+    return {
+      metric: 'end_above',
+      horizon,
+      target: cell.target,
+      direction: cell.direction,
+      flag: cell.flag,
+      ...statistics,
+      ci: episodeInterval(statistics),
+    }
+  })
 
   const stats = episodeStatistics(days.map(toBareDay), horizon)
   const frequencies: OutcomeFrequencies = { horizon, n: stats.n, nEff: stats.nEff, touch, endAbove }

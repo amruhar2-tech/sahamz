@@ -81,13 +81,15 @@ real work, not decorating.
 threshold is now **proportional** to price. Found only by running the engine on real
 data — the absolute form produced a WDC "level" spanning 107% of its own price.
 
-**`PROB-001` closed 2026-09-09.** Outcome frequency now covers the whole surface:
-4 horizons × 9 cells, episode-weighted, `touch ≥ end_above` checked on every call and
-measured clean over 1,120 production pairs.
+**`PROB-001` and `PROB-002` closed 2026-09-09.** The surface is 4 horizons × 9 cells,
+episode-weighted, each cell carrying a 95% Wilson interval **on `n_eff`**, plus the
+direction score. Measured over 1,728 production cells: every interval contains its own
+`p̂`, and every one is wider than the same cell computed on `n` — mean 3.2×, max 52×.
 
-Next: **`PROB-002`** (`OPUS`), the Wilson interval, whose committed test vectors include
-the **wrong** answer computed on `n` so a regression toward it fails loudly
-(`METHODOLOGY.md §5.3`).
+Next: **`PROB-003`**, the evidence gates. Below `n_eff = 10` the probability and the
+score must be **absent from the payload** — not `null`, not hidden with CSS
+(`METHODOLOGY.md §7`: suppression is not a styling state). Then `PROB-004`, base rate
+and edge.
 
 What already exists and should not be rebuilt:
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
@@ -96,8 +98,18 @@ What already exists and should not be rebuilt:
 - `packages/core/src/probability.ts` owns the surface. `outcomeFrequencies(days, H)`
   returns `{ n, nEff, touch[], endAbove[] }` — **two arrays, two cell types, no merged
   `probability` field**, and `flag` is `keyof TouchFlags` so serving a touch cell from an
-  ending flag does not compile. `PROB-002` adds the interval **on `nEff`** to each cell;
-  it does not restructure this.
+  ending flag does not compile. Every cell carries `ci`.
+- **`episodeInterval` takes no sample-size parameter** — it reads `nEff` off the
+  statistics, so `n` has nowhere to get in — and the product constructs an interval in
+  exactly one place, inside `outcomeFrequencies`. Do not add a second call site.
+- **`z = 1.96` exactly**, not 1.959964. `METHODOLOGY.md §5.3` pins it and the doc's two
+  printed intervals only reproduce at 1.96.
+- `wilsonInterval` snaps its bounds into `[0,1]` and around `p̂`, by at most an ulp,
+  because in doubles the interval can otherwise **exclude its own point estimate**
+  (`high = 0.9999999999999999` at `p̂ = 1, n = 21`). Anything past 1e-9 is refused, not
+  clamped. So `low ≤ p̂ ≤ high` holds without a tolerance — rely on it.
+- **`n_eff < 10` is not gated anywhere yet.** `directionScore` still returns a number at
+  `n_eff = 3`. That is `PROB-003`'s job and it belongs in exactly one place.
 - Every cell of one horizon carries the same `n` and `n_eff` — episodes depend on the
   dates and `H`, never on the outcome. That is asserted, and it is why one interval
   formula applies uniformly across the surface.

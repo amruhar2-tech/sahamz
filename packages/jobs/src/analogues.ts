@@ -1,8 +1,9 @@
 import type pg from 'pg'
 import {
-  FEATURE_KEYS, HORIZONS, findAnalogues, outcomeFrequencies, toFeatureVector,
+  DIRECTION_SCORE_HORIZON, FEATURE_KEYS, HORIZONS, directionScoreFor, findAnalogues,
+  outcomeFrequencies, toFeatureVector,
   type AnalogueDay, type AnalogueSearchResult, type Candidate, type EndAboveFlags,
-  type FeatureVector, type OutcomeFrequencies, type TouchFlags,
+  type FeatureVector, type Interval, type OutcomeFrequencies, type TouchFlags,
 } from '@sahamz/core'
 import { FEATURE_VERSION } from './compute.js'
 
@@ -156,6 +157,12 @@ export async function searchAnalogueSurface(
 
 const pct = (v: number | null): string => (v === null ? '   -  ' : `${(v * 100).toFixed(1)}%`.padStart(6))
 const target = (v: number): string => `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}%`
+/**
+ * A probability is never printed without its interval — `README.md` rule 2, and the
+ * reason `PROB-002` exists. There is no format here that omits it.
+ */
+const ci = (interval: Interval | null): string =>
+  interval === null ? 'no interval — no episodes' : `95% CI ${pct(interval.low)}–${pct(interval.high)}`
 
 /**
  * The frequency block for one horizon.
@@ -175,13 +182,19 @@ function formatFrequencies(frequencies: OutcomeFrequencies): string[] {
   }
   lines.push('    touch — reached the target at any point in the window')
   for (const cell of frequencies.touch) {
-    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.pHat)}` +
+    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.pHat)}  ${ci(cell.ci)}` +
                `   (${pct(cell.pHatDayWeighted).trim()} day-weighted — not used)   ${cell.flag}`)
   }
   lines.push('    end_above — finished at or beyond the target on the closing bar')
   for (const cell of frequencies.endAbove) {
-    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.pHat)}` +
+    lines.push(`      ${target(cell.target).padStart(4)}  p̂ ${pct(cell.pHat)}  ${ci(cell.ci)}` +
                `   (${pct(cell.pHatDayWeighted).trim()} day-weighted — not used)   ${cell.flag}`)
+  }
+  if (frequencies.horizon === DIRECTION_SCORE_HORIZON) {
+    // §6 defines the score on the 30-bar horizon only, so it is printed only there
+    // rather than four times with three of them meaning nothing.
+    lines.push(`    direction score ${directionScoreFor(frequencies)} / 100` +
+               `  — end_up0 at H=${DIRECTION_SCORE_HORIZON}, shrunk by n_eff ${frequencies.nEff}`)
   }
   return lines
 }

@@ -42,10 +42,10 @@ returns `n_eff` of 4).
 ## Order
 
 ```
-PROB-001 outcome frequency  ── DONE 2026-09-09
+PROB-001 outcome frequency          ── DONE 2026-09-09
         │
         ▼
-PROB-002 Wilson + direction score   ← OPUS. The one to slow down on.
+PROB-002 Wilson + direction score   ── DONE 2026-09-09  (OPUS)
         │
         ▼
 PROB-003 evidence gates             ← suppression, not styling
