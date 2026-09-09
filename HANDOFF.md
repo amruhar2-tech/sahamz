@@ -164,9 +164,38 @@ The mapping from `(metric, target)` to a stored flag was re-derived independentl
 so always answering "no" scores about 64%. `METHODOLOGY.md §10` scores **calibration**,
 which is `BACK-005`'s Brier, ECE and calibration curve.
 
-Next: **`BACK-005`** (`SONNET`), metrics — every one verified against a hand-computed
-small example. Then `BACK-006` benchmarks, `BACK-007` weight validation (`OPUS`),
-`BACK-008` stability, then **`G3`**.
+✅ **`BACK-005` closed 2026-09-09 — the calibration curve exists.** 37 `backtest_metrics`
+rows for run 2. **Brier 0.1987, ECE 0.0295** overall.
+
+⚠ **Three findings that `G3` turns on, and none of them is a reason to tune anything:**
+
+1. **Monotone overconfidence.** The model is honest where it says "unlikely" (+1.6pp at
+   the 0–10% band) and increasingly overstates as it grows confident (**−12.3pp at
+   90–100%**, where it says 93% and is right 81%). **The product's most confident claims
+   are its least trustworthy ones** — a `UI-*` and `PERF-*` requirement, not a footnote.
+2. **Calibration degrades monotonically with the horizon**: mean ECE 0.0456 / 0.0629 /
+   0.0837 / **0.1069** at H=7/14/30/60. H=30 is the horizon the direction score is
+   defined on.
+3. **Pooling flatters.** The pooled ECE of 0.0295 is better than **34 of the 36 cells**
+   (median 0.0769). `formatMetrics` prints the per-cell distribution beside it so the
+   pooled figure cannot be quoted alone.
+
+⚠ **The realised frequencies are strictly increasing across the curve, and that is NOT
+evidence of skill.** The curve pools 36 cells with very different base rates; a model
+predicting each cell's base rate and nothing else would produce the same monotone shape.
+What tests the conditioning is edge, and edge is **−0.30pp**.
+
+⚠ **`edge_ci_low`/`edge_ci_high` are `NULL` on purpose — an escalation for the planner.**
+An interval around the mean edge needs the unit of independence for overlapping backtest
+windows, and treating 423,657 rows as independent would be the `n` vs `n_eff` error one
+level up. Nothing was invented to fill the column. `BACK-008` needs the same answer.
+
+Next: **`BACK-006`** (`SONNET`), benchmarks — base rate, always-up, always-down, seeded
+random, buy & hold, all on identical prediction dates, with **the base rate as the stated
+bar, not 50%**. Then `BACK-007` (`OPUS`), `BACK-008`, then **`G3`**.
+
+**`outcomes.fwd_return_ta` is the column `BACK-006`'s buy & hold needs** — `actual_return`
+on `prediction_outcomes` is split-adjusted on purpose (see `BACK-003`).
 
 ⚠ **Nothing can be stored until `BACK-004`.** `predictions.base_rate` is `NOT NULL` and
 the only honest filling is the point-in-time base rate `BACK-004` owns; the alternatives
@@ -208,6 +237,10 @@ What already exists and should not be rebuilt:
   and both `findAnalogues` and `pointInTimeBaseRates` call it. That is what makes edge's
   numerator and denominator the same population (`METHODOLOGY.md §10`, "the same eligible
   history"). Do not re-filter in either caller.
+- ⚠ **The SSH tunnel drops silently and often.** A long job then dies with `ECONNRESET`
+  or `ECONNREFUSED` mid-run, and `ssh -f -N -L …` reports success while the forward is
+  dead. Use `ssh -o ExitOnForwardFailure=yes -f -N -L 5433:127.0.0.1:5433 vps5` and probe
+  with a one-row query before starting anything long.
 - **Two base rates now exist on purpose.** Display reads the all-history `base_rates` view;
   the backtest computes over the eligible pool at `t` and is forbidden the view three ways
   — no connection, a runtime guard, and `test/base-rates.test.ts`. `/methodology` will

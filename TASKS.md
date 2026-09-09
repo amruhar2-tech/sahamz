@@ -16,12 +16,12 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 8 | **4** | **G3** |
+| 5 Backtest | 8 | **5** | **G3** |
 | 6 API + UI | 14 | 0 | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **72** | **36** | |
+| **Total** | **72** | **37** | |
 
 ---
 
@@ -1159,9 +1159,102 @@ All four tests from `METHODOLOGY.md §9`.
 > all 423,657 rows, unnesting `analogue_dates` and joining `outcomes.end_date`:
 > **0 rows contain an analogue whose outcome window had not closed.**
 
-**BACK-005** · Metrics · `SONNET` · deps: BACK-003 · `BACKLOG`
+**BACK-005** · Metrics · `SONNET` · deps: BACK-003 · `DONE`
 Accuracy, precision, recall, Brier, ECE, calibration bins.
 ✔ Each verified against a hand-computed small example.
+> **Closed 2026-09-09.** `packages/core/src/metrics.ts`, `packages/jobs/src/metrics-job.ts`,
+> `npm run metrics`. 33 new tests (648 total). **37 `backtest_metrics` rows stored** for
+> run 2 — one pooled, 36 cells.
+>
+> **Every metric is asserted with `toBe`, not `toBeCloseTo`.** Every fixture probability is
+> exact in binary — 0.25, 0.5, 0.75, 0.4375 — so every expected value is exact and the
+> arithmetic is written out above each assertion. A tolerance is where an
+> off-by-a-definition error hides. One fixture had to be rewritten for this: `0.2` is not
+> representable, and a "perfectly calibrated" example built on it returned an ECE of
+> 2.8e-17 rather than 0.
+>
+> ⚠ **THE CALIBRATION CURVE — 421,659 predictions. This is what `G3` is for.**
+>
+> | predicted band | n | predicted | realised | gap |
+> |---|---|---|---|---|
+> | 0–10% | 40,564 | 5.5% | 7.2% | **+1.6pp** |
+> | 10–20% | 58,188 | 15.2% | 15.6% | +0.5pp |
+> | 20–30% | 66,367 | 25.0% | 24.4% | −0.6pp |
+> | 30–40% | 66,042 | 35.0% | 33.9% | −1.1pp |
+> | 40–50% | 62,444 | 44.9% | 42.6% | −2.3pp |
+> | 50–60% | 53,641 | 54.8% | 50.5% | −4.3pp |
+> | 60–70% | 38,756 | 64.7% | 57.4% | −7.3pp |
+> | 70–80% | 22,935 | 74.5% | 64.8% | −9.7pp |
+> | 80–90% | 10,301 | 84.1% | 72.2% | −11.9pp |
+> | 90–100% | 2,421 | 93.2% | 80.9% | **−12.3pp** |
+>
+> **Monotone overconfidence.** The model is honest where it says "unlikely" and
+> increasingly overstates as it grows confident — the exact shape `METHODOLOGY.md §10`
+> names as dangerous, in a milder form: it says 93% and is right 81%. **The product's most
+> confident claims are its least trustworthy ones**, and that is a `UI-*` and `PERF-*`
+> requirement, not just a statistic. Overall **Brier 0.1987, ECE 0.0295**.
+>
+> **The realised frequencies are strictly increasing** — 7.2 < 15.6 < 24.4 < 33.9 < 42.6 <
+> 50.5 < 57.4 < 64.8 < 72.2 < 80.9 — so the ranking is right even where the level is not.
+> ⚠ **That is NOT evidence of skill and must not be reported as such.** The curve pools 36
+> cells whose base rates differ enormously; a model that predicted each cell's base rate
+> and nothing else would produce a monotone pooled curve with no conditioning at all. What
+> says whether the conditioning adds anything is edge, and edge is **−0.30pp**.
+>
+> ⚠ **CALIBRATION DEGRADES MONOTONICALLY WITH THE HORIZON.** The clearest structure in the
+> result:
+>
+> | horizon | mean ECE over its 9 cells |
+> |---|---|
+> | 7 | **0.0456** |
+> | 14 | 0.0629 |
+> | 30 | 0.0837 |
+> | 60 | **0.1069** |
+>
+> Best cell `H=7 end_above −10%` at 0.0204; worst `H=60 end_above 0%` at **0.1384** —
+> nearly 7× the best. The 30- and 60-bar horizons are where the product is least honest,
+> and `H=30` is the horizon the direction score is defined on (`§6`).
+>
+> ⚠ **POOLING FLATTERS, AND THE REPORT SAYS SO.** The pooled ECE of **0.0295 is better than
+> 34 of the 36 cells** (median cell 0.0769, worst 0.1384) — opposite biases cancel.
+> `METHODOLOGY.md §11.4` warns against quoting the best cell; this is the same error from
+> the other direction, and `formatMetrics` prints the per-cell distribution beside the
+> pooled figure so neither can be quoted alone.
+>
+> **The "decile" ambiguity was measured, not argued.** §10 does not say whether a decile is
+> a tenth of the probability RANGE or of the SAMPLE. Equal width was implemented, because
+> that is what §10's ECE formula is defined over and what a reader of the curve means. It
+> turns out not to matter: ECE is **0.0295 under every scheme tested** — equal-width and
+> equal-count, at 5, 10, 20 and 50 bins — moving only to 0.0297 at 50 equal-count bins.
+> The reason is visible in the aggregate: mean predicted **38.25%** against realised
+> **35.75%**, a near-global **+2.50pp** overstatement that no partition can hide.
+>
+> ⚠ **`edge_ci_low` / `edge_ci_high` ARE DELIBERATELY `NULL`, AND THIS IS AN ESCALATION.**
+> `mean_edge` is a plain mean and is written. An interval around it requires deciding how
+> many INDEPENDENT observations a backtest contains — and prediction dates are 5 trading
+> bars apart while horizons run to 60, so consecutive predictions share up to 55/60 of
+> their outcome window, and the 9 cells of one date come from one analogue set. **Treating
+> 423,657 rows as independent would produce an interval roughly an order of magnitude too
+> narrow: the `n` versus `n_eff` error this project has already caught twice, one level
+> up.** `ADR-007`'s rule (new episode when the gap exceeds `H`) yields ONE episode per
+> ticker per horizon on a uniform 5-bar grid, which may be right but is a methodology
+> decision, not an implementer's (`AI_DEVELOPMENT.md §4.10`). **No interval was invented to
+> fill the column.** §10's requirement that edge carry an interval is already met at the
+> prediction level (`PROB-004`); what is open is the interval around their mean, and
+> `BACK-008` needs the same answer per ticker and per era.
+>
+> **Accuracy is 68.8% and is never printed without the number that kills it.** The realised
+> frequency is 35.8%, so "always say no" scores **64.2%**. Precision 57.5%, recall 48.8%.
+> A dedicated test builds two models with *identical* accuracy and classification tables —
+> one perfectly calibrated, one overstating by 18.75pp — and shows ECE and Brier telling
+> them apart while nothing in the accuracy family can.
+>
+> **`backtest_metrics` is DELETE-then-INSERT, unlike `predictions`.** The distinction is
+> deliberate: predictions are evidence about the model and are append-only (`§5`), while
+> metrics are DERIVED and recomputable from them at any time, so a stale row is a stale
+> row. That is also why this job has no `--rehearse`. The delete is scoped to
+> `scope = 'overall'`, so `BACK-008`'s per-ticker and per-era rows survive a recomputation.
+> `baseline_*` left `NULL` for `BACK-006`.
 
 **BACK-006** · Benchmarks · `SONNET` · deps: BACK-005 · `BACKLOG`
 Base rate, always-up, always-down, seeded random, buy & hold.

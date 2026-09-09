@@ -9,6 +9,7 @@ import { formatAnalogues, formatSurface, searchAnalogues, searchAnalogueSurface 
 import { computeLevels, formatLevels } from './levels-job.js'
 import { formatBacktest, runBacktest, POINT_IN_TIME_BASE_RATES } from './backtest.js'
 import { formatEvaluation, runEvaluation, type EvaluateMode } from './evaluate.js'
+import { formatMetrics, runMetrics } from './metrics-job.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -270,6 +271,34 @@ async function main(): Promise<void> {
       return
     }
 
+    if (command === 'metrics') {
+      const get = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+      const runArg = get('run')
+      const store = args.includes('--store')
+      if (!store && !args.includes('--dry-run')) {
+        // No --rehearse here, unlike backtest and evaluate: backtest_metrics is DERIVED
+        // and recomputable from predictions + prediction_outcomes, so a wrong row is a
+        // stale row rather than lost evidence (DATA_MODEL.md §5 vs §6).
+        console.error('metrics: pass --dry-run or --store. backtest_metrics is derived and ' +
+          'recomputable, so storing replaces this run\'s overall rows rather than appending.')
+        process.exitCode = 1
+        return
+      }
+      const runId = runArg !== undefined ? Number(runArg) : (await pool.query<{ id: number }>(
+        `SELECT id FROM backtest_runs WHERE status='COMPLETED' ORDER BY id DESC LIMIT 1`)).rows[0]?.id
+      if (runId === undefined) {
+        console.error('metrics: no COMPLETED backtest run to score. Run `npm run backtest -- --store`.')
+        process.exitCode = 1
+        return
+      }
+      const summary = await runMetrics(pool, {
+        runId, mode: store ? 'store' : 'dry-run', log: (m) => { console.log(m) },
+      })
+      console.log('')
+      console.log(formatMetrics(summary))
+      return
+    }
+
     if (command === 'levels') {
       const tickerArg = args.find((a) => a.startsWith('--tickers='))
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
@@ -284,7 +313,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | evaluate --dry-run|--rehearse|--store [--run=N] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

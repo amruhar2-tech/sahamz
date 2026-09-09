@@ -19,8 +19,9 @@ episode clustering, outcome frequency, Wilson intervals on `n_eff`, the directio
 the evidence gates and edge vs base rate — **plus the walk-forward harness** (`BACK-001`),
 its leakage suite (`BACK-002`) and the point-in-time base rate the backtest measures edge
 against (`BACK-004`) and the evaluation of what actually happened (`BACK-003`). What is
-still missing from Phase 5 is the scoring: calibration, Brier, ECE, benchmarks and
-stability. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
+still missing from Phase 5 is the comparison: benchmarks, weight validation and
+stability. The calibration curve exists and it says the model is **honest at low
+probabilities and overconfident at high ones** — see `BACK-005` in [TASKS.md](TASKS.md). There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and the backtest
 that tests whether any of it beats a base rate is Phase 5.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
@@ -98,13 +99,14 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 615 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 648 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers
 npm run backtest -- --dry-run                        # walk-forward, ~6 min, writes nothing
 npm run backtest -- --rehearse                       # real inserts, all rolled back, ~15 min
 npm run evaluate -- --dry-run                        # score stored predictions, writes nothing
+npm run metrics -- --dry-run                         # calibration curve, Brier, ECE
 ```
 
 `npm run dev` is wired in `package.json` but has nothing to start: `packages/web` holds

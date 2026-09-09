@@ -28,6 +28,7 @@
     "analogues": "tsx packages/jobs/src/cli.ts analogues",
     "backtest": "tsx packages/jobs/src/cli.ts backtest",
     "evaluate": "tsx packages/jobs/src/cli.ts evaluate",
+    "metrics": "tsx packages/jobs/src/cli.ts metrics",
     "levels": "tsx packages/jobs/src/cli.ts levels"
   },
   "devDependencies": {
