@@ -12,7 +12,7 @@ at any time, and should rather than guess.
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
 | 0 Foundation | 9 | **9** | — |
-| 1 Data | 9 | **8** | **G1 ✔** |
+| 1 Data | 10 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **1** | — |
@@ -21,7 +21,7 @@ at any time, and should rather than guess.
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **73** | **29** | |
+| **Total** | **72** | **29** | |
 
 ---
 

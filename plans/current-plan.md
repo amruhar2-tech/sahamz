@@ -1,111 +1,94 @@
-# Current Plan — Milestone 1: Foundation + Trustworthy Data
+# Current Plan — Milestone 3: Probability
 
-**Status** Ready to start · **Tasks** FOUND-001…008, DATA-001…008 · **Gate** G1
-**Primary model** Sonnet, except `DATA-004` (**Opus**)
+**Status** In flight · **Tasks** `PROB-001` … `PROB-004` · **Gate** none of its own; feeds **G3**
+**Primary model** Sonnet, except `PROB-002` (**Opus**)
+
+> Milestone 1 (Foundation + Data, `FOUND-*` / `DATA-*`, gate G1) is archived unmodified
+> in [completed/milestone-1-foundation-and-data.md](completed/milestone-1-foundation-and-data.md).
+> Milestone 2 (Indicators + Similarity, `IND-*` / `HIST-*`, gate G2) was planned and
+> closed inside `TASKS.md` and never had a file here. Both gates passed 2026-09-09.
 
 ---
 
 ## Objective
 
-Get 12 US tickers of fully validated, correctly adjusted daily history into Postgres,
-with an independent reconciliation proving the data is right — and nothing else.
+Turn the analogue set into a **published probability** — a number with its horizon, its
+effective sample size, its confidence interval, and the base rate it should be compared
+against. Nothing more. No backtest, no API, no UI.
 
-No indicators. No probabilities. No UI. Those come after G1, and they are worthless
-before it. Every statistic this product will ever publish rests on this milestone being
-correct, and a data error found in Phase 5 means every result computed since Phase 2 is
-suspect.
+At the end of this milestone the product can say, in full:
 
----
+> *64% to touch +5% within 30 trading days · 187 similar days · 41 independent episodes ·
+> 95% CI 48,7–76,9% · base rate 51%, edge +13pp*
 
-## Why data before anything else
-
-The temptation is to build the dashboard first because it is visible and satisfying.
-Resist it. A beautiful chart displaying statistically questionable nonsense is still
-nonsense, just with better typography.
-
-There is also a practical reason: an adjustment bug found now costs a re-ingest. Found
-after the backtest, it costs a re-ingest *plus* every downstream computation *plus* the
-loss of confidence in results already reviewed.
+and can say nothing at all when the evidence does not support it.
 
 ---
 
-## Prerequisite — done
+## Why the interval is the milestone, not the probability
 
-Tiingo token is provisioned and stored in `/home/amruhar2/PROJECT/sahamz/.env`
-(mode 600, gitignored, not tracked). **Verified working 2026-09-08.**
+`PROB-001` already computes `p̂` on the whole surface. A point estimate on its own is
+the easy half and the dishonest half: `64%` reads as knowledge regardless of whether it
+came from 41 episodes or 3. Everything that makes it a *claim* rather than a number is
+in the three tasks that follow it.
 
-Nothing in Phase 0 needs it — `FOUND-008` provides a mock provider and all of Phase 0
-runs offline. `DATA-001` is the first task that reads it.
-
-### What the universe actually contains (measured 2026-09-08, not estimated)
-
-| Ticker | Bars | First bar | Splits | Divs | Eligible analogues |
-|---|---|---|---|---|---|
-| INTC | 11,713 | 1980-03-17 | 8 | 128 | 11,183 |
-| AAPL | 11,523 | 1980-12-12 | 5 | 90 | 10,993 |
-| AMD | 10,952 | 1983-03-21 | 2 | 1 | 10,422 |
-| MSFT | 10,199 | 1986-03-13 | 9 | 91 | 9,669 |
-| WDC | 9,995 | 1987-01-02 | 2 | 36 | 9,465 |
-| AMZN | 7,373 | 1997-05-15 | 4 | 0 | 6,843 |
-| NVDA | 6,948 | 1999-01-22 | 6 | 55 | 6,418 |
-| GOOGL | 5,547 | 2004-08-19 | 1 | 11 | 5,017 |
-| AVGO | 4,297 | 2009-08-06 | 1 | 63 | 3,767 |
-| TSLA | 4,072 | 2010-06-29 | 2 | 0 | 3,542 |
-| META | 3,595 | 2012-05-18 | 0 | 10 | 3,065 |
-| **PLTR** | **1,490** | **2020-09-30** | 0 | 0 | **960** |
-
-**87,704 bars total, ~22 MB.** Trivial for Postgres — no partitioning, no archival tier.
-History is deeper than Tiingo advertises: AAPL and INTC reach back to 1980, 46 years.
-
-Two useful consequences:
-
-- **AMZN and TSLA pay no dividends**, so for them `split_adj` and `total_adj` must be
-  *identical*. That is a free, exact assertion for `DATA-004` — use it.
-- **PLTR is the outlier** and will honestly produce weaker evidence. Expect it to hit
-  the `Bukti terbatas` badge often. Let it.
+This is also why `PROB-002` is the only Opus task here. Wilson at small `n` is where a
+naive implementation silently produces nonsense — and small `n` is not our edge case, it
+is our normal regime (`METHODOLOGY.md §4`: expect `n` in the 40–250 range, and PLTR
+returns `n_eff` of 4).
 
 ---
 
 ## Order
 
 ```
-FOUND-001 scaffold
-   ├─ 002 docker+postgres ─ 003 migrations ─┐
-   ├─ 004 config                            │
-   ├─ 005 core purity guard                 │
-   ├─ 006 design+language greps             │
-   └─ 008 mock provider ────────────────────┤
-                                            ▼
-                                   007 CI (needs all)
-                                            │
-      DATA-001 tiingo ── 002 row validation ─┴─ 003 anomalies
-                              │
-                              ▼
-                     004 ADJUSTMENT  ← OPUS. The critical path.
-                              │
-                    005 ingestion pipeline
-                              │
-              006 calendar ────┴──── 007 reconciliation
-                              │
-                     008 backfill 12 tickers → G1
+PROB-001 outcome frequency  ── DONE 2026-09-09
+        │
+        ▼
+PROB-002 Wilson + direction score   ← OPUS. The one to slow down on.
+        │
+        ▼
+PROB-003 evidence gates             ← suppression, not styling
+                                          │
+IND-004 (done) ──── PROB-004 base rate + edge ──┘
 ```
 
-Phase 0 tasks 002/004/005/006/008 are independent of each other and can be done in any
-order. `DATA-004` is the one to slow down on.
+`PROB-004` depends on `IND-004`, not on `PROB-002`, so it can be done at any point. It is
+placed last because `edge` is only meaningful next to a probability that already carries
+its interval.
+
+---
+
+## What each task must not do
+
+**`PROB-002`** — the interval is computed on `n_eff`, never on `n`. `METHODOLOGY.md §5.3`
+prints both intervals for the same data, and **the wrong one is a committed test vector**
+so that a regression toward it fails loudly instead of quietly narrowing every claim in
+the product. Do not "fix" that vector when it looks redundant; it is the point.
+
+**`PROB-003`** — below `n_eff = 10`, the probability and the score **do not reach the
+payload**. Not `null`, not hidden with CSS, not greyed out. `METHODOLOGY.md §7` says
+suppression is not a styling state, and a field that is merely hidden is a field the next
+consumer will render.
+
+**`PROB-004`** — the `base_rates` view is computed over all history and is therefore
+fine for display and **a leak inside a backtest** (`DATA_MODEL.md §8`). `BACK-004` will
+assert the backtest never reads it. Do not reach for it from anything that walks forward.
 
 ---
 
 ## Definition of done for this milestone
 
-- `docker compose up -d db` → migrate → ingest → 12 tickers of full history, all `OK`
-- Re-running ingestion changes **zero** rows, proven by checksum
-- All seven golden splits verified: `sa_close` continuous, `close` discontinuous
-- Adjustment factor continuity holds to 1e-9 across every ticker's full history
-- Yahoo reconciliation run; divergences either zero or individually explained in the log
-- Zero unacknowledged blocking quality flags
-- CI green with **no API key present** (mock provider)
-- A deliberately planted design-system violation fails CI
-- A deliberately planted bad OHLC row is quarantined, not stored
+- Wilson matches a published reference table, and `n_eff = 0`, `p̂ = 0` and `p̂ = 1` are
+  each tested rather than assumed to behave
+- The `n = 187` interval from `METHODOLOGY.md §5.3` is committed as the **wrong** answer
+  and a test asserts the product does not produce it
+- Direction score reproduces the worked example exactly: `(0.64, 41) → 59`
+- `n_eff = 0 → 50`, and the score is reversible: given a score and `n_eff`, recover `p_up`
+- A payload with `n_eff < 10` has no probability key and no score key at all
+- `base_rates` refreshes after `npm run compute`, and `edge = p̂ − base_rate` carries its
+  own interval
+- Everything runs against production, and the numbers are reported whatever they say
 
 ---
 
@@ -113,39 +96,23 @@ order. `DATA-004` is the one to slow down on.
 
 | Risk | Why it matters | Mitigation |
 |---|---|---|
-| **Adjustment bug** | Silent. Poisons every downstream number. Charts still look fine. | `DATA-004` is Opus; five assertions; seven golden splits; the no-op-on-rerun test |
-| **Yahoo endpoint changes** | It is undocumented and unstable | Reconciliation degrades to `SKIPPED`, never a false pass. It cannot block ingestion. |
-| **PLTR has a thin analogue pool** | **Measured:** 1,490 bars from 2020-09-30 → only ~960 eligible candidates vs 5,000–11,000 for the rest | Not a blocker. PLTR will legitimately show smaller `n_eff` and wider intervals — that is the product working. **Do not lower the similarity threshold for PLTR to manufacture samples.** |
-| **Golden split dates wrong in the docs** | Fixtures built on a wrong date prove nothing | **Resolved 2026-09-08** — all 8 fixtures verified against live Tiingo data, including AAPL's non-integer `7.000007` factor |
-| **Over-eager quarantine** | Real 20%+ earnings moves are normal for NVDA and TSLA | Only >40% with `splitFactor=1` blocks; 20–40% flags for acknowledgement |
+| **Wilson computed on `n`** | Every interval in the product too narrow by ~√H. Output looks *better*, which is why it survives review. | `PROB-002` is Opus; the wrong answer is a committed vector; `n_eff` is the only sample size the cell exposes |
+| **Suppression implemented as styling** | The number reaches the DOM, the API, and any future consumer | `PROB-003` asserts on the payload, not the render |
+| **`edge` quietly dropped because it is unflattering** | The single most serious failure available to this project (`ADR-012`) | It has a column, an API field, a UI slot and `PERF-003`. Dropping it takes four deliberate deletions |
+| **Small-`n` cells look impressive** | 4 horizons × 4 targets × 12 tickers = 192 cells; some will look excellent by chance (`METHODOLOGY.md §11.4`) | Calibration across all cells, not the best cell, is the scoreboard — and that is `BACK-*`, not this milestone |
 
 ---
 
 ## Explicitly not in this milestone
 
-Indicators · features · similarity · probability · backtest · API · any UI · deployment.
-Do not start them. Do not scaffold them "while you're there". `TASKS.md` lists them and
-they are all `BACKLOG` for a reason.
-
----
-
-## Notes for the implementer
-
-- Read `docs/DATA_INTEGRITY.md` and `docs/DATA_MODEL.md` in full before `DATA-001`.
-  Skim the rest.
-- `packages/core` stays pure. No `pg`, no `fetch`, no `Date.now()`. `FOUND-005` enforces it.
-- Fixtures must be **real recorded provider responses**. Never hand-written numbers that
-  look plausible — a fixture that lies is worse than no fixture.
-- When a validation rule rejects a row, **quarantine it with the raw payload**. Do not
-  repair it, do not skip it silently, do not log-and-continue.
-- If the adjustment assertions fail on real data, **stop and escalate.** Do not loosen
-  the tolerance to make them pass. The tolerance is 1e-9 because the arithmetic is exact;
-  a failure means the derivation is wrong, not that the threshold is strict.
+Walk-forward harness · leakage suite for the backtest · calibration · benchmarks · any
+API endpoint · any UI · deployment. `TASKS.md` lists them and they are `BACKLOG`.
 
 ---
 
 ## Next milestone (do not start yet)
 
-Phase 2 (indicators, `IND-001` **Opus** — Wilder's smoothing is the trap) and Phase 3
-(similarity, three Opus tasks — point-in-time ranking and the `d + H < q` condition are
-where look-ahead leakage gets in). Plan those after G1 passes.
+Phase 5, **the backtest** — `BACK-001` and `BACK-002` are both Opus and `AI_DEVELOPMENT.md
+§3` calls `BACK-001` the highest-risk file in the repository. Gate **G3** follows it and
+is the gate that matters most: it is where the project finds out whether the central
+claim holds. If edge is ~0, that is a finding to publish, not a reason to tune.

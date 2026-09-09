@@ -4,14 +4,24 @@
 
 > "Ketika pasar pernah terlihat seperti ini, biasanya apa yang terjadi setelahnya?"
 
-Production: **https://sahamz.space** · Status: **planning complete, implementation not started**
+Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
+
+**Status: Phases 0–3 complete, gates G1 and G2 passed. Phase 4 (probability) in flight.**
+29 of 72 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
 ## What this repository currently contains
 
-Planning documents only. No application code yet. The documents below are the
-contract that implementation must follow.
+The planning documents below, which are the contract, **and the pipeline that implements
+Phases 0–3**: ingestion, adjustment, indicators, forward outcomes, similarity search,
+episode clustering and outcome frequency. There is **no API and no UI yet** — all of
+Phase 6 is `BACKLOG`.
+
+Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
+(1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo. See
+[HANDOFF.md](HANDOFF.md) for how to reach it — the database is behind an SSH tunnel and
+nothing works without it.
 
 **Read in this order.**
 
@@ -33,7 +43,8 @@ assignment, dependencies, and acceptance criteria. **Update it as you go — it 
 only place task status lives.**
 
 **Active work:** [plans/current-plan.md](plans/current-plan.md) holds the detail for the
-milestone in flight.
+milestone in flight. Finished milestones are archived unmodified in
+[plans/completed/](plans/completed/).
 
 Original inputs are archived unmodified in [docs/source/](docs/source/). They are historical
 context, not requirements — where they conflict with `docs/PRD.md`, **`docs/PRD.md` wins.**
@@ -73,15 +84,30 @@ means editing [docs/DECISIONS.md](docs/DECISIONS.md) first.
 
 ---
 
-## Getting started (once implementation begins)
+## Getting started
+
+Read [HANDOFF.md](HANDOFF.md) first — it carries the things that are not obvious, the
+tunnel included.
+
+```bash
+npm install
+npm run check:all                                    # typecheck, lint, 3 guards, 355 tests
+ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
+npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
+npm run levels                                       # historical levels, all OK tickers
+```
+
+`npm run dev` is wired in `package.json` but has nothing to start: `packages/web` holds
+only its design tokens and `packages/api` is empty until `API-001` and `UI-001`.
+
+From an empty database instead:
 
 ```bash
 cp .env.example .env      # TIINGO_API_TOKEN is already provisioned in .env (gitignored)
-docker compose up -d db
-npm install
-npm run db:migrate
-npm run ingest -- --full  # first backfill, ~15 requests
-npm run dev
+docker compose --env-file .env -f docker/compose.prod.yml up -d db
+npm run db:migrate && npm run seed:stocks
+npm run ingest -- --full  # first backfill; Tiingo free tier is 50 requests/hour
+npm run compute           # indicators, forward outcomes, features
 ```
 
 Not financial advice. This product describes what has happened before. It does not
