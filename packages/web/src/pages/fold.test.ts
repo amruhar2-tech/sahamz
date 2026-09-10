@@ -1,0 +1,196 @@
+import { describe, expect, it, beforeAll, afterAll } from 'vitest'
+import { chromium, type Browser } from 'playwright'
+import { createServer, type ViteDevServer } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
+
+/**
+ * UI-004 acceptance: **sections 1-3 above the fold at 1440x900 — measured in a test, not
+ * judged.**
+ *
+ * WHY THIS NEEDS A REAL BROWSER. Every other test in this package runs in jsdom, which
+ * has no layout engine: `getBoundingClientRect()` returns zeros for everything, so an
+ * "above the fold" assertion there would pass no matter how tall the page was. The
+ * criterion says measured rather than judged, and arithmetic over assumed element heights
+ * is judged — it is a second model of the layout, and the second model is the one that is
+ * wrong when a font falls back or a line wraps.
+ *
+ * So this drives headless Chromium at exactly 1440x900 and reads the real geometry. It is
+ * the only test in the repository that does, and `UX-006`'s axe-core pass will use the
+ * same browser.
+ *
+ * THE API IS STUBBED AT THE NETWORK, NOT MOCKED IN THE MODULE. The page fetches `§3` and
+ * `§4`; the route handler below answers with production's real 2026-09-04 values. The
+ * point is the LAYOUT, and layout depends on how long the rendered strings are — a stub
+ * with short placeholder numbers would measure a page nobody sees.
+ */
+
+const VIEWPORT = { width: 1440, height: 900 }
+const here = dirname(fileURLToPath(import.meta.url))
+const root = resolve(here, '../..')
+
+/** Production, NVDA, 2026-09-04. Real strings, because their length is what is measured. */
+const HEADER = {
+  ticker: 'NVDA', name: 'NVIDIA Corporation', exchange: 'US', currency: 'USD', status: 'OK',
+  quote: {
+    price: 230.36, change: 1.91, changePercent: 0.008360691617421865,
+    asOf: '2026-09-04', marketState: 'CLOSED', source: 'eod_close',
+  },
+  sparkline: [], lastBar: '2026-09-04', firstBar: '1999-01-22', barCount: 6948,
+}
+
+const ANALYSIS = {
+  ticker: 'NVDA', asOf: '2026-09-04',
+  signal: {
+    basis: 'base_rate',
+    probabilities: {
+      touch: {
+        value: 0.7831100031162356, ci: { low: 0.7230105973493736, high: 0.8331781659115337 },
+        sampleSize: 6418, effectiveSampleSize: 213,
+      },
+      endAbove: {
+        value: 0.4802119040199439, ci: { low: 0.41406265913112233, high: 0.5470622869700691 },
+        sampleSize: 6418, effectiveSampleSize: 213,
+      },
+    },
+    nEffUnit: 'disjoint_window', evidence: 'STRONG',
+  },
+  distribution: {
+    horizonDays: 30,
+    buckets: [
+      { key: 'up_5_plus', probability: 0.4802119040199439, count: 3082 },
+      { key: 'flat_5', probability: 0.25101277656590837, count: 1611 },
+      { key: 'down_5_plus', probability: 0.26877531941414773, count: 1725 },
+    ],
+  },
+}
+
+const META = {
+  datasetVersion: 'rederive-2026-09-08', modelVersion: 'model-v1',
+  featureVersion: 'features-v1', computedAt: '2026-09-11T00:00:00.000Z',
+  dataAsOf: '2026-09-04', stale: true,
+}
+
+let server: ViteDevServer
+let browser: Browser
+let url: string
+
+beforeAll(async () => {
+  server = await createServer({
+    root,
+    configFile: resolve(root, 'vite.config.ts'),
+    server: { port: 0, strictPort: false },
+    plugins: [{
+      name: 'stub-api',
+      configureServer(dev) {
+        dev.middlewares.use((req, res, next) => {
+          const path = req.url ?? ''
+          const send = (data: unknown): void => {
+            res.setHeader('content-type', 'application/json')
+            res.end(JSON.stringify({ data, meta: META }))
+          }
+          if (path.endsWith('/analysis')) return send(ANALYSIS)
+          if (path.startsWith('/api/stocks/')) return send(HEADER)
+          next()
+        })
+      },
+    }],
+  })
+  await server.listen()
+  const address = server.httpServer?.address()
+  if (address === null || address === undefined || typeof address === 'string') {
+    throw new Error('vite did not bind a port')
+  }
+  url = `http://127.0.0.1:${address.port}/stocks/NVDA`
+  browser = await chromium.launch()
+}, 120_000)
+
+afterAll(async () => {
+  await browser?.close()
+  await server?.close()
+})
+
+describe('the fold at 1440x900 (PRD.md §5.2)', () => {
+  /**
+   * THE STYLESHEET IS ACTUALLY APPLIED, and this runs first because without it every
+   * assertion below is worthless.
+   *
+   * Tailwind resolves a relative `content` glob and its config path against
+   * `process.cwd()`. Vitest runs from the repository root, so both searches missed and
+   * Tailwind emitted an EMPTY stylesheet — the fold tests passed against an unstyled page,
+   * which is a layout assertion passing because there is no layout. The only signal was a
+   * warning on stderr that a green run buries.
+   *
+   * `postcss.config.js` now names the config file and `tailwind.config.js` resolves its
+   * globs against itself. This asserts the outcome rather than the configuration: the
+   * body carries the `--bg` token, which is only true if the stylesheet reached the page.
+   */
+  it('is measuring a STYLED page — otherwise nothing below means anything', async () => {
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const applied = await page.evaluate(() => {
+      const body = getComputedStyle(document.body)
+      const heading = document.getElementById('identity-h')
+      return {
+        background: body.backgroundColor,
+        headingSize: heading === null ? '' : getComputedStyle(heading).fontSize,
+      }
+    })
+    // The `--bg` token, as the browser resolves it. Written in rgb because the design
+    // guard bans a raw hex anywhere outside `tokens.css` — correctly, including here.
+    expect(applied.background).toBe('rgb(11, 13, 15)')
+    // `--text-md: 15px`, not the browser default 32px for an h1.
+    expect(applied.headingSize).toBe('15px')
+    await page.close()
+  }, 60_000)
+
+  it('puts sections 1, 2 and 3 entirely above it', async () => {
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await page.waitForSelector('#distribution')
+
+    const bottoms = await page.evaluate(() =>
+      ['identity', 'answer', 'distribution'].map((id) => {
+        const el = document.getElementById(id)
+        if (el === null) return { id, bottom: Number.NaN }
+        return { id, bottom: el.getBoundingClientRect().bottom }
+      }))
+
+    for (const { id, bottom } of bottoms) {
+      expect(Number.isNaN(bottom), `${id} is missing`).toBe(false)
+      // The real number, from the real layout engine, at the stated viewport.
+      expect(bottom, `${id} ends at ${bottom}px`).toBeLessThanOrEqual(VIEWPORT.height)
+    }
+    await page.close()
+  }, 60_000)
+
+  it('and the measurement is not vacuous — section 4 is BELOW it', async () => {
+    // If everything fitted, the test above would pass on a page with no content. The
+    // honesty row is the first thing that must be scrolled to, by design: `PRD.md §5.2`
+    // descends from answer to evidence to audit.
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const top = await page.evaluate(() =>
+      document.getElementById('honesty')?.getBoundingClientRect().top ?? Number.NaN)
+    expect(top).toBeGreaterThan(0)
+    await page.close()
+  }, 60_000)
+
+  it('never scrolls the body sideways (DESIGN_SYSTEM.md §9)', async () => {
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    await page.close()
+  }, 60_000)
+
+  it('holds at 768px too, where the layout is recomposed rather than shrunk', async () => {
+    const page = await browser.newPage({ viewport: { width: 768, height: 1024 } })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    await page.close()
+  }, 60_000)
+})

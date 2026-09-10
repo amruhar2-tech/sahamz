@@ -39,8 +39,11 @@ describe('every route in the nav resolves, and every route resolves once', () =>
   })
 
   it('the stock detail route takes a ticker', () => {
+    // Real since `UI-004`: the heading is the ticker itself, in every state, so the
+    // document is never without one while two requests are in flight.
     at('/stocks/NVDA')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Detail saham')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('NVDA')
+    expect(screen.getByRole('status').textContent).toContain('Memuat')
   })
 
   it('the nav and the router read ONE list — a link cannot 404', () => {

@@ -1,4 +1,5 @@
 import type pg from 'pg'
+import { unknownTicker } from './errors.js'
 import {
   evidenceLevel, publishableBaseRates, FEATURE_VERSION,
   type BaseRateCandidate, type EndAboveFlags, type EvidenceLevel, type Interval,
@@ -301,6 +302,104 @@ function groupBy<T>(rows: readonly T[], key: (row: T) => number): Map<number, T[
   }
   return out
 }
+
+/**
+ * `GET /api/stocks/:ticker` (`API.md §3`) — "Identity, quote, latest indicators, data
+ * status. Cheap; feeds the header."
+ *
+ * IT WAS SPECIFIED AND NEVER BUILT. `API-001` … `API-007` register four routes and this
+ * is not one of them; `UI-004`'s section 1 is identity, price, quote badge and sparkline,
+ * and none of that is on `/analysis`. Found by building the detail page.
+ *
+ * The alternative was to have the detail page fetch `/api/stocks` and pick one row out of
+ * twelve — which computes twelve base rates over ~82,000 eligible rows to render a name
+ * and a price. This is one indexed lookup and 31 bars.
+ *
+ * LATEST INDICATORS ARE NOT HERE, deliberately. `§5` gives them their own endpoint and
+ * `API-005` built it; serving them twice would be two shapes for one row, and the
+ * technical drawer that wants them is a different part of the page from the header.
+ */
+export interface StockHeader {
+  readonly ticker: string
+  readonly name: string
+  readonly exchange: string
+  readonly currency: string
+  readonly status: string
+  readonly quote?: DashboardQuote
+  readonly sparkline: readonly number[]
+  /** The newest bar for THIS stock. `PRD.md §6` rule 4 reports staleness against it. */
+  readonly lastBar?: string
+  readonly firstBar?: string
+  readonly barCount: number
+}
+
+export async function stockHeader(pool: pg.Pool, ticker: string): Promise<StockHeader> {
+  const { rows: [stock] } = await pool.query<StockRow & {
+    firstBar: string | null; lastBar: string | null
+  }>(
+    `SELECT id, ticker, name, exchange, currency, status,
+            to_char(first_bar, 'YYYY-MM-DD') AS "firstBar",
+            to_char(last_bar,  'YYYY-MM-DD') AS "lastBar"
+       FROM stocks WHERE ticker = $1 AND active`, [ticker])
+  if (stock === undefined) throw unknownTicker(ticker)
+
+  const { rows: bars } = await pool.query<BarRow>(
+    `SELECT stock_id AS "stockId", to_char(date, 'YYYY-MM-DD') AS date,
+            sa_close::float8 AS "saClose", close::float8 AS "rawClose"
+       FROM (SELECT b.*, row_number() OVER (ORDER BY date DESC) AS rn
+               FROM price_bars b WHERE b.stock_id = $1) ranked
+      WHERE rn <= 31
+      ORDER BY date`, [stock.id])
+
+  const { rows: [counted] } = await pool.query<{ barCount: number }>(
+    `SELECT count(*)::int AS "barCount" FROM price_bars WHERE stock_id = $1`, [stock.id])
+  const barCount = counted?.barCount ?? 0
+
+  const quote = quoteOf(bars)
+  return {
+    ticker: stock.ticker,
+    name: stock.name,
+    exchange: stock.exchange,
+    // `character(3)` is space-padded in Postgres.
+    currency: stock.currency.trim(),
+    status: stock.status,
+    ...(quote === null ? {} : { quote }),
+    sparkline: bars.slice(-30).map((b) => b.saClose),
+    ...(stock.lastBar === null ? {} : { lastBar: stock.lastBar }),
+    ...(stock.firstBar === null ? {} : { firstBar: stock.firstBar }),
+    barCount,
+  }
+}
+
+export const STOCK_HEADER_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['ticker', 'name', 'exchange', 'currency', 'status', 'sparkline', 'barCount'],
+  properties: {
+    ticker: { type: 'string' }, name: { type: 'string' },
+    exchange: { type: 'string' }, currency: { type: 'string' },
+    status: { type: 'string' },
+    quote: {
+      type: 'object', additionalProperties: false,
+      required: ['price', 'change', 'changePercent', 'asOf', 'marketState', 'source'],
+      properties: {
+        price: { type: 'number' }, change: { type: 'number' },
+        changePercent: { type: 'number' }, asOf: { type: 'string' },
+        marketState: { type: 'string' }, source: { type: 'string' },
+      },
+    },
+    sparkline: { type: 'array', items: { type: 'number' } },
+    lastBar: { type: 'string' }, firstBar: { type: 'string' },
+    barCount: { type: 'integer' },
+  },
+} as const
+
+export const STOCK_HEADER_REQUEST_SCHEMA = {
+  params: {
+    type: 'object', required: ['ticker'],
+    properties: { ticker: { type: 'string', pattern: '^[A-Z]{1,6}$' } },
+  },
+} as const
 
 /**
  * The response schema for `GET /api/stocks`.

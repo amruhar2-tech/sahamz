@@ -209,8 +209,9 @@ describe('every ticker is validated and resolved, never interpolated (API-007)',
       expect(text, file).toContain("pattern: '^[A-Z]{1,6}$'")
       checked++
     }
-    // Not vacuous: the two ticker-taking modules are actually reached.
-    expect(checked).toBe(2)
+    // Not vacuous: every ticker-taking module is actually reached. `stocks.ts` joined
+    // them when `API-008` added `GET /api/stocks/:ticker`.
+    expect(checked).toBe(3)
   })
 
   it('resolves the ticker against `stocks` rather than trusting the string', () => {

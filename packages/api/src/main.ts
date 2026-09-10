@@ -5,7 +5,10 @@ import { buildServer } from './server.js'
 import { Lru } from './cache.js'
 import { MetaSource, type Envelope, type MetaFacts } from './meta.js'
 import { dataRoute } from './routes.js'
-import { dashboard, STOCKS_SCHEMA } from './stocks.js'
+import {
+  dashboard, stockHeader, STOCKS_SCHEMA,
+  STOCK_HEADER_SCHEMA, STOCK_HEADER_REQUEST_SCHEMA,
+} from './stocks.js'
 import {
   analysis, analysisQueryOf, ANALYSIS_REQUEST_SCHEMA, ANALYSIS_SCHEMA,
 } from './analysis.js'
@@ -122,6 +125,16 @@ const app = buildServer({
       // No parameters: one dashboard, one entry per dataset generation.
       keyParams: () => ({}),
     }, () => dashboard(pool, today()))
+
+    // `API.md §3`. Cheap — one indexed lookup and 31 bars — and it is what lets the
+    // detail page render its header without asking for the whole dashboard.
+    dataRoute(app_, deps, {
+      url: '/api/stocks/:ticker',
+      cacheControl: 'public, max-age=60, stale-while-revalidate=300',
+      schema: { schema: STOCK_HEADER_REQUEST_SCHEMA },
+      dataSchema: STOCK_HEADER_SCHEMA,
+      keyParams: (req) => ({ ticker: (req.params as { ticker?: string }).ticker ?? '' }),
+    }, (req) => stockHeader(pool, (req.params as { ticker?: string }).ticker ?? ''))
 
     dataRoute(app_, deps, {
       url: '/api/stocks/:ticker/analysis',

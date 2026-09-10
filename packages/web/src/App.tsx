@@ -4,6 +4,7 @@ import { Shell } from './shell/Shell.js'
 import { NAV_ROUTES, STOCK_ROUTE } from './shell/routes.js'
 import { Placeholder } from './pages/Placeholder.js'
 import { WatchlistPage } from './pages/WatchlistPage.js'
+import { StockDetailPage } from './pages/StockDetailPage.js'
 import { Gallery } from './Gallery.js'
 import type { Meta } from './api/client.js'
 
@@ -30,11 +31,7 @@ export function App(): React.JSX.Element {
     <Routes>
       <Route element={<Shell meta={meta} />}>
         <Route index element={<WatchlistPage onMeta={setMeta} />} />
-        <Route
-          path={STOCK_ROUTE}
-          element={<Placeholder title="Detail saham" task="UI-004"
-            describes="Jawaban, distribusi, baris kejujuran, fitur, grafik, episode, level historis." />}
-        />
+        <Route path={STOCK_ROUTE} element={<StockDetailPage onMeta={setMeta} />} />
         <Route
           path="/performance"
           element={<Placeholder title="Performa model" task="UX-002"

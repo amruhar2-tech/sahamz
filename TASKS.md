@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **9** | — |
+| 6 API + UI | 15 | **11** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **79** | **52** | |
+| **Total** | **80** | **54** | |
 
 ---
 
@@ -2228,6 +2228,20 @@ overlays, **each labelled** · **aggregated** (not decimated) above 2000 bars.
 > A `null` reading means "computed, genuinely empty" — a warm-up window that has not
 > filled (`SMA200` needs 200 bars) — which `API.md §7` distinguishes from absent.
 
+**API-008** · `GET /api/stocks/:ticker` — the header · `SONNET` · deps: API-002 · `DONE` 2026-09-11
+`API.md §3` — "Identity, quote, latest indicators, data status. Cheap; feeds the header."
+✔ One indexed lookup and 31 bars · identity, quote, sparkline, coverage dates · latest
+indicators stay on their own endpoint (`API-005`), not duplicated here.
+
+> 🔴 **IT WAS SPECIFIED AND NEVER BUILT.** `API.md §3` has been in the contract since the
+> start; `API-001` … `API-007` register four routes and this is not one of them. **Found
+> by building `UI-004`**, whose section 1 is identity, price, quote badge and sparkline —
+> none of which is on `/analysis`.
+>
+> The alternative was for the detail page to fetch `/api/stocks` and pick one row out of
+> twelve, which computes **twelve base rates over ~82,000 eligible rows** to render a name
+> and a price. Verified on production: NVDA, 6,948 bars, first 1999-01-22, last 2026-09-04.
+
 **API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005 · `BACKLOG`
 ✔ `/methodology` returns **live** engine params, not hardcoded copies, **including the
 `n_eff` unit per basis** · `/performance` leads with **Brier skill vs base rate**, not
@@ -2470,9 +2484,60 @@ gzipped** against `PERF-001`'s 250 KB.
 > empty page rather than a slow one. All three states carry the page heading. Found by
 > `shell.test.tsx` failing when `/` stopped being a placeholder.
 
-**UI-004** · Stock detail layout · `SONNET` · deps: UI-002, API-004 · `BACKLOG`
+**UI-004** · Stock detail layout · `SONNET` · deps: UI-002, API-004, **API-008** · `DONE` 2026-09-11
 Section order fixed per `PRD.md §5.2`.
 ✔ **Sections 1–3 above the fold at 1440×900 — measured in a test, not judged.**
+
+**Added:** `pages/{StockDetail,StockDetailPage}.tsx` · `pages/fold.test.ts` (+5) ·
+**`playwright` + headless Chromium**. **954 tests pass**, up from 949.
+
+> ✅ **MEASURED IN A REAL BROWSER, BECAUSE NOTHING ELSE IS A MEASUREMENT.** Every other
+> test here runs in jsdom, which has **no layout engine** — `getBoundingClientRect()`
+> returns zeros, so an above-the-fold assertion there passes however tall the page is.
+> Arithmetic over assumed element heights is not better: it is a second model of the
+> layout, and the second model is the one that is wrong when a font falls back or a line
+> wraps. `fold.test.ts` drives headless Chromium at exactly 1440×900 and reads the real
+> geometry.
+>
+> **Measured, on the real page:** identity ends at **193px**, answer at **340px**,
+> distribution at **459px**, against a 900px fold. The honesty row starts below it, which
+> is the design (`§5.2` descends from answer to evidence to audit) and also makes the test
+> non-vacuous — if everything fitted, the assertion would pass on an empty page.
+
+> 🔴 **THE FIRST MEASUREMENT WAS WORTHLESS AND PASSED ANYWAY.** Tailwind resolves both its
+> `content` globs and its config path against `process.cwd()`. `npm run build -w
+> @sahamz/web` runs in `packages/web` and finds them; **Vitest runs from the repository
+> root**, found nothing, and fell back to a default config with no content — emitting an
+> **empty stylesheet**. The fold tests measured an unstyled page: a layout assertion
+> passing because there is no layout. The only signal was a Tailwind warning on stderr,
+> which a green run buries.
+>
+> `postcss.config.js` now names the config file and `tailwind.config.js` resolves its
+> globs against itself, so cwd stops mattering. **And the test now asserts the outcome
+> rather than the configuration**: the body carries the `--bg` token and the `<h1>` is
+> 15px, neither of which is true if the stylesheet never reached the page.
+
+> ✅ **VERIFIED AGAINST THE LIVE API in a real browser.** NVDA renders
+> `Pernah menyentuh +5% · 78,3% · dalam 30 hari bursa · Rentang 95%: 72,3% – 83,3% ·
+> 6.418 hari layak · 213 jendela independen · Bukti kuat`, **and** the ending metric at
+> 48,0%, the distribution at 48,0 / 25,1 / 26,9%, and the staleness banner from real
+> `meta`.
+
+> ⚠ **BOTH METRICS, ALWAYS** (`METHODOLOGY.md §5.1`). Touch dominates its own ending flag
+> by construction, so showing only touch would overstate the result on every page.
+
+> ⚠ **TWO REQUESTS, NOT ONE**, and that is the shape `API.md` specifies: `§3` is the cheap
+> header and `§4` is the analysis. Merging them would make the identity wait on ~6,400
+> eligible rows. Each failure is reported with **its own** reason — a page that collapsed
+> both would tell a reader the analysis failed when the ticker simply does not exist.
+
+> ⚠ **The quote says it is not live.** `PRD.md §2` promises a `● DELAYED` badge; no feed
+> exists (`PROD-003`), so the page states "Penutupan {date} · bukan harga langsung" rather
+> than borrowing a badge that would claim a feed we do not have.
+
+> **Sections 4–9 are ordered landmarks with no numbers**, filled by `UI-005`, `UI-006` and
+> `UI-007`. `SECTIONS` is exported so the order is testable as data rather than inferred
+> from the JSX.
 
 **UI-005** · Distribution + honesty row + **conditional disclosure** · `SONNET` · deps: UI-004 · `BACKLOG`
 Builds `<ConditionalDisclosure>` per `DESIGN_SYSTEM.md §5`.

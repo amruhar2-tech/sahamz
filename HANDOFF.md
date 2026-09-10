@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (949 tests harus lulus)
+Verifikasi state: npm run check:all   (954 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -642,9 +642,40 @@ emoji ban. **Use a word, not a glyph, in web sources.**
 ⚠ **Every state needs the page `<h1>`** — a loading state without one leaves the document
 headingless for the length of the request.
 
-**Next: `UI-004`** (stock detail layout; `API-004` is done). `BACK-010` unblocks
-`API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote) is a
-planner decision.
+## ✅ **`UI-004` + `API-008` CLOSED 2026-09-11 — the stock detail page**
+
+**954 tests pass**, up from 949. Verified against the live API in a real browser: NVDA
+renders both metrics (78,3% touch, 48,0% ending), the distribution, and the staleness
+banner from real `meta`.
+
+🔴 **`API.md §3` WAS SPECIFIED AND NEVER BUILT.** Four routes were registered and
+`GET /api/stocks/:ticker` was not among them. Found by building `UI-004`, whose section 1
+needs identity, price and sparkline — none of which is on `/analysis`. The alternative was
+fetching the whole dashboard (twelve base rates over ~82,000 rows) to render a name.
+**Built as `API-008`.** Worth checking whether anything else in `API.md` has no task.
+
+🔴 **THE FOLD MEASUREMENT WAS WORTHLESS AND PASSED ANYWAY.** Tailwind resolves its
+`content` globs AND its config path against `process.cwd()`. Vitest runs from the repo
+root, found neither, and emitted an **empty stylesheet** — so the fold tests measured an
+**unstyled page**. The only signal was a Tailwind warning on stderr that a green run
+buries. `postcss.config.js` now names the config and `tailwind.config.js` resolves globs
+against itself. **The test asserts the outcome, not the config**: body carries `--bg`, the
+`<h1>` is 15px. **If you add a browser test, assert the page is styled first.**
+
+✅ **The fold is measured in headless Chromium at 1440×900** — jsdom has no layout engine,
+so `getBoundingClientRect()` there returns zeros and any such assertion is vacuous.
+Measured: identity **193px**, answer **340px**, distribution **459px**, fold 900px. The
+honesty row starts below, by design, which also keeps the test non-vacuous.
+
+⚠ **Playwright + headless Chromium is now a dev dependency** (`npx playwright install
+chromium`, no sudo needed). `UX-006`'s axe-core pass will use the same browser.
+
+⚠ **Two requests per detail page, deliberately** — `§3` header and `§4` analysis have
+different costs; each failure reports its own reason.
+
+**Next: `UI-005`** (distribution + honesty row + `<ConditionalDisclosure>`), then `UI-006`
+chart. `BACK-010` unblocks `API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`;
+`PROD-003` (the quote) is a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the
