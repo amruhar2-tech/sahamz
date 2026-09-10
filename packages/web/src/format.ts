@@ -38,6 +38,17 @@ export const signedPercent = (value: number, digits = 2): string => {
   return `${value < 0 ? '−' : '+'}${magnitude}%`
 }
 
+/**
+ * A price. `230.36 → "230,36"`, `22.688 → "22,69"`.
+ *
+ * NEVER interpolate a raw number into Indonesian prose. In `id-ID` the decimal separator
+ * is a comma and the THOUSANDS separator is a full stop, so a bare `22.688` reads as
+ * twenty-two thousand six hundred and eighty-eight. Caught in `<PriceChart>`'s
+ * `<figcaption>`, where the split-adjusted 2021 close was printed unformatted.
+ */
+export const price = (value: number): string =>
+  new Intl.NumberFormat(ID, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+
 /** The target a probability is about: `0.05 → "+5%"`, `-0.10 → "−10%"`. */
 export const target = (value: number): string => {
   const magnitude = new Intl.NumberFormat(ID, { maximumFractionDigits: 0 })

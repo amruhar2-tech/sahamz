@@ -619,7 +619,10 @@ export const ANALYSIS_SCHEMA = {
             verdict: { type: 'string', enum: ['no_skill', 'positive_skill'] },
           },
         },
-        similarityMin: { type: ['number', 'null'] },
+        // `nullable: true`, not a type array — see `bars.test.ts`. A type array is valid
+        // JSON Schema and fast-json-stringify does not honour it, which drops the value
+        // from a 200 response with no error anywhere.
+        similarityMin: { type: 'number', nullable: true },
       },
     },
     honesty: {

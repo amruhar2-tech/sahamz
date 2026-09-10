@@ -2,6 +2,7 @@ import { Delta } from '../components/Delta.js'
 import { EvidenceBadge } from '../components/EvidenceBadge.js'
 import { Probability } from '../components/Probability.js'
 import { ConditionalDisclosure, type MeasuredSkill } from '../components/ConditionalDisclosure.js'
+import { PriceChart, type ChartBar } from '../components/PriceChart.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { count, percent } from '../format.js'
 
@@ -82,6 +83,8 @@ export interface Analysis {
     readonly edge: { readonly value: number; readonly vsBaseRate: number }
     readonly measuredSkill?: MeasuredSkill
   }
+  /** Grouped by episode, never by day (`API.md §4`). Used for the axis ticks. */
+  readonly episodes?: readonly { readonly startDate: string; readonly endDate: string }[]
   readonly honesty: {
     /** Absent when the backtest has no curve for this cell. */
     readonly calibration?: {
@@ -100,9 +103,25 @@ export interface Analysis {
   }
 }
 
+export interface Bars {
+  readonly basis: 'split_adj' | 'raw'
+  readonly bars: readonly ChartBar[]
+  readonly barsPerPoint: number
+  readonly sourceBars: number
+  readonly overlays?: {
+    readonly sma20: readonly (number | null)[]
+    readonly sma50: readonly (number | null)[]
+    readonly sma200: readonly (number | null)[]
+  }
+}
+
 export interface StockDetailProps {
   readonly header: StockHeader
   readonly analysis: Analysis
+  /** Absent while the chart request is still in flight; the section says so. */
+  readonly bars?: Bars | undefined
+  /** Episode start dates, marked as ticks on the time axis (`DESIGN_SYSTEM.md §6`). */
+  readonly analogueDates?: readonly string[]
   /** The cell being asked about. `API.md §4`'s defaults unless the reader changes them. */
   readonly target: number
   readonly horizonDays: number
@@ -116,14 +135,14 @@ export const SECTIONS: readonly { id: string; heading: string; task: string | nu
     { id: 'distribution', heading: 'Distribusi', task: null },
     { id: 'honesty', heading: 'Baris kejujuran', task: null },
     { id: 'why', heading: 'Mengapa cocok', task: 'UI-007' },
-    { id: 'chart', heading: 'Grafik', task: 'UI-006' },
+    { id: 'chart', heading: 'Grafik', task: null },
     { id: 'episodes', heading: 'Episode serupa', task: 'UI-007' },
     { id: 'levels', heading: 'Level historis', task: 'UI-007' },
     { id: 'technical', heading: 'Teknis', task: 'UI-007' },
   ])
 
 export function StockDetail(
-  { header, analysis, target, horizonDays }: StockDetailProps,
+  { header, analysis, bars, analogueDates = [], target, horizonDays }: StockDetailProps,
 ): React.JSX.Element {
   const { touch, endAbove } = analysis.signal.probabilities
 
@@ -241,8 +260,41 @@ export function StockDetail(
         </div>
       </section>
 
-      {/* 5-9 — placed in order, filled by UI-006/007. No numbers until then. */}
-      {SECTIONS.filter((s) => s.task !== null).map((section) => (
+      {/* 5 — WHY. Filled by UI-007. */}
+      <section id="why" aria-labelledby="why-h" className="mt-6 border-t border-border pt-4">
+        <h2 id="why-h" className="text-xs uppercase tracking-wide text-text-muted">Mengapa cocok</h2>
+        <p className="mt-1 font-num text-xs text-text-muted">Belum dibangun — UI-007.</p>
+      </section>
+
+      {/*
+        6 — CHART. `split_adj` throughout (`ADR-021`): candles, volume and overlays are
+        all one basis, because an SMA200 computed on the adjusted series drawn over raw
+        candles sits at five per cent of their height.
+      */}
+      <section id="chart" aria-labelledby="chart-h" className="mt-6 border-t border-border pt-4">
+        <h2 id="chart-h" className="text-xs uppercase tracking-wide text-text-muted">
+          Grafik · {bars === undefined ? 'memuat' : `${count(bars.sourceBars)} bar`}
+          {bars !== undefined && bars.barsPerPoint > 1
+            ? ` · ${count(bars.barsPerPoint)} hari per titik`
+            : ''}
+        </h2>
+        {bars === undefined
+          ? <p role="status" className="mt-1 text-xs text-text-muted">Memuat grafik…</p>
+          : (
+            <div className="mt-2">
+              <PriceChart
+                ticker={header.ticker}
+                bars={bars.bars}
+                basis={bars.basis}
+                overlays={bars.overlays}
+                analogueDates={analogueDates}
+              />
+            </div>
+          )}
+      </section>
+
+      {/* 7-9 — placed in order, filled by UI-007. No numbers until then. */}
+      {SECTIONS.filter((s) => s.task !== null && s.id !== 'why').map((section) => (
         <section
           key={section.id}
           id={section.id}

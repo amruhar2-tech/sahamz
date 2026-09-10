@@ -56,7 +56,8 @@ explicit priority) · waiting to build until both markets are affordable.
 
 Researched because it was a reasonable assumption worth checking. **TradingView sells no
 data API to developers at any price.** A paid subscription buys the website and app, not
-an API key. What they publish is Lightweight Charts (MIT), the Charting Library (free
+an API key. What they publish is Lightweight Charts (MIT through v3, **Apache-2.0 from
+v4** — this project ships 4.2.3; corrected in `UI-006`), the Charting Library (free
 after approval), the Datafeed *specification*, and embeddable widgets — all of which
 require you to supply the data.
 

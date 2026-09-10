@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 15 | **12** | — |
+| 6 API + UI | 15 | **13** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **80** | **55** | |
+| **Total** | **80** | **56** | |
 
 ---
 
@@ -2592,9 +2592,65 @@ honesty section and `<Calibration>` in `StockDetail.tsx` · one more fold assert
 > **plus a new assertion that all nine sections appear in `§5.2`'s order, measured as
 > geometry** — so a reordering in the JSX cannot pass by renaming a heading.
 
-**UI-006** · Chart · `SONNET` · deps: UI-004, API-005 · `BACKLOG`
+**UI-006** · Chart · `SONNET` · deps: UI-004, API-005 · `DONE` 2026-09-11
 Lightweight Charts restyled per `DESIGN_SYSTEM.md §6`.
 ✔ Volume **not** direction-coloured · analogue dates as axis ticks only · `<figcaption>` alternative present.
+
+**Added:** `components/PriceChart.tsx` + `chart.test.tsx` (+15) · **SMA series on
+`/bars`** · section 6 wired · a Chromium assertion that the canvas really paints ·
+`price()` in `format.ts` · `lightweight-charts@4.2.3`. **985 tests pass**, up from 967.
+
+> 🔴 **THE SMA SERIES WAS SPECIFIED AND SERVED BY NOTHING.** `DESIGN_SYSTEM.md §6` puts
+> SMA20/50/200 on the chart and `PRD.md §5.2` section 6 lists them, but
+> `/api/stocks/:t/indicators` returns **one row** for the technical drawer — there was no
+> series anywhere. Computing them in the browser would be a second implementation of
+> numbers `METHODOLOGY.md §2` pins to committed reference vectors, so `/bars` now joins
+> the stored `indicators` rows. **Second endpoint gap found this way after `API-008`.**
+
+> 🔴 **A JSON-SCHEMA TYPE ARRAY SILENTLY DROPPED A WHOLE OBJECT FROM A 200 RESPONSE.**
+> `overlays` was declared `items: { type: ['number', 'null'] }` — valid JSON Schema — and
+> Fastify serialises through fast-json-stringify, which does not honour it. The entire
+> `overlays` key vanished: **HTTP 200, no error, no log line, no failing test.** Found only
+> by reading the live payload after the endpoint "worked".
+>
+> `nullable: true` is the form that serialises. **A guard now walks every schema in the
+> package for type arrays — and immediately found a second one**, `ANALYSIS_SCHEMA`'s
+> `similarityMin`, which had been shipping since `API-004`.
+
+> ✅ **VERIFIED IN A REAL BROWSER against live data.** 1.260 bars, canvas 1340×292, **no
+> page errors**, 28 analogue dates on the axis, `sma200` 196,68 in the same price space as
+> the 230,36 close. `fold.test.ts` now asserts the canvas paints at a real size — jsdom has
+> no canvas, so `chart.test.tsx` mocks the library and **a chart that threw on mount would
+> pass every one of those tests**.
+
+> ⚠ **THE FIGCAPTION PRINTED RAW NUMBERS, WHICH IS WORSE THAN IT SOUNDS IN INDONESIAN.**
+> It read *"Tutup 22.688 menjadi 230.36"* — and in `id-ID` the full stop is the THOUSANDS
+> separator, so `22.688` reads as twenty-two thousand six hundred and eighty-eight. Added
+> `price()` and a test that the caption contains `230,36` and never `230.36`.
+> **Never interpolate a bare number into Indonesian prose** (`PRD.md §7`).
+
+> ✅ **Volume is one colour** (`--border-strong`, 15% of the pane): direction is already in
+> the candle, and doubling it spends the up/down channel on redundancy — those colours are
+> `<Delta>`'s to mean something. A test counts the up/down uses and pins them at two each,
+> both on the candles.
+
+> ✅ **Analogues are axis ticks, never flags.** A marker on the price pane reads as
+> "something happened here", which is a claim about that bar; a tick under the axis says
+> only "an analogue is around here". Asserted by the absence of `setMarkers` and
+> `createPriceLine`.
+
+> ⚠ **Overlays are drawn only on `split_adj`** (`ADR-021`), and the API omits them entirely
+> for `basis=raw` — verified live. An SMA200 of 65,80 over an NVDA candle at 1208,88 is
+> what the other combination produces.
+
+> ⚠ **`lightweight-charts` is Apache-2.0, not MIT.** It was MIT through v3 and relicensed
+> at v4; this ships **4.2.3**. `README.md`, `PRD.md §10` and `ADR-003` all said MIT and are
+> corrected. Both are permissive, but Apache-2.0 adds a patent grant and a `NOTICE`
+> requirement, so the licence text travels with the distribution (`DEPLOY-005`).
+
+> **The chart is a THIRD request and does not gate the page.** It is the heaviest payload
+> and the lowest section that carries data, so making the answer wait on it would invert
+> the page's argument. A failed chart leaves its section loading and never blocks above.
 
 **UI-007** · Episodes, why, levels, technical drawer · `SONNET` · deps: UI-004 · `BACKLOG`
 ✔ Raw analogue dates reachable in **two clicks** · drawer collapsed by default.

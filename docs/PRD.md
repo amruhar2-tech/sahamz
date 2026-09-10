@@ -352,5 +352,12 @@ Not financial advice; a persistent, non-dismissable footer says so. No claim of
 accuracy, profit, or suitability. Data attributed to Tiingo per their terms. Tiingo
 free tier is **personal use only** — the deployment is a personal dashboard and must
 not be marketed, monetised, or presented as a service to others. Charting uses
-TradingView Lightweight Charts (MIT), which is a rendering library only; **no
+TradingView Lightweight Charts, which is a rendering library only; **no
 TradingView data is accessed, scraped, or embedded.**
+
+**Its licence is Apache-2.0, not MIT.** Lightweight Charts was MIT through v3 and
+relicensed at **v4**; this project ships **4.2.3**, so the earlier note here was wrong.
+Both are permissive and neither changes what may be built, but Apache-2.0 carries a patent
+grant and a `NOTICE`/attribution requirement that MIT does not — so the licence text
+travels with the distribution (`DEPLOY-005`). Corrected 2026-09-11 while installing it
+(`UI-006`).

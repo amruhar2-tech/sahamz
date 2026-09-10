@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (967 tests harus lulus)
+Verifikasi state: npm run check:all   (985 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -695,9 +695,36 @@ measures at **614px**, above 900. `§5.2` fixes the ORDER, not what is off-scree
 `scrollHeight > 900` plus **a new assertion that all nine sections appear in order,
 measured as geometry**.
 
-**Next: `UI-006`** (chart — `API-005` is done; `ADR-021` fixed the basis). `BACK-010`
-unblocks `API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote)
-is a planner decision.
+## ✅ **`UI-006` CLOSED 2026-09-11 — the chart**
+
+**985 tests pass**, up from 967. Verified in a real browser against live data: 1.260 bars,
+canvas 1340×292, no page errors, 28 analogue dates on the axis.
+
+🔴 **A JSON-SCHEMA TYPE ARRAY SILENTLY DROPS THE VALUE.** `items: { type: ['number',
+'null'] }` is valid JSON Schema and fast-json-stringify does not honour it — the whole
+`overlays` object vanished from a **200 response with no error, no log line and no failing
+test**. Found only by reading the live payload. **Use `nullable: true`.** A guard now walks
+every schema for type arrays and immediately found a second one (`similarityMin`, shipping
+since `API-004`).
+
+🔴 **The SMA series was specified and served by nothing** — `/indicators` returns one row.
+`/bars` now joins the stored indicators. **That is the second endpoint gap after
+`API-008`; `API.md` is worth auditing against the registered routes.**
+
+⚠ **Never interpolate a bare number into Indonesian prose.** The figcaption read
+*"Tutup 22.688"*, and in `id-ID` the full stop is the THOUSANDS separator — that reads as
+twenty-two thousand. Use `price()` / `count()` / `percent()`.
+
+⚠ **jsdom has no canvas**, so `chart.test.tsx` mocks the library. **A chart that threw on
+mount would pass every test in it** — `fold.test.ts` asserts the canvas paints at a real
+size in Chromium. Do the same for any future canvas work.
+
+⚠ **`lightweight-charts` is Apache-2.0, not MIT** (relicensed at v4; we ship 4.2.3).
+`README.md`, `PRD.md §10` and `ADR-003` corrected.
+
+**Next: `UI-007`** (episodes, why, levels, technical drawer) — **but `levels` is blocked by
+`DATA-011`**, which nothing has done: the table holds 0 rows. `BACK-010` unblocks
+`API-006`/`PERF-003`; `PROD-003` (the quote) is a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

@@ -14,7 +14,7 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 
 **Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
 G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
-55 of 80 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+56 of 80 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -91,7 +91,7 @@ means editing [docs/DECISIONS.md](docs/DECISIONS.md) first.
 | Market (Phase 2) | **Indonesia (IDX)**, schema-ready today | Costs $19.99/mo when you want it; no rewrite |
 | Data provider | **Tiingo free tier** | CRSP-standard adjustments, 30+ yr history, raw *and* adjusted OHLC, $0 |
 | Cross-check | **Yahoo Finance**, read-only reconciliation | Independent second opinion; never the primary |
-| Charts | **TradingView Lightweight Charts** (MIT) | TradingView's real engine, legally, free, fed by our own data |
+| Charts | **TradingView Lightweight Charts** (Apache-2.0 from v4) | TradingView's real engine, legally, free, fed by our own data |
 | Liveness | **EOD analytics + delayed quote**, labelled | Daily bars are what the statistics are valid on |
 | Frontend | **Vite + React + TS**, static build | VPS has 2.4 GB free RAM; SSR buys nothing here |
 | Backend | **Fastify + TS**, single process | One service, no microservices |
@@ -123,7 +123,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 967 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 985 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers

@@ -1,7 +1,7 @@
 import { useParams } from 'react-router-dom'
 import { useApi } from '../api/useApi.js'
 import type { Meta } from '../api/client.js'
-import { StockDetail, type Analysis, type StockHeader } from './StockDetail.js'
+import { StockDetail, type Analysis, type Bars, type StockHeader } from './StockDetail.js'
 
 /**
  * The stock detail page, fetched (`UI-004`).
@@ -22,6 +22,10 @@ export function StockDetailPage({ onMeta }: StockDetailPageProps): React.JSX.Ele
   const { ticker = '' } = useParams()
   const header = useApi<StockHeader>(`/api/stocks/${ticker}`)
   const analysis = useApi<Analysis>(`/api/stocks/${ticker}/analysis`)
+  // The chart is a THIRD request and does not gate the page. It is the heaviest payload
+  // and the lowest in the section order (`PRD.md §5.2` section 6), so making the answer
+  // wait on it would invert the page's whole argument.
+  const bars = useApi<Bars>(`/api/stocks/${ticker}/bars?timeframe=5Y`)
 
   if (header.status === 'loading' || analysis.status === 'loading') {
     return (
@@ -48,10 +52,19 @@ export function StockDetailPage({ onMeta }: StockDetailPageProps): React.JSX.Ele
   if (!header.result.ok || !analysis.result.ok) throw new Error('unreachable')
   onMeta?.(analysis.result.meta)
 
+  // Only a SUCCESSFUL chart response is passed down. A failed one leaves the section
+  // saying it is loading rather than rendering an empty chart, and it never blocks the
+  // sections above it.
+  const chart = bars.status === 'done' && bars.result.ok ? bars.result.data : undefined
+
   return (
     <StockDetail
       header={header.result.data}
       analysis={analysis.result.data}
+      bars={chart}
+      // Episode START dates: the axis marks where an analogue begins, and an episode is
+      // already a span rather than a day (`METHODOLOGY.md §5.2`).
+      analogueDates={analysis.result.data.episodes?.map((e) => e.startDate) ?? []}
       // `API.md §4`'s documented defaults. `UI-005` adds the controls that change them.
       target={0.05}
       horizonDays={30}

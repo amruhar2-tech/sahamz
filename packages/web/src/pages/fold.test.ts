@@ -89,6 +89,18 @@ const ANALYSIS = {
   },
 }
 
+/** A short but real 5Y chart payload, with overlays, as `API-005` serves it. */
+const BARS = {
+  ticker: 'NVDA', basis: 'split_adj', timeframe: '5Y',
+  count: 3, sourceBars: 1260, barsPerPoint: 1, overlayBasis: 'split_adj',
+  bars: [
+    { date: '2026-09-01', open: 220, high: 232, low: 219, close: 228, volume: 4e8 },
+    { date: '2026-09-02', open: 228, high: 235, low: 226, close: 230, volume: 3.8e8 },
+    { date: '2026-09-04', open: 230, high: 236, low: 228, close: 230.36, volume: 5.36e8 },
+  ],
+  overlays: { sma20: [225, 226, 227], sma50: [210, 211, 212], sma200: [196, 196.5, 196.7] },
+}
+
 const META = {
   datasetVersion: 'rederive-2026-09-08', modelVersion: 'model-v1',
   featureVersion: 'features-v1', computedAt: '2026-09-11T00:00:00.000Z',
@@ -113,7 +125,11 @@ beforeAll(async () => {
             res.setHeader('content-type', 'application/json')
             res.end(JSON.stringify({ data, meta: META }))
           }
+          // Order matters: the specific paths first. Answering `/bars` with the header
+          // payload gave the chart a wrong-shaped object and blanked the whole page —
+          // which is how this stub was wrong the first time.
           if (path.endsWith('/analysis')) return send(ANALYSIS)
+          if (path.includes('/bars')) return send(BARS)
           if (path.startsWith('/api/stocks/')) return send(HEADER)
           next()
         })
@@ -216,6 +232,32 @@ describe('the fold at 1440x900 (PRD.md §5.2)', () => {
       expect(Number.isNaN(tops[i]!), `section ${i} is missing`).toBe(false)
       expect(tops[i]!, `section ${i} is out of order`).toBeGreaterThan(tops[i - 1]!)
     }
+    await page.close()
+  }, 60_000)
+
+  /**
+   * THE CHART ACTUALLY PAINTS, and only a real browser can say so.
+   *
+   * Lightweight Charts draws to a `<canvas>`, which jsdom does not implement — so
+   * `chart.test.tsx` mocks the library and asserts the `<figcaption>` and the styling
+   * contract instead. A chart that throws on mount, or renders at zero height, would pass
+   * every one of those tests. This is where that shows.
+   */
+  it('renders a real canvas at a real size (UI-006)', async () => {
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await page.waitForSelector('#chart canvas')
+
+    const box = await page.evaluate(() => {
+      const canvas = document.querySelector('#chart canvas')
+      const rect = canvas?.getBoundingClientRect()
+      return { width: Math.round(rect?.width ?? 0), height: Math.round(rect?.height ?? 0) }
+    })
+    expect(errors, errors.join(' | ')).toEqual([])
+    expect(box.width).toBeGreaterThan(200)
+    expect(box.height).toBeGreaterThan(100)
     await page.close()
   }, 60_000)
 

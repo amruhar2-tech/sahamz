@@ -42,6 +42,25 @@ export interface Bar {
   readonly volume: number
 }
 
+/**
+ * The moving averages, index-aligned with `bars`.
+ *
+ * SPECIFIED SINCE `DESIGN_SYSTEM.md §6` AND SERVED BY NOTHING UNTIL `UI-006`. `§6` puts
+ * SMA20/50/200 on the chart and `PRD.md §5.2` section 6 lists them, but `/indicators`
+ * returns ONE row for the technical drawer — there was no series anywhere. The values are
+ * stored per date in `indicators`, so this joins them rather than recomputing: an SMA
+ * calculated in the browser would be a second implementation of a number the pipeline
+ * already produces, and `METHODOLOGY.md §2` pins those to committed reference vectors.
+ *
+ * `null` where the warm-up window has not filled — `sma200` needs 200 bars, so the first
+ * 199 are genuinely empty rather than absent (`API.md §7`).
+ */
+export interface Overlays {
+  readonly sma20: readonly (number | null)[]
+  readonly sma50: readonly (number | null)[]
+  readonly sma200: readonly (number | null)[]
+}
+
 export interface BarsPayload {
   readonly ticker: string
   readonly basis: Basis
@@ -58,9 +77,20 @@ export interface BarsPayload {
    */
   readonly overlayBasis: 'split_adj'
   readonly bars: readonly Bar[]
+  /**
+   * ABSENT when `basis` is `raw`, and that is `ADR-021` enforced by the payload rather
+   * than by a note. Indicators are computed on `split_adj`; drawing them over raw candles
+   * puts an SMA200 of 65.80 against an NVDA candle at 1208.88. If the client asks for the
+   * unadjusted tape it gets no overlays, because there are none that belong on it.
+   */
+  readonly overlays?: Overlays
 }
 
-interface RawBarRow extends Bar { readonly rawOpen: number }
+interface RawBarRow extends Bar {
+  readonly sma20: number | null
+  readonly sma50: number | null
+  readonly sma200: number | null
+}
 
 export async function bars(
   pool: pg.Pool, request: { ticker: string; timeframe: Timeframe; basis: Basis },
@@ -76,13 +106,16 @@ export async function bars(
        b.sa_close::float8 AS close, b.sa_volume::float8 AS volume`
 
   const { rows } = await pool.query<RawBarRow>(
-    `SELECT to_char(date, 'YYYY-MM-DD') AS date, open, high, low, close, volume FROM (
-       SELECT b.date, ${cols}
+    `SELECT to_char(date, 'YYYY-MM-DD') AS date, open, high, low, close, volume,
+            sma20, sma50, sma200 FROM (
+       SELECT b.date, ${cols}, i.sma20, i.sma50, i.sma200
          FROM price_bars b
+         LEFT JOIN indicators i
+           ON i.stock_id = b.stock_id AND i.date = b.date AND i.feature_version = $2
         WHERE b.stock_id = $1
         ORDER BY b.date DESC
         ${limit === null ? '' : 'LIMIT ' + String(limit)}
-     ) recent ORDER BY date`, [stock.id])
+     ) recent ORDER BY date`, [stock.id, FEATURE_VERSION])
 
   const aggregated = downsample(rows, MAX_BARS)
   return {
@@ -94,7 +127,32 @@ export async function bars(
     barsPerPoint: aggregated.barsPerPoint,
     overlayBasis: 'split_adj',
     bars: aggregated.bars,
+    // See `Overlays`: none belong on the unadjusted tape (`ADR-021`).
+    ...(request.basis === 'raw'
+      ? {}
+      : { overlays: overlaysFrom(rows, aggregated.barsPerPoint) }),
   }
+}
+
+/**
+ * The overlay series, bucketed the same way the candles are.
+ *
+ * Takes the LAST value in each bucket, which is the value on the bucket's closing day —
+ * the same bar the aggregated candle's `close` came from. Averaging the bucket would
+ * produce a moving average of a moving average, which is a different line from the one
+ * the pipeline computed and pinned.
+ */
+function overlaysFrom(rows: readonly RawBarRow[], barsPerPoint: number): Overlays {
+  const pick = (key: 'sma20' | 'sma50' | 'sma200'): (number | null)[] => {
+    if (barsPerPoint === 1) return rows.map((r) => r[key])
+    const out: (number | null)[] = []
+    for (let i = 0; i < rows.length; i += barsPerPoint) {
+      const bucket = rows.slice(i, i + barsPerPoint)
+      out.push(bucket[bucket.length - 1]?.[key] ?? null)
+    }
+    return out
+  }
+  return { sma20: pick('sma20'), sma50: pick('sma50'), sma200: pick('sma200') }
 }
 
 /**
@@ -212,6 +270,20 @@ export const BARS_SCHEMA = {
         },
       },
     },
+    overlays: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['sma20', 'sma50', 'sma200'],
+      properties: {
+        // `nullable: true`, NOT `type: ['number', 'null']`. Fastify serialises through
+        // fast-json-stringify, which does not honour a JSON-Schema type ARRAY here — it
+        // silently dropped the whole `overlays` object from the response, with a 200 and
+        // no error anywhere. Caught by checking the live payload rather than the code.
+        sma20: { type: 'array', items: { type: 'number', nullable: true } },
+        sma50: { type: 'array', items: { type: 'number', nullable: true } },
+        sma200: { type: 'array', items: { type: 'number', nullable: true } },
+      },
+    },
   },
 } as const
 
@@ -238,7 +310,8 @@ export const INDICATORS_SCHEMA = {
     date: { type: 'string' },
     basis: { type: 'string', enum: ['split_adj'] },
     featureVersion: { type: 'string' },
-    indicators: { type: 'object', additionalProperties: { type: ['number', 'null'] } },
+    // Same reason as `overlays` above: a type array is not honoured by the serialiser.
+    indicators: { type: 'object', additionalProperties: { type: 'number', nullable: true } },
   },
 } as const
 

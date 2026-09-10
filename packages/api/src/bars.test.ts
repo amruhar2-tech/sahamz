@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { downsample, BARS_SCHEMA, BARS_REQUEST_SCHEMA, MAX_BARS, TIMEFRAMES, type Bar } from './bars.js'
+import {
+  downsample, BARS_SCHEMA, BARS_REQUEST_SCHEMA, INDICATORS_SCHEMA,
+  MAX_BARS, TIMEFRAMES, type Bar,
+} from './bars.js'
+import { STOCKS_SCHEMA, STOCK_HEADER_SCHEMA } from './stocks.js'
+import { ANALYSIS_SCHEMA } from './analysis.js'
 
 /**
  * API-005 acceptance: **`raw` for candles, `sa_*` for overlays, each labelled** ·
@@ -79,6 +84,46 @@ describe('downsampling AGGREGATES — it never decimates (API-005)', () => {
     const { bars } = downsample(rows, MAX_BARS)
     expect(Math.max(...bars.map((b) => b.high))).toBe(999)
     expect(Math.min(...bars.map((b) => b.low))).toBe(0.1)
+  })
+})
+
+describe('the response schema can actually serialise what it declares', () => {
+  /**
+   * 🔴 A JSON-Schema TYPE ARRAY silently drops the value.
+   *
+   * `overlays` was declared with `items: { type: ['number', 'null'] }` — valid JSON
+   * Schema — and Fastify serialises through fast-json-stringify, which does not honour
+   * it. The whole `overlays` object vanished from the response: **HTTP 200, no error, no
+   * log line, no failing test.** Found only by reading the live payload.
+   *
+   * `nullable: true` is the form that works. This walks every schema in the package so
+   * the next one cannot reintroduce it.
+   */
+  it('uses `nullable: true`, never a JSON-Schema type array', () => {
+    const walk = (node: unknown, path: string): string[] => {
+      if (node === null || typeof node !== 'object') return []
+      if (Array.isArray(node)) return node.flatMap((n, i) => walk(n, `${path}[${i}]`))
+      const out: string[] = []
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'type' && Array.isArray(value)) out.push(`${path}.type = ${value.join('|')}`)
+        out.push(...walk(value, `${path}.${key}`))
+      }
+      return out
+    }
+    for (const [name, schema] of [
+      ['BARS_SCHEMA', BARS_SCHEMA],
+      ['INDICATORS_SCHEMA', INDICATORS_SCHEMA],
+      ['STOCKS_SCHEMA', STOCKS_SCHEMA],
+      ['STOCK_HEADER_SCHEMA', STOCK_HEADER_SCHEMA],
+      ['ANALYSIS_SCHEMA', ANALYSIS_SCHEMA],
+    ] as const) {
+      expect(walk(schema, name), name).toEqual([])
+    }
+  })
+
+  it('declares overlays, so they are not stripped from a split_adj response', () => {
+    expect(BARS_SCHEMA.properties.overlays.required).toEqual(['sma20', 'sma50', 'sma200'])
+    expect(BARS_SCHEMA.properties.overlays.properties.sma200.items.nullable).toBe(true)
   })
 })
 
