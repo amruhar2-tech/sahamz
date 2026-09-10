@@ -31,7 +31,8 @@
     "metrics": "tsx packages/jobs/src/cli.ts metrics",
     "weights": "tsx packages/jobs/src/cli.ts weights",
     "neighbourhood": "tsx packages/jobs/src/cli.ts neighbourhood",
-    "levels": "tsx packages/jobs/src/cli.ts levels"
+    "levels": "tsx packages/jobs/src/cli.ts levels",
+    "api": "tsx packages/api/src/main.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.13.0",

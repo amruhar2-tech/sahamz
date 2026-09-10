@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (748 tests harus lulus)
+Verifikasi state: npm run check:all   (785 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -388,9 +388,44 @@ search uses — one array, not two filters that agree today. The view is created
 refreshed only, and `test/base-rates.test.ts` asserts exactly that. **Inside the backtest it
 is still a leak and still forbidden three ways.**
 
-**Next: Phase 6, all of it unblocked.** `API-001`, `API-002`, `API-005`, `API-007`,
-`UI-001` have no new dependencies; `API-003` and `API-004` now have what they need.
-`BACK-010` (the edge interval) is open but only `API-006` consumes it.
+## ✅ **`API-001` CLOSED 2026-09-10 — the API process exists and serves `/api/health`**
+
+`packages/api` is Fastify 5, `npm run api`, one route. **785 tests pass**, up from 748.
+`buildServer` takes injected probes and never opens a connection, reads a clock or touches
+`process.env` — `main.ts` is the only place the real world is wired in, which is what makes
+a database outage and a stale dataset ordinary tests instead of staged conditions.
+
+⚠ **The provider check MUST NOT call the provider.** Tiingo's free tier is 50 requests/hour
+and that budget is ingestion's. A polled health endpoint making one live call per check
+would drain the hour in minutes — the endpoint whose job is reporting outages would be
+causing one. It reports configuration only, and a missing token is `warn`, never `fail`.
+
+⚠ **`/api/health` carries no envelope on purpose.** `meta.datasetVersion` and `dataAsOf`
+come from the database; the one endpoint that must answer while the database is down cannot
+carry an envelope that can only be filled while it is up. `API-002` owns the envelope for
+every other route.
+
+⚠ **Staleness is a weekday count and it is an UPPER BOUND, not an exact one.** There is no
+forward calendar — `calendar.ts` derives trading days from observed data. The span is
+strictly between the newest bar and today: counting today was a real bug that put every
+holiday exactly ON the threshold. **A holiday still in the span makes the check fire one
+close early**, and that cannot be fixed from our own data — the derived calendar identifies
+a holiday by nobody having traded, and the days in question are the days we have no bars
+for. The guarantee is: **never late, possibly one close early during a holiday week.**
+
+⚠ **For `DEPLOY-006`: read `checks`, not the status code alone.** `database` and
+`dataFreshness` both produce 503, and a data pipeline that is behind is not a reason to
+roll back an API deploy.
+
+🔴 **PRODUCTION IS THREE WEEKDAYS BEHIND.** `max(date)` in `price_bars` is **2026-09-04**;
+today is 2026-09-10 and Mon 7 Sep was Labor Day, so two closes have been missed. No
+`npm run ingest` has run since. Nothing stored is wrong — every analysis is correct as of
+its own date — but `/api/health` answers 503 and the dashboard will show a stale banner
+until an ingestion runs.
+
+**Next: `API-002`** (envelope, errors, LRU), then `API-003`/`API-004`. `API-005` and
+`API-007` are independent; `UI-001` needs nothing from the API. `BACK-010` is open but only
+`API-006` consumes it.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

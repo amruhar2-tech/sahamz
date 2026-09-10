@@ -19,6 +19,8 @@ const Schema = z.object({
   TIINGO_API_TOKEN: z.string().min(20).optional(),
 
   API_PORT: z.coerce.number().int().positive().default(8080),
+  /** Reported by `/api/health` so an operator can tell which build is answering. */
+  APP_VERSION: z.string().default('0.0.0'),
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:5173'),
 }).refine(
   (c) => c.MARKET_DATA_PROVIDER !== 'tiingo' || Boolean(c.TIINGO_API_TOKEN),

@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | 0 | — |
+| 6 API + UI | 14 | **1** | — |
 | — Pivot | 2 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **76** | **43** | |
+| **Total** | **76** | **44** | |
 
 ---
 
@@ -1862,8 +1862,77 @@ and the ratio is reported · published whatever it says.
 
 ## Phase 6 — API + Dashboard
 
-**API-001** · Fastify + health · `SONNET` · deps: FOUND-003 · `BACKLOG`
+**API-001** · Fastify + health · `SONNET` · deps: FOUND-003 · `DONE` 2026-09-10
 ✔ `/api/health` per `API.md §5`; 503 when DB down or data stale.
+
+**Added:** `packages/api/` (`package.json`, `tsconfig.json`, `server.ts`, `health.ts`,
+`main.ts`, `index.ts`, `health.test.ts`) · `freshness` / `weekdaysBetween` /
+`STALE_AFTER_CLOSES` in `packages/core/src/calendar.ts` · `APP_VERSION` in
+`@sahamz/config` · `npm run api`. **fastify ^5.1.0** is the only new dependency and it is
+the locked backend choice (`ADR-005`, `ARCHITECTURE.md §2`). **785 tests pass**, up from 748.
+
+> ⚠ **THE PROVIDER CHECK MUST NEVER CALL THE PROVIDER, and getting this wrong would have
+> been quiet and expensive.** Tiingo's free tier is 50 requests/hour (`DATA-009`) and that
+> budget is the whole ingestion pipeline's. A health endpoint is polled by the deploy gate,
+> by systemd and by any uptime monitor — one live call per check would drain the hour in
+> minutes and take ingestion down, so the endpoint whose job is reporting outages would be
+> causing one. It reports **configuration only**: which provider is selected and whether a
+> credential exists. A missing token is `warn`, never `fail` — it breaks the next ingestion
+> run, not the API serving stored data, and 503ing the dashboard over a job's problem is
+> the wrong trade. Whether the provider actually answers is `ingestion_runs`' record, which
+> `/api/data-status` reads (`API-006`).
+
+> ⚠ **`/api/health` carries NO envelope, deliberately.** `API.md §1` puts `meta` on every
+> successful response, and `meta.datasetVersion` and `dataAsOf` are read from the database.
+> The one endpoint that must answer while the database is down cannot carry an envelope
+> that can only be filled while it is up. Flagged for `API-002`, which owns the envelope
+> for every other route.
+
+> 🔴 **"Two expected trading closes" needs a forward calendar and there isn't one — this
+> was the substantive decision.** `calendar.ts`'s premise is that the calendar is DERIVED
+> from observed data, so it knows which days traded in the past and nothing about which
+> days will. What is knowable for free: holidays only ever REMOVE closes from a span of
+> weekdays, so the weekday count is an **upper bound** on the closes in it.
+>
+> **Counting today was a real bug, caught by measurement.** The first implementation
+> counted the `to` date, which charges the check for a close that has not happened —
+> `PRD.md §2` recomputes after the US close, so the newest bar is legitimately yesterday's
+> all day. Every US holiday then produced a gap of exactly 2, sitting **on** the threshold
+> with no margin, so any late ingestion the following morning would have returned 503 and,
+> through `DEPLOY-006`'s health gate, rolled back a good deploy. The span is now strictly
+> between both dates and those cases sit at 1.
+
+> ⚠ **KNOWN LIMITATION, found by running it against production rather than by reasoning:
+> a holiday in the span makes the check fire ONE CLOSE EARLY.** On 2026-09-10 the endpoint
+> returned 503 with `newestBar 2026-09-04, weekdaysSince 3`. **Monday 7 September 2026 was
+> Labor Day**, so only Tue 8 and Wed 9 actually closed — two, which is not "older than
+> two". Ingestion genuinely is behind, so the 503 is right in substance and one close early
+> in law.
+>
+> **It cannot be made exact.** The derived calendar identifies a holiday by observing that
+> nobody traded, and the days in question are precisely the days we have no bars for. A
+> holiday table would resolve it and rot silently — the trade `calendar.ts`'s header
+> refuses. The bound is one-directional and stated as the guarantee: **never late, possibly
+> one close early during a holiday week.** Erring loud is `PRD.md §6` rule 4's direction.
+> Pinned by tests in both `calendar.test.ts` and `health.test.ts`.
+
+> ⚠ **FOR `DEPLOY-006`: treat `dataFreshness` separately from `database` in the health
+> gate.** A data pipeline that is behind is not a reason to roll back an API deploy, and
+> the two failures share a status code. Firing early needs ingestion already two closes
+> behind AND a holiday in the span, so a healthy deploy is not at risk — but the gate
+> should read `checks`, not the status code alone.
+
+> 🔴 **PRODUCTION IS THREE WEEKDAYS BEHIND.** `max(date)` in `price_bars` is **2026-09-04**
+> and today is 2026-09-10. This is a real operational finding, not a test artefact: no
+> `npm run ingest` has run since. It does not block Phase 6 — every stored analysis is
+> correct as of its own date — but the dashboard will show a stale banner until an
+> ingestion runs.
+
+> **What this task is NOT.** No envelope, no error shape, no LRU (`API-002`); no rate limit
+> and no security headers (`API-007`); no data routes. `buildServer` takes injected probes
+> and never opens a connection, reads a clock or touches `process.env` — `main.ts` is the
+> only place the real world is wired in, which is what lets a database outage and a stale
+> dataset be ordinary tests rather than staged conditions.
 
 **API-002** · Envelope, errors, LRU · `SONNET` · deps: API-001 · `BACKLOG`
 ✔ `meta` on every success · cache key includes `datasetVersion` + `modelVersion`.

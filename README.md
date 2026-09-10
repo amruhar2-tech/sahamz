@@ -14,7 +14,7 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 
 **Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
 G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
-43 of 76 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+44 of 76 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -123,7 +123,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 748 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 785 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers
@@ -133,8 +133,9 @@ npm run evaluate -- --dry-run                        # score stored predictions,
 npm run metrics -- --dry-run                         # calibration curve, Brier, ECE
 ```
 
-`npm run dev` is wired in `package.json` but has nothing to start: `packages/web` holds
-only its design tokens and `packages/api` is empty until `API-001` and `UI-001`.
+`npm run api` starts Fastify on `API_PORT` (8080) and serves `/api/health` — the only
+route so far (`API-001`). `npm run dev` still has nothing to start: `packages/web` holds
+only its design tokens until `UI-001`.
 
 From an empty database instead:
 
