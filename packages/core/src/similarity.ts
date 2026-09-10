@@ -45,18 +45,29 @@ export const SEARCH_MIN_SIMILARITY = 0.80
 export const SEARCH_MIN_BAR_INDEX = 500
 
 /**
- * One eligible historical date.
+ * The minimum an eligibility decision needs: conditions 2 and 4 read these two fields
+ * and nothing else.
  *
- * `endDate` is REQUIRED and comes from the stored `outcomes` row, so a candidate cannot
- * be constructed for a date whose horizon has not fully closed — condition 3 becomes
+ * `endDate` is REQUIRED and comes from the stored `outcomes` row, so nothing carrying
+ * this shape can exist for a date whose horizon has not fully closed — condition 3 is
  * structural rather than a filter someone can forget (docs/DATA_MODEL.md §4). It is
  * stored, never re-derived here: deriving "the bar H steps ahead" at query time is
  * exactly where off-by-one leakage lives.
+ *
+ * Separated from `Candidate` so a caller that does not need a feature vector does not
+ * have to carry one. The dashboard (`API-003`) computes twelve base rates over ~82,000
+ * eligible rows per cold request; requiring ten `double precision` columns per row to
+ * decide a predicate that reads neither of them would be a large cost for nothing.
+ * `Candidate` satisfies this structurally, so nothing about the search changes.
  */
-export interface Candidate {
-  readonly date: string
+export interface EligibilityInput {
   readonly endDate: string
   readonly barIndex: number
+}
+
+/** One eligible historical date, with the feature vector the search ranks it by. */
+export interface Candidate extends EligibilityInput {
+  readonly date: string
   readonly features: FeatureVector
 }
 
@@ -96,7 +107,7 @@ export interface SearchOptions {
 }
 
 /** What survived conditions 2 and 4, and how much did not. */
-export interface Eligibility<C extends Candidate> {
+export interface Eligibility<C extends EligibilityInput> {
   /** The candidate pool the query may be answered from. Not yet ranked or cut. */
   readonly eligible: readonly C[]
   /** Rejected by condition 2 — earlier than the `minBarIndex`th bar. */
@@ -118,7 +129,7 @@ export interface Eligibility<C extends Candidate> {
  * Generic in the candidate type, so a caller carrying outcome rows on its candidates
  * (`EvidenceCandidate`) gets them back and does not have to join them again by date.
  */
-export function eligibleCandidates<C extends Candidate>(
+export function eligibleCandidates<C extends EligibilityInput>(
   candidates: readonly C[], queryDate: string, options: { readonly minBarIndex?: number } = {},
 ): Eligibility<C> {
   const minBarIndex = options.minBarIndex ?? SEARCH_MIN_BAR_INDEX

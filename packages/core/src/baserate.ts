@@ -1,7 +1,6 @@
-import { eligibleCandidates } from './similarity.js'
+import { eligibleCandidates, type EligibilityInput } from './similarity.js'
 import { evidenceLevel, type EvidenceLevel } from './evidence.js'
 import { episodeInterval, type Interval } from './wilson.js'
-import type { EvidenceCandidate } from './analysis.js'
 import type { BaseRates } from './edge.js'
 import {
   END_ABOVE_CELLS, TOUCH_CELLS,
@@ -46,6 +45,19 @@ import {
  * `ADR-012`: this number is allowed to be bad and is not allowed to be hidden.
  */
 
+/**
+ * The minimum a base rate needs: what decides eligibility, plus the stored outcome row.
+ *
+ * No feature vector. The base rate is the UNCONDITIONAL frequency — it does not look at
+ * what a day looked like, only at what followed it — so requiring the ten feature columns
+ * would make every caller carry the one thing this computation provably ignores.
+ * `EvidenceCandidate` satisfies this structurally, so the backtest and the live analysis
+ * path are unchanged; `API-003` uses it to load ~82,000 narrow rows instead of wide ones.
+ */
+export interface BaseRateCandidate extends EligibilityInput {
+  readonly outcome: TouchFlags & EndAboveFlags
+}
+
 /** Every stored outcome flag, from the two cell tables, so the two cannot fall out of step. */
 const TOUCH_FLAGS = TOUCH_CELLS.map((c) => c.flag)
 const END_ABOVE_FLAGS = END_ABOVE_CELLS.map((c) => c.flag)
@@ -66,7 +78,7 @@ const END_ABOVE_FLAGS = END_ABOVE_CELLS.map((c) => c.flag)
  * here than to the search would break the shared-population guarantee above.
  */
 export function pointInTimeBaseRates(
-  candidates: readonly EvidenceCandidate[], queryDate: string,
+  candidates: readonly BaseRateCandidate[], queryDate: string,
   options: { readonly minBarIndex?: number } = {},
 ): BaseRates {
   const { eligible } = eligibleCandidates(candidates, queryDate, options)
@@ -224,7 +236,7 @@ export interface PublishableBaseRates {
  * `API.md §1` gives it a different code.
  */
 export function publishableBaseRates(
-  candidates: readonly EvidenceCandidate[], queryDate: string, horizon: number,
+  candidates: readonly BaseRateCandidate[], queryDate: string, horizon: number,
   options: { readonly minBarIndex?: number } = {},
 ): PublishableBaseRates {
   if (!Number.isInteger(horizon) || horizon <= 0) {

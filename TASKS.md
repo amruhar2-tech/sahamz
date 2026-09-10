@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **2** | — |
-| — Pivot | 2 | **2** | — |
+| 6 API + UI | 14 | **3** | — |
+| — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
-| Ongoing | 3 | 0 | — |
-| **Total** | **76** | **45** | |
+| Ongoing | 4 | 0 | — |
+| **Total** | **78** | **46** | |
 
 ---
 
@@ -2004,10 +2004,100 @@ the LRU is ~40 lines over `Map`, which iterates in insertion order.
 > **`ARCHITECTURE.md §4`'s request flow still said "base rate (materialised view)".**
 > Superseded by `ADR-020` in `PROD-002` and missed then; corrected here.
 
-**API-003** · `/api/stocks` · `SONNET` · deps: API-002, PROB-003, **PROD-002** · `BACKLOG`
+**API-003** · `/api/stocks` · `SONNET` · deps: API-002, PROB-003, **PROD-002** · `DONE` 2026-09-10
 ✔ One request renders the dashboard · `INSUFFICIENT` omits the probability entirely ·
 **`signal.probability` is the base rate with `basis: "base_rate"`** · no `directionScore`,
 no `headline`, no conditional figure on this endpoint at all (`API.md §2`, `ADR-019`).
+
+**Added:** `packages/api/src/stocks.ts` + `stocks.test.ts` (+19 tests) · the route in
+`main.ts` · `EligibilityInput` and `BaseRateCandidate` in core · the column mapping moved
+to `packages/db/src/columns.ts`. **835 tests pass**, up from 816.
+
+> ✅ **VERIFIED ON PRODUCTION.** All twelve rows, one request, every number matching the
+> SQL computed independently earlier: NVDA **78.3%**, n 6,419, n_eff **213**, CI
+> 72.3–83.3 · PLTR **88.6%**, n_eff 32 · GOOGL 65.7% · MSFT 64.7%. Every row `STRONG`,
+> `basis: "base_rate"`, `nEffUnit: "disjoint_window"`.
+
+> ✅ **THE RETIRED CLAIM HAS NO SLOT.** No `directionScore`, no `headline`, no conditional
+> figure, no edge, no similarity — asserted against the serialised payload, not just the
+> object. The schema is `additionalProperties: false` throughout and `signal` declares
+> exactly `evidence` and `probability`, so the retired fields have **nowhere to land** even
+> if something upstream started producing them. `basis` is an enum of one value.
+
+> ✅ **The base rate is computed by `publishableBaseRates`, not aggregated in SQL.** A test
+> asserts the endpoint's number is identical to the core function's. Aggregating it in the
+> query would be a second implementation of the number that IS the product — which is what
+> `ADR-020` retired the `base_rates` view for being, after it read 7.35pp off on PLTR.
+
+> ⚠ **A REAL BUG, CAUGHT BY A TEST BEFORE PRODUCTION.** The first draft typed the query
+> rows as `BaseRateCandidate` directly, but the SQL returns the nine flags FLAT while the
+> core needs them nested under `outcome`. It would have thrown on the first request. The
+> fix is `rowToCandidate`'s existing trick — the flags are selected under the names `core`
+> already keys them by, so `outcome: row` is a structural fact rather than a mapping that
+> can be written wrongly.
+
+> ⚠ **`SELECT_OUTCOME_FLAGS` moved from `packages/jobs` to `packages/db`.** The dashboard
+> needs the same nine aliases and must not depend on the ingestion stack. Re-spelling them
+> in the API is exactly the failure `columns.ts`'s own header warns about: *"a rename
+> between the column and the question is where a touch number gets to wear an ending
+> label"* (`METHODOLOGY.md §5.1`). `jobs/candidates.ts` re-exports, so `analogues.ts` and
+> `backtest.ts` are untouched.
+
+> ⚠ **THERE IS NO DELAYED QUOTE FEED IN THIS REPOSITORY AND NO TASK CREATES ONE.**
+> `PRD.md §2` promises "delayed quote, explicitly labelled `● DELAYED`" and `API.md §2`'s
+> example carries `delayMinutes: 15` and `source: "tiingo"`. Filling those from an
+> end-of-day bar would be inventing a number (`PRD.md` rule 1), so the endpoint serves the
+> **last close, labelled as one**: `source: "eod_close"`, `marketState: "CLOSED"`, `asOf`
+> the bar's own date, and **`delayMinutes` absent** rather than zero (`API.md §7`).
+> `change` is against the previous close on the RAW series; the sparkline is `sa_close`,
+> because `METHODOLOGY.md §1` keeps the series apart. **A planner decision is needed:
+> build the quote feed, or amend `PRD.md §2` and `API.md §2` to promise the last close.**
+> Tracked as `PROD-003`.
+
+> 🔴 **COLD DASHBOARD IS 3.0 s AND WARM IS 1.7 ms — measured, and the split matters.**
+>
+> | phase | ms |
+> |---|---|
+> | query: SQL + transfer + parse of 81,356 rows | **1,715** |
+> | grouping by stock | 41 |
+> | **the twelve base rates themselves** | **22** |
+>
+> The computation is free; the cost is moving 81k rows. Server-side SQL alone is 288 ms
+> (`EXPLAIN ANALYZE`), so roughly 1.4 s is transfer and parse **over the SSH tunnel to
+> vps5** — which is not the production topology, where the API and Postgres are containers
+> on the same host. The measurement overstates production and cannot be reproduced from
+> here.
+>
+> **`PERF-002` asks for "< 2 s on cached data" and warm is 1.7 ms, so it passes as
+> written.** The cold path is tracked separately as `PERF-004` rather than optimised here
+> on the strength of a number measured through a tunnel.
+
+---
+
+**PROD-003** · The quote: build it or promise less · **`OPUS` (planner)** · deps: API-003 · `BACKLOG`
+`PRD.md §2` and `API.md §2` promise a delayed quote. No feed exists, no task creates one,
+and `API-003` ships the last close labelled `eod_close` rather than invent `delayMinutes`.
+✔ Either a quote provider with a task and a rate-limit budget, or `PRD.md §2` and
+`API.md §2` amended to promise the last close · `DESIGN_SYSTEM.md`'s `● DELAYED` badge
+follows whichever is decided · no field is left describing something that does not exist.
+
+> ⚠ **Tiingo's free tier is 50 requests/hour and that budget is ingestion's** (`DATA-009`).
+> A quote feed polled per page view is not affordable on it, which is a fact the decision
+> has to start from rather than discover later.
+
+**PERF-004** · The cold dashboard path · `SONNET` · deps: API-003 · `BACKLOG`
+Cold `/api/stocks` moves 81,356 rows to compute twelve numbers that take 22 ms. Warm is
+1.7 ms and `PERF-002` passes; this is about the first request after a deploy or a TTL
+expiry.
+✔ Measured on the production topology FIRST — the 3.0 s figure is over an SSH tunnel and
+overstates it · any SQL aggregate is verified **row for row against
+`publishableBaseRates`** before it is trusted, the way `analogues.ts`'s pre-filter was
+verified byte-identical over 240 production queries · **no second definition of the base
+rate ships unverified** (`ADR-020`).
+
+> The cheap mitigations, in order of preference: warm the cache at boot; narrow the
+> transferred columns; aggregate in SQL under the identical eligibility predicate. Only
+> the third creates a rival computation, and only with the verification above.
 
 **API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003, **PROD-002** · `BACKLOG`
 ✔ Matches `API.md §4` **v2.0** exactly · **returns both `touch` and `endAbove`** ·

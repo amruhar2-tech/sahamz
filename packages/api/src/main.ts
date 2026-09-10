@@ -4,6 +4,8 @@ import { FEATURE_VERSION } from '@sahamz/core'
 import { buildServer } from './server.js'
 import { Lru } from './cache.js'
 import { MetaSource, type Envelope, type MetaFacts } from './meta.js'
+import { dataRoute } from './routes.js'
+import { dashboard, STOCKS_SCHEMA } from './stocks.js'
 
 /**
  * The process (API-001). The ONLY place the real world is wired in: config from the
@@ -78,11 +80,21 @@ const app = buildServer({
       tokenPresent: Boolean(config.TIINGO_API_TOKEN),
     },
   },
-  // Data routes arrive with `API-003`, registered through `dataRoute(app, deps, …)` —
-  // which is what puts `meta` on the response and the versions in the cache key. A route
-  // registered any other way has neither.
+  // Every data route is registered through `dataRoute` — that is what puts `meta` on the
+  // response and the versions in the cache key. A route registered any other way has
+  // neither (`API-002`).
   routeDeps: { meta: metaSource, cache },
-  routes: () => { /* API-003 … API-006 */ },
+  routes: (app_, deps) => {
+    dataRoute(app_, deps, {
+      url: '/api/stocks',
+      // `API.md §6`. The dashboard is recomputed once a day; a minute of browser cache
+      // costs nothing and the LRU absorbs the rest.
+      cacheControl: 'public, max-age=60, stale-while-revalidate=300',
+      dataSchema: STOCKS_SCHEMA,
+      // No parameters: one dashboard, one entry per dataset generation.
+      keyParams: () => ({}),
+    }, () => dashboard(pool, new Date().toISOString().slice(0, 10)))
+  },
 })
 
 app.log.info(redact(config), 'starting api')

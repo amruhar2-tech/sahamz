@@ -68,8 +68,8 @@ Dashboard table. One request renders the whole page.
     "ticker": "NVDA", "name": "NVIDIA Corporation",
     "exchange": "US", "currency": "USD", "status": "OK",
     "quote": { "price": 184.52, "change": 4.34, "changePercent": 0.0241,
-               "asOf": "2026-09-05T20:00:00Z", "delayMinutes": 15,
-               "marketState": "CLOSED", "source": "tiingo" },
+               "asOf": "2026-09-05",                    // the bar's date, not an instant
+               "marketState": "CLOSED", "source": "eod_close" },
     "signal": {
       // THE PUBLISHED CLAIM: the point-in-time base rate (ADR-018, ADR-020).
       "probability": { "value": 0.7831, "target": 0.05, "horizonDays": 30,
@@ -93,7 +93,19 @@ being made, the way `episodes`-by-episode in §4 carries the statistics. A `"con
 value here is invalid on this endpoint.
 
 The dashboard row deliberately carries `ci` and `effectiveSampleSize` — a probability never
-travels alone, in a list response least of all (`PRD.md §6` rule 1).
+travels alone, in a list response least of all (`PRD.md §6` rule 1). `nEffUnit` is
+`"disjoint_window"` here and says which `n_eff` this is (`ADR-020`).
+
+> ⚠ **`quote` is the last close, not a delayed quote, and it says so.** `PRD.md §2`
+> promises a delayed quote badged `● DELAYED`; **no quote feed exists in this repository
+> and no task creates one.** v1 of this document showed `delayMinutes: 15` and
+> `source: "tiingo"`, and filling those from an end-of-day bar would be inventing a number
+> (`PRD.md` rule 1). So `source` is `"eod_close"`, `marketState` is `"CLOSED"`, `asOf` is
+> the bar's own date, and **`delayMinutes` is absent** rather than zero (§7: absent ≠ zero).
+> `change` is measured against the previous close on the **raw** series — what a price
+> change means on a chart — while `sparkline` is `sa_close`, because `METHODOLOGY.md §1`
+> keeps the three series apart. **`PROD-003` decides whether to build the feed or amend
+> this promise.**
 
 **The conditional figure is not on this endpoint at all.** It lives in §4's `conditional`
 block, on the detail page, below the fold (`PRD.md §6` rule 6). One request still renders

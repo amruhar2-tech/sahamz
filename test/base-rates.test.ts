@@ -29,6 +29,7 @@ const ALLOWED = new Set([
   'packages/db/migrations/008_app_role.sql',          // grants SELECT
   'packages/jobs/src/cli.ts',                         // refreshes it after compute
   'packages/jobs/src/analogues.ts',                   // names it in prose only (ADR-020)
+  'packages/api/src/stocks.ts',                      // names it in prose only (ADR-020)
   'packages/core/src/edge.ts',                        // names it in prose only — see below
   'packages/core/src/analysis.ts',                    // names it in prose only — see below
   'packages/core/src/baserate.ts',                    // the point-in-time replacement (BACK-004)
@@ -104,6 +105,12 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
    * that looks live.
    */
   it('is read by NOTHING that reaches a user — display uses the measured one', () => {
+    // Both display paths: the CLI (`analogues.ts`) and the dashboard (`API-003`).
+    const dashboard = readFileSync('packages/api/src/stocks.ts', 'utf8')
+    expect(dashboard).toContain('base_rates')        // names it in prose, to say why not
+    expect(ACCESS.test(dashboard)).toBe(false)       // and does not query it
+    expect(dashboard).toContain('publishableBaseRates(candidates, today, DASHBOARD_HORIZON)')
+
     const display = readFileSync('packages/jobs/src/analogues.ts', 'utf8')
     expect(display).toContain('base_rates')          // names it in prose, to say why not
     expect(ACCESS.test(display)).toBe(false)         // and does not query it

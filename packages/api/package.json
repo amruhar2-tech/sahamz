@@ -12,6 +12,7 @@
     "@sahamz/core": "*",
     "@sahamz/config": "*",
     "fastify": "^5.1.0",
-    "pg": "^8.13.0"
+    "pg": "^8.13.0",
+    "@sahamz/db": "*"
   }
 }

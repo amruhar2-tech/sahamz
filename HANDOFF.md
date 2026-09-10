@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (816 tests harus lulus)
+Verifikasi state: npm run check:all   (835 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -451,8 +451,42 @@ version for a run that never finished and key the whole cache by it.
 versions). Importing it from `jobs` pulled providers, `pg` and the CLI into a 180 MB API
 process. `jobs` re-exports it, so nothing else changed.
 
-**Next: `API-003`** (`/api/stocks`), then `API-004`. `API-005` and `API-007` are
-independent; `UI-001` needs nothing from the API.
+## ✅ **`API-003` CLOSED 2026-09-10 — `/api/stocks` serves the dashboard**
+
+**835 tests pass**, up from 816. Verified on production: twelve rows in one request, NVDA
+78.3% n_eff 213 CI 72.3–83.3, PLTR 88.6% n_eff 32 — matching the SQL computed independently.
+
+✅ **The retired claim has no slot.** No `directionScore`, `headline`, conditional figure,
+edge or similarity — asserted against the serialised payload, and the schema is
+`additionalProperties: false` throughout so they have nowhere to land.
+
+✅ **The base rate is `publishableBaseRates`, never aggregated in SQL.** A test pins that
+the endpoint's number is identical to the core function's.
+
+⚠ **A real bug was caught by a test:** the SQL returns the nine flags FLAT, the core needs
+them nested under `outcome`. It would have thrown on the first request. `outcome: row`
+works because the columns are aliased to the keys `core` uses — `rowToCandidate`'s trick.
+
+⚠ **`SELECT_OUTCOME_FLAGS` moved to `packages/db`** so the API can use the same nine
+aliases without depending on the ingestion stack. Re-spelling them is the exact failure
+`columns.ts` warns about. `jobs/candidates.ts` re-exports; nothing else changed.
+
+🔴 **THERE IS NO QUOTE FEED, and `PRD.md §2` promises one.** `/api/stocks` serves the last
+close labelled `source: "eod_close"`, `marketState: "CLOSED"`, **no `delayMinutes`** —
+inventing one would break `PRD.md` rule 1. **`PROD-003` must decide: build the feed, or
+amend `PRD.md §2` and `API.md §2` to promise the last close.** Tiingo's free tier is 50
+req/hour and that budget is ingestion's, which the decision has to start from.
+
+⚠ **Cold `/api/stocks` is 3.0 s; warm is 1.7 ms.** The split: 1,715 ms to fetch 81,356
+rows, 41 ms grouping, **22 ms for the twelve base rates**. The computation is free; moving
+the rows is not. Server-side SQL alone is 288 ms, so ~1.4 s is transfer over the **SSH
+tunnel** — not the production topology, where API and Postgres share a host, so the figure
+overstates it. `PERF-002` asks for "< 2 s on cached data" and passes. `PERF-004` tracks the
+cold path, and **requires measuring on the real topology first**.
+
+**Next: `API-004`** (`/api/stocks/:t/analysis`) — the detail page, and the first endpoint
+that serves the `conditional` disclosure block. `API-005` and `API-007` are independent;
+`UI-001` needs nothing from the API.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the
