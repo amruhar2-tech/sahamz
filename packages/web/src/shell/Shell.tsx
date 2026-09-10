@@ -22,7 +22,7 @@ import { StaleBanner } from './StaleBanner.js'
 
 export interface ShellProps {
   /** From any response's `meta` (`API.md §1`). Absent until the first load resolves. */
-  readonly meta?: { readonly stale: boolean; readonly dataAsOf: string; readonly datasetVersion: string }
+  readonly meta?: { readonly stale: boolean; readonly dataAsOf: string; readonly datasetVersion: string } | undefined
 }
 
 export function Shell({ meta }: ShellProps): React.JSX.Element {

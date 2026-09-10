@@ -112,6 +112,57 @@ export function Probability(props: ProbabilityProps): React.JSX.Element {
 }
 
 /**
+ * The same claim, as TABLE CELLS (`UI-003`). `PRD.md §5.1`.
+ *
+ * The watchlist row is `… · P(target|horizon) · CI · n_eff · evidence badge`, which is
+ * four columns rather than the stacked block above — a twelve-row table of stacked blocks
+ * is not a table. But `PRD.md §6` rule 1 says every probability renders through
+ * `<Probability>`, and a `<td>{percent(x)}</td>` written by hand in the page would be
+ * exactly the bare percentage the rule exists to prevent.
+ *
+ * So this takes **the same `ProbabilityProps`** — not a subset, not a widened variant —
+ * and the type-level guarantee is therefore identical: a caller who has not got the
+ * horizon, the effective sample size, its unit and the interval cannot render a number in
+ * a cell either. One props type, two layouts.
+ *
+ * At `INSUFFICIENT` the probability and interval cells carry an em dash and the number is
+ * never built, on the same rule as the block (`METHODOLOGY.md §7`). The counts stay,
+ * because §7 says to show the count and stop.
+ */
+export function ProbabilityCells(props: ProbabilityProps): React.JSX.Element {
+  const { effectiveSampleSize, nEffUnit, evidence } = props
+  if (evidence === 'INSUFFICIENT') {
+    return (
+      <>
+        <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
+        <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
+        <td className="px-3 py-2 text-right font-num tabular-nums text-text-secondary">
+          {count(effectiveSampleSize)}
+        </td>
+        <td className="px-3 py-2"><EvidenceBadge evidence={evidence} /></td>
+      </>
+    )
+  }
+  return (
+    <>
+      <td className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
+        {percent(props.value)}
+      </td>
+      <td className="px-3 py-2 text-right font-num tabular-nums text-text-muted">
+        {percent(props.ci.low)}–{percent(props.ci.high)}
+      </td>
+      <td
+        className="px-3 py-2 text-right font-num tabular-nums text-text-secondary"
+        title={UNIT_LABEL[nEffUnit]}
+      >
+        {count(effectiveSampleSize)}
+      </td>
+      <td className="px-3 py-2"><EvidenceBadge evidence={evidence} /></td>
+    </>
+  )
+}
+
+/**
  * The interval as a thin horizontal band with a tick at the point estimate
  * (`DESIGN_SYSTEM.md §5`).
  *

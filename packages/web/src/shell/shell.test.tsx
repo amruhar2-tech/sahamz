@@ -33,6 +33,8 @@ const FILES = sources('packages/web/src')
 describe('every route in the nav resolves, and every route resolves once', () => {
   it.each(NAV_ROUTES.map((r) => [r.path, r.title] as const))('%s renders %s', (path, title) => {
     at(path)
+    // `/` is a real data page since `UI-003`; its first state is loading, and it carries
+    // the heading in every state so the document is never without one.
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(title.split(' ')[0])
   })
 
@@ -141,6 +143,14 @@ describe('the staleness banner (PRD.md §6 rule 4)', () => {
 })
 
 describe('nothing on screen is invented (PRD.md rule 1)', () => {
+  it('the watchlist route loads real data rather than a placeholder', () => {
+    // `UI-003` replaced the placeholder. There is no network in jsdom, so the page sits
+    // in its loading state — which is itself the assertion: it is fetching, not faking.
+    at('/')
+    expect(screen.getByRole('status').textContent).toContain('Memuat')
+    expect(screen.queryByText(/Belum dibangun/)).toBeNull()
+  })
+
   it('the shell hardcodes no dataset version and no bar date', () => {
     // Both come from a real response's `meta`; there is no data layer until `UI-003`, so
     // the shell renders neither rather than showing a plausible literal that would keep

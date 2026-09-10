@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (932 tests harus lulus)
+Verifikasi state: npm run check:all   (949 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -613,9 +613,38 @@ list, so a link cannot 404. ✅ **Focus moves to `<main>` on navigation** — th
 SPA accessibility defect — and the first render is skipped so the skip link still works.
 ✅ **The `§1` bans are greps now**, not review notes.
 
-**Next: `UI-003`** (dashboard table, needs `API-003` — done) then `UI-004`. `BACK-010`
-unblocks `API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote)
-is a planner decision.
+## ✅ **`UI-003` CLOSED 2026-09-11 — the watchlist renders live data**
+
+**949 tests pass**, up from 932. Bundle 86.8 KB gzipped. Verified end to end through the
+Vite proxy against the live API: NVDA 230,36, Δ +0,84%, base rate **78,31%**, `n_eff`
+**213**, `stale: true`.
+
+✅ **A bare percentage is unrepresentable in a table too.** `ProbabilityCells` takes the
+SAME `ProbabilityProps` as the block form, so the type-level guarantee is identical. **Do
+not write `<td>{percent(x)}</td>` in a page** — a test asserts the watchlist never calls
+`percent()` itself.
+
+✅ **`basis: 'base_rate'` is required on the row type**, narrowed to one literal, so a
+conditional figure served into that slot would stop matching the type (`§6` rule 6).
+
+✅ **`meta` reaches the shell for real now** — lifted from the watchlist through `onMeta`,
+so the staleness banner and version footer render from the response the page already
+loaded. `UI-004` should do the same.
+
+⚠ **Sorting by point estimate is a stated compromise** (`PRD.md §5.1`), not an oversight:
+the interval stays visible in every row so the reader can see the top row's lead is not
+significant. Rows with nothing to rank sink in BOTH directions — a missing claim is not a
+low one.
+
+⚠ **THE DESIGN GUARD SCANS COMMENTS.** A `⚠` in a `packages/web` source comment fails the
+emoji ban. **Use a word, not a glyph, in web sources.**
+
+⚠ **Every state needs the page `<h1>`** — a loading state without one leaves the document
+headingless for the length of the request.
+
+**Next: `UI-004`** (stock detail layout; `API-004` is done). `BACK-010` unblocks
+`API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote) is a
+planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Shell } from './shell/Shell.js'
 import { NAV_ROUTES, STOCK_ROUTE } from './shell/routes.js'
 import { Placeholder } from './pages/Placeholder.js'
+import { WatchlistPage } from './pages/WatchlistPage.js'
 import { Gallery } from './Gallery.js'
+import type { Meta } from './api/client.js'
 
 /**
  * Routing (`UI-002`). `PRD.md §5.1` and `§5.3`.
@@ -16,23 +19,17 @@ import { Gallery } from './Gallery.js'
  * token change. It is not in the nav: it is a development surface, not a product one.
  */
 export function App(): React.JSX.Element {
+  // `meta` comes from whichever page loaded last (`API.md §1` puts it on every response),
+  // so the staleness banner and the version footer render from real data rather than from
+  // a second request of their own. Absent until the first load resolves, and the shell
+  // renders neither element until then — a literal here would be the demo data that looks
+  // real which `PRD.md`'s first rule bans.
+  const [meta, setMeta] = useState<Meta | undefined>(undefined)
+
   return (
     <Routes>
-      {/*
-        NO `meta` YET, AND IT IS NOT HARDCODED IN THE MEANTIME. The staleness banner and
-        the dataset-version footer both read `meta` from a real response (`API.md §1`),
-        and there is no data layer until `UI-003`. A plausible literal here — today's
-        `2026-09-04` and `rederive-2026-09-08` would have been correct on the day this
-        was written — is exactly the demo data that looks real which `PRD.md`'s first rule
-        bans, and it would keep saying so after the next ingest. `Shell` renders neither
-        element when `meta` is absent.
-      */}
-      <Route element={<Shell />}>
-        <Route
-          index
-          element={<Placeholder title="Watchlist" task="UI-003"
-            describes="Dua belas saham, satu permintaan: angka dasar tiap saham dengan rentang dan jumlah bukti di baliknya." />}
-        />
+      <Route element={<Shell meta={meta} />}>
+        <Route index element={<WatchlistPage onMeta={setMeta} />} />
         <Route
           path={STOCK_ROUTE}
           element={<Placeholder title="Detail saham" task="UI-004"

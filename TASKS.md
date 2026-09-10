@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **8** | — |
+| 6 API + UI | 14 | **9** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **79** | **51** | |
+| **Total** | **79** | **52** | |
 
 ---
 
@@ -2414,10 +2414,61 @@ from 912. Bundle **85.3 KB gzipped** (router ≈ +15 KB) against `PERF-001`'s 25
 > the three reference components against real production values and is the fastest way to
 > see a token change. A development surface, not a product one.
 
-**UI-003** · Dashboard table · `SONNET` · deps: UI-002, API-003 · `BACKLOG`
+**UI-003** · Dashboard table · `SONNET` · deps: UI-002, API-003 · `DONE` 2026-09-11
 ✔ Sortable with real `aria-sort` · keyboard navigable · **no zebra striping** · numbers
 monospaced and right-aligned · **every probability row carries its CI and `n_eff`** ·
 no score column, no headline column, no conditional figure (`PRD.md §5.1`, §6 rule 6).
+
+**Added:** `api/{client,useApi}.ts` · `pages/{Watchlist,WatchlistPage}.tsx` ·
+`ProbabilityCells` in `Probability.tsx` · `watchlist.test.tsx` (+16) ·
+`@testing-library/user-event`. **949 tests pass**, up from 932. Bundle **86.8 KB
+gzipped** against `PERF-001`'s 250 KB.
+
+> ✅ **A BARE PERCENTAGE IS STILL UNREPRESENTABLE, IN A TABLE TOO.** `PRD.md §5.1` wants
+> four columns — `P · CI · n_eff · badge` — and a twelve-row table of stacked
+> `<Probability>` blocks is not a table. But a hand-written `<td>{percent(x)}</td>` in the
+> page is exactly the bare percentage `§6` rule 1 bans. So `ProbabilityCells` takes **the
+> same `ProbabilityProps`** — not a subset, not a widened variant — and the type-level
+> guarantee is identical: one props type, two layouts. A test asserts the page never calls
+> `percent()` itself.
+
+> ✅ **`basis: 'base_rate'` IS REQUIRED ON THE ROW TYPE**, narrowed to one literal. If the
+> endpoint ever served a conditional figure into that slot the payload would stop matching
+> the type the table renders — `§6` rule 6 enforced on the client as well as the server,
+> because a dashboard column is the likeliest place for the retired claim to come back
+> quietly.
+
+> ✅ **VERIFIED END TO END through the Vite proxy against the live API.** `/api/stocks`
+> returns 9,039 B; NVDA price 230,36, Δ +0,84%, base rate **78,31%**, `n_eff` **213**,
+> `dataAsOf 2026-09-04`, `stale: true`. The payload's keys were checked field by field
+> against `WatchlistRow` — it is a superset, and every required field is present.
+
+> ✅ **`meta` NOW REACHES THE SHELL FOR REAL.** `UI-002` shipped with the banner and the
+> version footer unrendered because hardcoding them would have been fabricated data. The
+> watchlist lifts `meta` up through `onMeta`, so both render from the response the page
+> already loaded rather than from a second request — which is why `API.md §1` puts `meta`
+> on every payload.
+
+> ⚠ **SORTING BY POINT ESTIMATE IS A STATED COMPROMISE, NOT AN OVERSIGHT** (`PRD.md
+> §5.1`). Ranking by point estimate implies an order the intervals often do not support,
+> so **the interval stays visible in every row** and the reader can see that the top row's
+> lead is not significant. Sorting by interval width invents a ranking nobody asked for;
+> refusing to sort removes a real affordance. **Rows with nothing to rank sink in BOTH
+> directions** — a missing claim is not a low one — and ties break by ticker so a
+> re-render cannot reshuffle rows.
+
+> ⚠ **The header is a real `<button>`.** A `<th>` with `onClick` is not focusable, does
+> not respond to Space, and is not announced as actionable. `aria-sort` is on the sorted
+> column and `none` on the others — a test asserts exactly one column is sorted.
+
+> ⚠ **THE DESIGN GUARD SCANS COMMENTS TOO, AND IT IS RIGHT TO.** A `⚠` in a source comment
+> in `packages/web` fails the emoji ban — the guard cannot tell prose from UI and should
+> not try. **Use a word, not a glyph, in web sources.**
+
+> ⚠ **A loading state with no `<h1>` leaves the document without a heading** for as long
+> as the request takes, which a screen-reader user navigating by heading experiences as an
+> empty page rather than a slow one. All three states carry the page heading. Found by
+> `shell.test.tsx` failing when `/` stopped being a placeholder.
 
 **UI-004** · Stock detail layout · `SONNET` · deps: UI-002, API-004 · `BACKLOG`
 Section order fixed per `PRD.md §5.2`.
