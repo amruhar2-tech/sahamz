@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/**
+ * Everything visual is a token (`DESIGN_SYSTEM.md §2–4`); this file only applies them.
+ *
+ * `sr-only` is defined here rather than pulled from a plugin because `<Delta>` and
+ * `<Probability>` depend on it for the half of their meaning that colour does not carry
+ * (`PRD.md §6` rule 2) — a utility that load-bearing should be visible in the repository.
+ */
+@layer base {
+  :root { color-scheme: dark; }
+
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
+    line-height: var(--text-base-lh);
+  }
+
+  /* Never `outline: none` (`DESIGN_SYSTEM.md §8`). */
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* `DESIGN_SYSTEM.md §8`: motion is never the only signal, and it is opt-out. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  /* Numbers align in columns or they are not comparable (`DESIGN_SYSTEM.md §3`). */
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+}

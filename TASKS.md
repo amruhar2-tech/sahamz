@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **6** | — |
+| 6 API + UI | 14 | **7** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **79** | **49** | |
+| **Total** | **79** | **50** | |
 
 ---
 
@@ -2282,12 +2282,77 @@ to produce `API.md §1`'s body anyway. **890 tests pass**, up from 871.
 > it is a statement about TLS this origin does not serve, ignored at best over plain HTTP.
 > CSP is `default-src 'none'`: a JSON API loads, embeds and executes nothing.
 
-**UI-001** · Design system + 3 reference components · **`OPUS`** · deps: FOUND-006 · `BACKLOG`
+**UI-001** · Design system + 3 reference components · **`OPUS`** · deps: FOUND-006 · `DONE` 2026-09-10
 Tokens as CSS vars + Tailwind config; `<Delta>`, `<Probability>`, `<EvidenceBadge>` per
 `DESIGN_SYSTEM.md §5`. *Invoke the `ui-ux-pro-max` skill for this task (PRD2 §32).*
 **No `<DirectionScore>` — it is not built** (`ADR-019`). Three components, not four.
 ✔ `<Probability>` **cannot compile without horizon, `n_eff` and the `n_eff` unit** ·
 `<Delta>` is the only user of up/down tokens · all bans pass · contrast verified.
+
+**Added:** `packages/web` as a real package — Vite + React 19 + TS, `tailwind.config.js`,
+`postcss.config.js`, `vite.config.ts`, `index.html`, `app.css` · `format.ts` ·
+`components/{Delta,EvidenceBadge,Probability}.tsx` · `Gallery.tsx` ·
+`components.test.tsx` (+17) and `tokens.test.ts` (+5) · **`tsconfig.test.json`** ·
+`npm run dev` and `npm run build -w @sahamz/web` both work. **912 tests pass**, up from 890.
+Bundle **70.6 KB gzipped** against `PERF-001`'s 250 KB.
+
+> 🔴 **NO TEST FILE IN THIS REPOSITORY WAS TYPECHECKED, AND THAT MADE THIS TASK'S MAIN
+> CRITERION UNVERIFIABLE.** Every package's `tsconfig.json` excludes `src/**/*.test.ts`,
+> and Vitest transpiles through esbuild, which strips types without checking them — so all
+> 890 existing tests compiled nothing. `<Probability>` "cannot compile without horizon,
+> `n_eff` and the unit" is a claim about the type checker, asserted with
+> `@ts-expect-error`, and `@ts-expect-error` in an unchecked file asserts nothing at all.
+>
+> **`tsconfig.test.json` now typechecks every test file and `npm run typecheck` runs it.**
+> First run surfaced **7 real type errors** across the existing suite — readonly tuples
+> being `.sort()`ed in place, a property asserted `undefined` that does not exist on the
+> type, and a `Map` narrowed to a literal-union key. All fixed; none was a product bug,
+> which is the expected shape of a first pass.
+>
+> **Proved it bites**: making `nEffUnit` optional fails the build. And the three
+> `@ts-expect-error` directives pass only because each genuinely errors — an unused
+> directive is itself an error, so they cannot rot into decoration.
+
+> ✅ **`<Probability>` HAS NO OPTIONAL PROPS.** `PRD.md §6` rule 1 — "there is no way to
+> render a bare percentage" — is expressed as a type rather than as a convention. And
+> `nEffUnit` is required because `n_eff` means two different counts since `ADR-020`: the
+> component renders "213 jendela independen" or "41 episode independen" and the caller
+> cannot pick the wrong word, because it does not pick the word.
+
+> ✅ **AT `INSUFFICIENT`, NO PERCENTAGE REACHES THE DOM.** The suppressed branch is BUILT
+> without the number rather than built with it and hidden — `props.value` and `props.ci`
+> are not read on that path. Tested against `container.innerHTML`, not just visible text,
+> so a devtools search, a text selection and a screen reader all find nothing.
+> `METHODOLOGY.md §7`: "suppression is not a styling state". The interval band is absent
+> too; the sample counts stay, because §7 also says to show the count and stop.
+
+> ✅ **`--up` / `--down` BELONG TO `<Delta>` AND A TEST ENFORCES IT.** Those two colours
+> mean "the price moved this way"; the moment a second component borrows them the reader
+> learns to read red as bearish and is then misled by the one place it is not.
+> `UI-005`'s `<ConditionalDisclosure>` is exactly where this will be tempting, and
+> `DESIGN_SYSTEM.md §5` already says edge must not use `<Delta>` — a negative edge is not
+> a falling price.
+
+> ✅ **Colour is never the only carrier** (`PRD.md §6` rule 2): glyph, explicit sign and
+> colour travel together, and the minus is **U+2212**, not a hyphen — at 12px in a dense
+> table a hyphen-minus is easy to miss and easy to read as a dash between columns.
+
+> ✅ **Tailwind reads the tokens and defines nothing.** `theme` rather than `theme.extend`,
+> so Tailwind's own palette and scales are REPLACED: `text-red-500` and `p-5` do not exist
+> rather than being discouraged. Seven spacing values, one radius, one shadow. A test
+> asserts the config contains no hex at all, because a value there is one
+> `scripts/check-contrast.mjs` never sees.
+
+> ⚠ **The design guard flagged this task's own test**, correctly: an assertion that a
+> class is absent still contains the banned literal. Rewritten as a pattern. Worth knowing
+> before writing the next UI test.
+
+> **From `ui-ux-pro-max`**: the `--design-system` mode was deliberately NOT used — it
+> generates a product-wide visual direction, and `DESIGN_SYSTEM.md` already is one and
+> overrides it. Targeted `--domain ux` searches confirmed the rules the design system
+> already mandates (icon/text alongside colour, ≥4.5:1) and contributed one specific:
+> an async badge should announce an atomic contextual status, not a bare number — which
+> `UI-003` will need when the dashboard updates live.
 
 **UI-002** · App shell + routing · `SONNET` · deps: UI-001 · `BACKLOG`
 ✔ No hero, no marketing copy, no onboarding · nav is text, not icons.

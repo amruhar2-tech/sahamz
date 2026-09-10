@@ -10,3 +10,4 @@ coverage/
 .vite/
 *.tsbuildinfo
 .env.vps5
+packages/web/dist/

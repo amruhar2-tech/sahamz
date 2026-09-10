@@ -14,7 +14,7 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 
 **Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
 G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
-49 of 79 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+50 of 79 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -123,7 +123,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 890 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 912 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers
@@ -136,8 +136,8 @@ npm run metrics -- --dry-run                         # calibration curve, Brier,
 `npm run api` starts Fastify on `API_PORT` (8080). It serves `/api/health` (`API-001`)
 the envelope, the error shape and the LRU (`API-002`), `/api/stocks` — the whole dashboard
 in one request (`API-003`) — and `/api/stocks/:ticker/analysis`, the detail page with the
-base rate as the answer and the conditional engine as a disclosed negative (`API-004`). `npm run dev` still has nothing to start: `packages/web` holds
-only its design tokens until `UI-001`.
+base rate as the answer and the conditional engine as a disclosed negative (`API-004`). `npm run dev` starts the Vite dev server, which proxies `/api` to the Fastify process and
+renders the three reference components (`UI-001`) until `UI-002` adds the app shell.
 
 From an empty database instead:
 

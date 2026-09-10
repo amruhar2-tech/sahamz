@@ -93,8 +93,10 @@ describe('the chart is one basis, and the payload says which (ADR-021)', () => {
   it('offers raw, but only to a caller that asks for it explicitly', () => {
     expect(BARS_SCHEMA.properties.basis.enum).toEqual(['split_adj', 'raw'])
     expect(BARS_REQUEST_SCHEMA.querystring.properties.basis.enum).toEqual(['split_adj', 'raw'])
-    // Not required, and `main.ts` defaults it to split_adj.
-    expect(BARS_REQUEST_SCHEMA.querystring.required).toBeUndefined()
+    // Not required at all — the schema declares no `required` list, and `main.ts`
+    // defaults it to split_adj. Asserted as absence rather than as `undefined`, which is
+    // the same distinction `API.md §7` draws on the wire.
+    expect('required' in BARS_REQUEST_SCHEMA.querystring).toBe(false)
   })
 
   it('reports how much aggregation happened, so a client can label the chart', () => {

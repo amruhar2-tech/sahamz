@@ -67,7 +67,7 @@ describe('both metrics are always returned, under distinct keys (METHODOLOGY.md 
 
   it('every probability carries its interval and both sample sizes', () => {
     const touch = props.signal.properties.probabilities.properties.touch
-    expect(touch.required.sort())
+    expect([...touch.required].sort())
       .toEqual(['ci', 'effectiveSampleSize', 'sampleSize', 'value'])
   })
 })
@@ -75,7 +75,7 @@ describe('both metrics are always returned, under distinct keys (METHODOLOGY.md 
 describe('edge has no interval while BACK-010 is open (ADR-020 §3)', () => {
   it('declares only `value` and `vsBaseRate` — absent, never null', () => {
     const edge = props.conditional.properties.edge
-    expect(edge.required.sort()).toEqual(['value', 'vsBaseRate'])
+    expect([...edge.required].sort()).toEqual(['value', 'vsBaseRate'])
     expect(edge.additionalProperties).toBe(false)
     expect('ci' in edge.properties).toBe(false)
   })
@@ -96,7 +96,7 @@ describe('edge has no interval while BACK-010 is open (ADR-020 §3)', () => {
 describe('episodes are grouped by episode, never by day (API.md §4)', () => {
   it('an episode carries a span and a rate, not a list of days', () => {
     const item = props.episodes.items
-    expect(item.required.sort()).toEqual(['days', 'endDate', 'startDate', 'successRate'])
+    expect([...item.required].sort()).toEqual(['days', 'endDate', 'startDate', 'successRate'])
     expect(item.additionalProperties).toBe(false)
     // `days` is a COUNT. A `dates` array would let a client render 250 rows and imply
     // 250 independent observations — the shape carries the statistics.
@@ -127,7 +127,7 @@ describe('calibration says what it is the calibration OF', () => {
 describe('`why` describes what matched, and claims no percentile it does not have', () => {
   it('carries `value` and `ranked`, not `percentile`', () => {
     const item = props.why.properties.features.items
-    expect(item.required.sort()).toEqual(['key', 'matchQuality', 'ranked', 'value'])
+    expect([...item.required].sort()).toEqual(['key', 'matchQuality', 'ranked', 'value'])
     // Only seven of the ten features are percentile ranks; `fMomentum` is RSI/100 and
     // `fPos52w` / `fBbPos` are positions in a range. A `percentile` field would label
     // those as a rank they are not.

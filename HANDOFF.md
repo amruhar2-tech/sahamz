@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (890 tests harus lulus)
+Verifikasi state: npm run check:all   (912 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -562,9 +562,37 @@ success / 404 / 429 alike.
 incident look like a different one. **HSTS is not set by the API**; it belongs at the TLS
 terminator.
 
-**Phase 6's API is done except `API-006`, which needs `BACK-010`.** Next: `UI-001` (design
-system + 3 reference components, `OPUS`), or `BACK-010` to unblock `API-006`/`PERF-003`.
-`UI-007` is blocked by `DATA-011`; `PROD-003` (the quote) is a planner decision.
+## ✅ **`UI-001` CLOSED 2026-09-10 — the design system and three components**
+
+`packages/web` is a real package now: Vite + React 19 + TS, Tailwind reading the tokens,
+`<Delta>`, `<EvidenceBadge>`, `<Probability>`, and a `Gallery` rendering them against real
+production numbers. `npm run dev` and `npm run build -w @sahamz/web` both work.
+**912 tests pass**, up from 890. Bundle **70.6 KB gzipped** vs `PERF-001`'s 250 KB.
+
+🔴 **NO TEST FILE IN THIS REPO WAS TYPECHECKED.** Every package excludes `*.test.ts` from
+its tsconfig and Vitest strips types without checking them — so `@ts-expect-error` in a
+test asserted nothing, and `UI-001`'s main criterion was unverifiable. **`tsconfig.test.json`
+now typechecks all of them and `npm run typecheck` runs it.** The first run found **7 real
+type errors** in the existing suite (all fixed, none a product bug). **Keep it in
+`typecheck` — without it the type-level guarantees in tests are decoration.**
+
+✅ **`<Probability>` has no optional props**, so a bare percentage is unrepresentable
+(`PRD.md §6` rule 1). `nEffUnit` is required because `n_eff` means two counts since
+`ADR-020`; the component renders the word, so a caller cannot pick the wrong one.
+
+✅ **At `INSUFFICIENT` no percentage reaches the DOM** — the branch is built without the
+number, not built with it and hidden. Asserted against `innerHTML`, not visible text.
+
+✅ **`--up`/`--down` belong to `<Delta>`, enforced by a test.** `UI-005` is where this will
+be tempting: `DESIGN_SYSTEM.md §5` says edge must NOT use `<Delta>`, because a negative
+edge is not a falling price.
+
+⚠ **The design guard flags a test that merely NAMES a banned class.** Assert with a
+pattern, not the literal string.
+
+**Next: `UI-002`** (app shell + routing), then `UI-003`/`UI-004`. `BACK-010` unblocks
+`API-006` and `PERF-003`. `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote) is a
+planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

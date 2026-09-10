@@ -159,7 +159,9 @@ describe('touch >= end-above, always (acceptance)', () => {
     // substitution error looks like to it, and this is the check that sees that instead:
     // over real outcome rows, each target must produce a STRICT gap somewhere. Touch is
     // the larger question; if it never answers larger, it is not being asked.
-    const strict = new Map(TOUCH_CELLS.map((c) => [c.target, 0]))
+    // Keys typed as `number`: `TOUCH_CELLS` narrows them to a literal union, and
+    // `TouchFrequency.target` is a plain number.
+    const strict = new Map<number, number>(TOUCH_CELLS.map((c) => [c.target, 0]))
     for (let seed = 1; seed <= 40; seed++) {
       const rows = computeOutcomes(walk(900, seed * 7919), 30)
       const f = outcomeFrequencies(daysFrom(rows, SPREAD), 30)
