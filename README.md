@@ -14,7 +14,7 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 
 **Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
 G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
-42 of 76 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+43 of 76 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -40,8 +40,10 @@ product reports base rates and publishes this finding rather than shipping a cla
 backtest refuted ([ADR-018](docs/DECISIONS.md)). **`PROD-001` closed 2026-09-10**: `PRD.md` is at **v2.0** and `API.md` at **v2.0**, the
 direction score is retired rather than rebuilt ([ADR-019](docs/DECISIONS.md)), and the
 base rate now has one definition and a publishable interval
-([ADR-020](docs/DECISIONS.md)). There is **no API and no UI yet** — all of Phase 6 is
-`BACKLOG`, and `API-003`/`API-004` wait on `PROD-002`.
+([ADR-020](docs/DECISIONS.md)). **`PROD-002` closed the same day**: the base rate now
+carries `n_eff = ⌊N/H⌋` and a Wilson interval, verified against the stored predictions at
+**0 mismatches**. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and all
+of it is now unblocked.
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
 (1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo, and
@@ -121,7 +123,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 729 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 748 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers

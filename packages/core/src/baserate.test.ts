@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { pointInTimeBaseRates } from './baserate.js'
+import { pointInTimeBaseRates, publishableBaseRates } from './baserate.js'
+import { episodeStatistics } from './episodes.js'
+import { EVIDENCE_PUBLISH_MIN } from './evidence.js'
 import { analyseQuery, type EvidenceCandidate } from './analysis.js'
 import { eligibleCandidates, SEARCH_MIN_BAR_INDEX, type FeatureVector } from './similarity.js'
 import { FEATURE_KEYS, type FeatureKey } from './features.js'
@@ -246,5 +248,184 @@ describe('it refuses rather than inventing a number', () => {
     const analysis = analyseQuery(MATCH, pool(clustered(14, 9)), QUERY_DATE, HORIZON)
     expect(analysis.frequencies.nEff).toBeGreaterThanOrEqual(10)
     expect(() => pointInTimeBaseRates(pool(clustered(14, 9)), QUERY_DATE)).not.toThrow()
+  })
+})
+
+/**
+ * PROD-002 — the base rate as a publishable claim. `ADR-020`, `METHODOLOGY.md §5.2`.
+ *
+ * `ADR-018` made this number the product. `PRD.md §6` rule 1 then requires it to carry an
+ * effective sample size and an interval, and the block above pins that
+ * `pointInTimeBaseRates` deliberately carries neither.
+ *
+ * ONE FAILURE MATTERS MORE THAN EVERY OTHER IN THIS FILE: publishing the day count as
+ * `n_eff`. It does not throw, it does not look wrong, and it narrows the interval on the
+ * product's headline number by about √H. The first describe block below exists to make
+ * that specific mistake fail, and to state its size in the assertion rather than in a
+ * comment.
+ */
+
+const WINDOWS = (n: number, horizon: number): number => Math.floor(n / horizon)
+
+describe('n_eff is the disjoint-window count, and the alternatives are wrong (PROD-002)', () => {
+  const published = publishableBaseRates(POOL, QUERY_DATE, HORIZON)
+  const rates = pointInTimeBaseRates(POOL, QUERY_DATE)
+
+  it('is ⌊N/H⌋, not the day count', () => {
+    expect(published.n).toBe(rates.n)
+    expect(published.nEff).toBe(WINDOWS(rates.n, HORIZON))
+    expect(published.nEff).toBeLessThan(published.n)
+    // Not a near miss that a tolerance could absorb: the two differ by a factor of H.
+    expect(published.n / published.nEff).toBeGreaterThan(HORIZON - 1)
+  })
+
+  it('is NOT what episode clustering returns — that is 1, for every horizon', () => {
+    // The pathology `ADR-020` was written for, restated as a test rather than a claim.
+    // The eligible pool is every consecutive bar, so `clusterEpisodes` never sees a gap
+    // and the whole history is one episode. `n_eff = 1` is below the publish gate, so
+    // this route would suppress the entire product.
+    const eligible = eligibleCandidates(POOL, QUERY_DATE).eligible
+    for (const horizon of [7, 14, 30, 60]) {
+      const clustered = episodeStatistics(
+        eligible.map((c) => ({ date: c.date, barIndex: c.barIndex, success: c.outcome.endUp0 })),
+        horizon)
+      expect(clustered.nEff, `H=${horizon}`).toBe(1)
+      expect(clustered.nEff).toBeLessThan(EVIDENCE_PUBLISH_MIN)
+    }
+    expect(published.nEff).toBeGreaterThan(1)
+  })
+
+  it('scales with the horizon — a longer window means fewer independent ones', () => {
+    const counts = [7, 14, 30, 60].map((h) => publishableBaseRates(POOL, QUERY_DATE, h).nEff)
+    for (let i = 1; i < counts.length; i++) {
+      expect(counts[i]!, `${i}`).toBeLessThan(counts[i - 1]!)
+    }
+  })
+
+  it('is identical on every cell — eligibility depends on the date, never the outcome', () => {
+    for (const cell of [...published.touch, ...published.endAbove]) {
+      expect(cell.n, cell.flag).toBe(published.n)
+      expect(cell.nEff, cell.flag).toBe(published.nEff)
+    }
+  })
+})
+
+describe('THE REGRESSION: an interval on N instead of n_eff (PROD-002)', () => {
+  const published = publishableBaseRates(POOL, QUERY_DATE, HORIZON)
+
+  it('would be about √H too narrow, and here is the measurement', () => {
+    const cell = published.touch.find((c) => c.flag === 'touchUp5')!
+    const honest = cell.ci!
+    // What a naive implementation prints: the same point estimate, on the day count.
+    const naive = wilsonInterval(cell.pHat, cell.n)
+
+    const width = (i: { low: number; high: number }): number => i.high - i.low
+    const ratio = width(honest) / width(naive)
+
+    expect(ratio).toBeGreaterThan(Math.sqrt(HORIZON) * 0.95)
+    expect(ratio).toBeLessThan(Math.sqrt(HORIZON) * 1.05)
+    // Stated the other way round, because this is the direction that ships by accident:
+    // the wrong interval is roughly five and a half times more confident than the data.
+    expect(width(naive)).toBeLessThan(width(honest))
+  })
+
+  it('the honest interval is wide enough to read as uncertain', () => {
+    const cell = published.touch.find((c) => c.flag === 'touchUp5')!
+    expect(cell.ci!.high - cell.ci!.low).toBeGreaterThan(0.1)
+  })
+
+  it('every published interval contains its own point estimate, with no tolerance', () => {
+    for (const cell of [...published.touch, ...published.endAbove]) {
+      expect(cell.ci!.low, cell.flag).toBeLessThanOrEqual(cell.pHat)
+      expect(cell.ci!.high, cell.flag).toBeGreaterThanOrEqual(cell.pHat)
+      expect(cell.ci!.low).toBeGreaterThanOrEqual(0)
+      expect(cell.ci!.high).toBeLessThanOrEqual(1)
+    }
+  })
+})
+
+describe('the point estimate is delegated, not recomputed (PROD-002)', () => {
+  it('carries `pointInTimeBaseRates` through unchanged, field for field', () => {
+    const published = publishableBaseRates(POOL, QUERY_DATE, HORIZON)
+    // Not `toEqual` against a hand-written expectation — against the function whose
+    // output 423,657 stored `predictions.base_rate` values were computed by. If these
+    // ever diverge, Phase 5's evidence and the published number are different quantities.
+    expect(published.rates).toEqual(pointInTimeBaseRates(POOL, QUERY_DATE))
+  })
+
+  it('and every cell reads its own flag out of it — a transposition would show', () => {
+    const published = publishableBaseRates(POOL, QUERY_DATE, HORIZON)
+    for (const cell of [...published.touch, ...published.endAbove]) {
+      expect(cell.pHat, cell.flag).toBe(published.rates[cell.flag])
+    }
+    const flags = [...published.touch, ...published.endAbove].map((c) => c.flag)
+    expect(new Set(flags).size).toBe(flags.length)
+  })
+
+  it('is unaffected by the horizon, which changes only n_eff', () => {
+    const at30 = publishableBaseRates(POOL, QUERY_DATE, 30)
+    const at60 = publishableBaseRates(POOL, QUERY_DATE, 60)
+    // Same pool, same query date, so the same point estimates — the horizon here is the
+    // window LENGTH used to count independent observations, not a different population.
+    // (A caller that builds one pool per horizon gets different pools; this one does not.)
+    expect(at60.rates).toEqual(at30.rates)
+    expect(at60.nEff).toBeLessThan(at30.nEff)
+  })
+
+  it('inherits the look-ahead guarantee rather than restating it', () => {
+    const truncated = POOL.filter((c) => c.date < QUERY_DATE)
+    expect(publishableBaseRates(truncated, QUERY_DATE, HORIZON).rates)
+      .toEqual(publishableBaseRates(POOL, QUERY_DATE, HORIZON).rates)
+  })
+})
+
+describe('it says what its n_eff counts, and gates on it (PROD-002)', () => {
+  it('labels the unit on the surface and on every cell', () => {
+    const published = publishableBaseRates(POOL, QUERY_DATE, HORIZON)
+    expect(published.unit).toBe('disjoint_window')
+    for (const cell of [...published.touch, ...published.endAbove]) {
+      expect(cell.unit, cell.flag).toBe('disjoint_window')
+    }
+  })
+
+  it('applies the same evidence gate the conditional surface does', () => {
+    const published = publishableBaseRates(POOL, QUERY_DATE, HORIZON)
+    expect(published.nEff).toBeGreaterThanOrEqual(EVIDENCE_PUBLISH_MIN)
+    expect(published.evidence).not.toBe('INSUFFICIENT')
+    for (const cell of [...published.touch, ...published.endAbove]) {
+      expect(cell.evidence).toBe(published.evidence)
+    }
+  })
+
+  it('suppresses when the eligible history is shorter than the gate — not vacuous', () => {
+    // An early query date: a real base rate exists, but not enough independent windows
+    // to claim one. PLTR at H=60 sits near here on production (15 windows).
+    const early = publishableBaseRates(POOL, BARS[800]!.date, HORIZON)
+    expect(early.n).toBeGreaterThan(0)
+    expect(early.nEff).toBeLessThan(EVIDENCE_PUBLISH_MIN)
+    expect(early.evidence).toBe('INSUFFICIENT')
+  })
+
+  it('has no interval at all when the pool is shorter than one window', () => {
+    const early = publishableBaseRates(POOL, BARS[540]!.date, HORIZON)
+    expect(early.n).toBeGreaterThan(0)
+    expect(early.n).toBeLessThan(HORIZON)
+    expect(early.nEff).toBe(0)
+    // `null`, not a wide interval. There is no interval to report and inventing one
+    // would be inventing evidence — the same rule `episodeInterval` already applies.
+    for (const cell of [...early.touch, ...early.endAbove]) {
+      expect(cell.ci, cell.flag).toBeNull()
+    }
+  })
+
+  it('refuses a horizon that is not a positive integer', () => {
+    expect(() => publishableBaseRates(POOL, QUERY_DATE, 0)).toThrow(/positive integer/)
+    expect(() => publishableBaseRates(POOL, QUERY_DATE, 30.5)).toThrow(/positive integer/)
+    expect(() => publishableBaseRates(POOL, QUERY_DATE, -30)).toThrow(/positive integer/)
+  })
+
+  it('refuses an empty eligible pool rather than reporting zero, as the source does', () => {
+    expect(() => publishableBaseRates(POOL, BARS[0]!.date, HORIZON))
+      .toThrow(/no eligible candidate/)
   })
 })

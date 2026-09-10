@@ -686,10 +686,10 @@ eligible pool of `N` days at horizon `H`, `n_eff = ⌊N / H⌋` — the number o
 to the length of a run instead of to the gaps between runs. It is one principle, two
 computations, and both follow from `METHODOLOGY.md §5.2`.
 
-It yields publishable numbers — 32 to 372 windows at `H = 30`, 15 to 541 across the
-surface — and the `n_eff ≥ 10` gate stays live rather than becoming vacuous: PLTR at
-`H = 60` has 15 windows, which is inside the *Bukti terbatas* band, and a newer listing
-would fail the gate outright.
+It yields publishable numbers — 32 to 372 windows at `H = 30`, and **15 to 1,601 across
+the 48 production surfaces** — and the `n_eff ≥ 10` gate stays live rather than becoming
+vacuous: PLTR at `H = 60` has 15 windows, which is inside the *Bukti terbatas* band, and a
+newer listing would fail the gate outright.
 
 **Two constraints on the implementation, both load-bearing.**
 
@@ -698,12 +698,31 @@ would fail the gate outright.
   the whole `G3` evidence rests on; re-weighting it would silently restate Phase 5. Only an
   interval is added beside it — the same design-effect shape `§5.2` already uses, a point
   estimate over `N` correlated days with its variance taken on `n_eff` independent units.
-- **No second interval call site.** `episodeInterval` takes no sample-size parameter on
-  purpose — it reads `nEff` off a statistics object so `n` has nowhere to get in. The base
-  rate must therefore arrive as a statistics-shaped value carrying its own `nEff`, not as a
-  new function that takes `n` as an argument. That invariant survives `PROD-001` intact.
+- **No second place where `n` versus `n_eff` is decided.** `episodeInterval` takes no
+  sample-size parameter on purpose — it reads `nEff` off a statistics object so `n` has
+  nowhere to get in. The base rate must therefore arrive as a statistics-shaped value
+  carrying its own `nEff`, not as a new function that takes `n` as an argument.
+
+  *Corrected during `PROD-002`, which found this clause unimplementable as first written.*
+  It originally said "no second interval **call site**". Publishing a second quantity
+  necessarily means a second call; `episodeInterval` now has two callers, and its parameter
+  was narrowed to `IntervalBasis` — `{ pHat, nEff }` — so both statistics shapes satisfy it
+  structurally. What actually had to survive, and did, is that the **decision** is made in
+  exactly one place, that the field is named `nEff` rather than passed positionally, and
+  that `publishableBaseRates` takes the candidate pool and the horizon rather than any
+  count, so there is no parameter a day count could enter through.
 
 Tracked as `PROD-002`, which blocks `API-003` and `API-004`.
+
+**Implemented and verified 2026-09-10 (`PROD-002`).** On production: 1,080 cells compared
+against stored `predictions.base_rate` — **0 mismatches, maximum absolute difference exactly
+0**, so the published number is the quantity Phase 5 measured. `n_eff = 1` confirmed in
+**120 of 120** pools, so the pathology above is universal rather than a fixture artefact.
+The interval correction measured against `√H`: 2.641/3.727/5.442/7.732 versus
+2.646/3.742/5.477/7.746 at H=7/14/30/60 — within 0.6% at every horizon. Across the 48
+production surfaces: 0 `INSUFFICIENT`, 1 `LIMITED`, 47 `STRONG`. **PLTR, whose conditional
+figure is suppressed at all four horizons, publishes a base rate at all four** — the
+clearest thing this decision bought.
 
 **3. `BACK-005`'s interval on the backtest mean — principle settled, computation deferred.**
 `backtest_metrics.edge_ci_low` / `edge_ci_high` are `NULL` because 423,657 overlapping

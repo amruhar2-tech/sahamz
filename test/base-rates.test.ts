@@ -28,7 +28,7 @@ const ALLOWED = new Set([
   'packages/db/migrations/011_base_rates_full_surface.sql', // extends it (PROB-004)
   'packages/db/migrations/008_app_role.sql',          // grants SELECT
   'packages/jobs/src/cli.ts',                         // refreshes it after compute
-  'packages/jobs/src/analogues.ts',                   // THE reader
+  'packages/jobs/src/analogues.ts',                   // names it in prose only (ADR-020)
   'packages/core/src/edge.ts',                        // names it in prose only — see below
   'packages/core/src/analysis.ts',                    // names it in prose only — see below
   'packages/core/src/baserate.ts',                    // the point-in-time replacement (BACK-004)
@@ -61,11 +61,12 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
     expect(referencing.filter((f) => !ALLOWED.has(f))).toEqual([])
   })
 
-  it('is actually read somewhere — the guard must not pass by finding nothing', () => {
+  it('is actually referenced somewhere — the guard must not pass by finding nothing', () => {
     expect(referencing).toContain('packages/jobs/src/analogues.ts')
+    expect(referencing).toContain('packages/jobs/src/cli.ts')
   })
 
-  it('is QUERIED from exactly one place, comments aside', () => {
+  it('is QUERIED only where it is created, granted and refreshed (ADR-020)', () => {
     // `packages/core/src/edge.ts` names the view in its header to explain why the
     // backtest must not use it. Prose is not access, and core cannot query anything
     // anyway (FOUND-005), so the sharper check is for SQL that touches it.
@@ -83,9 +84,38 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
       'packages/db/migrations/007_base_rates.sql',
       'packages/db/migrations/008_app_role.sql',
       'packages/db/migrations/011_base_rates_full_surface.sql',
-      'packages/jobs/src/analogues.ts',
       'packages/jobs/src/cli.ts',
     ])
+  })
+
+  /**
+   * `ADR-020`, `PROD-002`. The list above lost `analogues.ts` and that is the whole
+   * point, so it is asserted here rather than left to be read off an absence.
+   *
+   * `ADR-018` made the base rate the published claim. A published claim has to be the
+   * quantity that was measured — 421,659 walk-forward predictions scored
+   * `pointInTimeBaseRates`, and nothing ever validated the view — and the two disagree by
+   * 7.35pp on PLTR at H=30, where a third of the outcome rows precede the bar-500
+   * eligibility floor the view does not apply.
+   *
+   * So the view now has ZERO readers on any path that reaches a user. It is created,
+   * granted and refreshed, and it is a diagnostic. The refresh stays: `ADR-020` kept it
+   * for reconciliation, and dropping the refresh would leave a stale artifact behind
+   * that looks live.
+   */
+  it('is read by NOTHING that reaches a user — display uses the measured one', () => {
+    const display = readFileSync('packages/jobs/src/analogues.ts', 'utf8')
+    expect(display).toContain('base_rates')          // names it in prose, to say why not
+    expect(ACCESS.test(display)).toBe(false)         // and does not query it
+    expect(display).toContain('publishableBaseRates(candidates, request.queryDate, request.horizon)')
+    // The same array feeds the search and the base rate, so they cannot be two
+    // populations that merely agree (`METHODOLOGY.md §10`, "the same eligible history").
+    expect(display).toContain('const candidates = rows.map(rowToCandidate)')
+    expect(display).not.toContain('SELECT_BASE_RATES')
+  })
+
+  it('still has its refresh, because it is kept as a diagnostic (ADR-020)', () => {
+    expect(ACCESS.test(readFileSync('packages/jobs/src/cli.ts', 'utf8'))).toBe(true)
   })
 
   it('is not read by the walk-forward harness, which is the point (BACK-001)', () => {

@@ -222,8 +222,9 @@ contiguous eligible pool of N days, horizon H   →   n_eff = ⌊N / H⌋
 ```
 
 NVDA has 6,419 eligible days at `H = 30` → **213 independent windows**, not 1 and not 6,419.
-Across the surface the figure runs from 15 (PLTR at `H = 60`) to 541 (AVGO at `H = 7`), so
-the `n_eff ≥ 10` gate in §7 stays live rather than becoming vacuous.
+Across the 48 production surfaces the figure runs from **15** (PLTR at `H = 60`) to
+**1,601** (INTC at `H = 7`), so the `n_eff ≥ 10` gate in §7 stays live rather than becoming
+vacuous: one surface is *Bukti terbatas* and none is suppressed.
 
 **The point estimate is unaffected and must stay unaffected.** The base rate is
 day-weighted — every eligible day is in it exactly once, and it is the number 423,657

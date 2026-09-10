@@ -1,7 +1,12 @@
 import { eligibleCandidates } from './similarity.js'
+import { evidenceLevel, type EvidenceLevel } from './evidence.js'
+import { episodeInterval, type Interval } from './wilson.js'
 import type { EvidenceCandidate } from './analysis.js'
 import type { BaseRates } from './edge.js'
-import { END_ABOVE_CELLS, TOUCH_CELLS, type EndAboveFlags, type TouchFlags } from './probability.js'
+import {
+  END_ABOVE_CELLS, TOUCH_CELLS,
+  type Direction, type EndAboveFlags, type TouchFlags,
+} from './probability.js'
 
 /**
  * The point-in-time base rate (BACK-004). docs/METHODOLOGY.md §10, docs/DATA_MODEL.md §8.
@@ -93,5 +98,167 @@ export function pointInTimeBaseRates(
     // The eligible days the averages were taken over. Grows as the walk advances, which
     // is the point — an early prediction has a thinner base and says so.
     n,
+  }
+}
+
+/**
+ * ────────────────────────────────────────────────────────────────────────────────────
+ * PROD-002 — making the base rate publishable. `ADR-020`, `METHODOLOGY.md §5.2`.
+ * ────────────────────────────────────────────────────────────────────────────────────
+ *
+ * WHY ANYTHING HAD TO BE ADDED. `ADR-018` made the base rate the product's published
+ * claim. `pointInTimeBaseRates` above returns nine point estimates and an `n`, and that
+ * was sufficient while the base rate was only ever a constant subtracted from `p̂`. It is
+ * not sufficient for a claim: `PRD.md §6` rule 1 requires an effective sample size and an
+ * interval, and the README's second overriding rule says a bare percentage is not a claim.
+ *
+ * WHY THE OBVIOUS ROUTE DOES NOT WORK, AND THIS IS THE WHOLE POINT OF THE FILE.
+ * `episodeStatistics` is how every other probability here gets its `n_eff`. Pointed at a
+ * base rate it returns **`n_eff = 1`**. Not approximately, not usually — exactly 1, for
+ * every ticker and every horizon. `clusterEpisodes` opens a new episode when the gap
+ * between selected days EXCEEDS `H`, and the eligible pool is not a selection: it is
+ * every consecutive trading bar from the eligibility floor onward, so the gap is always
+ * 1 and the whole history collapses into one episode. Measured on production at H=30,
+ * all twelve tickers: `n_eff = 1`. Under `PRD.md §6` rule 3 that suppresses the entire
+ * product.
+ *
+ * That is not a bug in clustering. Clustering answers "how many independent events did
+ * this SELECTION of days touch?", which is the right question for scattered analogues
+ * and the wrong SHAPE of question for a contiguous population.
+ *
+ * THE UNIT OF INDEPENDENCE FOR A CONTIGUOUS POOL is the disjoint outcome window:
+ *
+ *     n_eff = ⌊N / H⌋
+ *
+ * which is `clusterEpisodes`' own boundary rule — at a gap of `H` two windows no longer
+ * share a bar, so they are independent — applied to the LENGTH OF A RUN instead of to
+ * the gaps between runs. One principle, two computations, because the two populations
+ * have different shapes. `METHODOLOGY.md §5.2` states both.
+ *
+ * THE POINT ESTIMATE DOES NOT CHANGE AND MUST NOT. `publishableBaseRates` DELEGATES to
+ * `pointInTimeBaseRates` rather than recomputing — it cannot drift, because there is
+ * only one implementation and this calls it. The day-weighted number is what 423,657
+ * stored `predictions.base_rate` values hold and what the entire `G3` evidence rests on;
+ * re-weighting it would silently restate Phase 5. Only an interval is added beside it.
+ *
+ * The pairing — a point estimate over `N` correlated days with its variance taken on
+ * `n_eff` independent units — is the same design-effect correction `§5.2` already uses
+ * everywhere else. It is written differently only because the population is contiguous.
+ *
+ * NO COUNT IS EVER AN ARGUMENT HERE. `publishableBaseRates` takes the candidate pool and
+ * the horizon and derives `n_eff` itself. There is no parameter a day count could be
+ * passed into, which is the same protection `episodeInterval` gets from having no
+ * sample-size parameter — and it is the protection that matters, because publishing `N`
+ * as `n_eff` at H=30 would produce an interval about **√30 ≈ 5.5×** too narrow on the
+ * number that is now the entire product. `baserate.test.ts` pins that failure direction.
+ */
+
+/**
+ * What an `n_eff` counts. Carried on every published figure, because since `ADR-018` two
+ * different quantities both reach a reader as "n_eff" and neither is the day count:
+ * the base rate counts disjoint windows, the conditional figure counts episodes.
+ * `API.md §4` requires this on the wire for the same reason.
+ */
+export type NEffUnit = 'disjoint_window' | 'episode'
+
+/**
+ * A base rate shaped so `episodeInterval` can read it — the same two fields
+ * `EpisodeStatistics` exposes, and `n` sitting beside them where it cannot be mistaken
+ * for the other. Satisfies `IntervalBasis` structurally; neither type imports the other.
+ */
+export interface BaseRateStatistics {
+  /** Eligible days the average was taken over. Context, never the interval's basis. */
+  readonly n: number
+  /** `⌊n / horizon⌋` disjoint outcome windows. What every interval here is computed on. */
+  readonly nEff: number
+  /** Day-weighted, and identical to the matching field of `pointInTimeBaseRates`. */
+  readonly pHat: number
+  readonly unit: 'disjoint_window'
+}
+
+/** One published base-rate cell: the frequency, its interval, and its audit trail. */
+export interface PublishedBaseRate extends BaseRateStatistics {
+  readonly metric: 'touch' | 'end_above'
+  readonly horizon: number
+  readonly target: number
+  readonly direction: Direction
+  /** The stored flag this number was counted from. */
+  readonly flag: keyof TouchFlags | keyof EndAboveFlags
+  /** 95% Wilson on `nEff`. `null` only when the pool is shorter than one window. */
+  readonly ci: Interval | null
+  readonly evidence: EvidenceLevel
+}
+
+/**
+ * The base rate as a publishable claim: every cell of one horizon, each with `n`,
+ * `n_eff`, an interval and its evidence level.
+ *
+ * `rates` is the untouched `pointInTimeBaseRates` result, carried whole so that callers
+ * which need the bare subtrahend — `publishAnalysis`, `edgeOf`, the backtest — keep
+ * taking exactly what they took before, from the same object.
+ */
+export interface PublishableBaseRates {
+  readonly horizon: number
+  /** Identical on every cell: eligibility depends on the date, never on the outcome. */
+  readonly n: number
+  readonly nEff: number
+  readonly unit: 'disjoint_window'
+  readonly evidence: EvidenceLevel
+  /** The point estimates, unchanged. See the header: this is delegated, not recomputed. */
+  readonly rates: BaseRates
+  readonly touch: readonly PublishedBaseRate[]
+  readonly endAbove: readonly PublishedBaseRate[]
+}
+
+/**
+ * The publishable base rate for one stock at one horizon, at `queryDate`.
+ *
+ * `horizon` must be the one the candidates' `endDate`s were computed under — the same H
+ * governs condition 4 in `eligibleCandidates` and the window length `n_eff` is measured
+ * in. There is no way to check that from here, which is why callers build one pool per
+ * horizon (`analyseQuery` says the same thing for the same reason).
+ *
+ * Throws on an empty eligible pool, because `pointInTimeBaseRates` does: there is no
+ * honest frequency to report and `0` would be a claim. A date with no eligible history
+ * is not an analysable date, which is a different answer from "not enough evidence" and
+ * `API.md §1` gives it a different code.
+ */
+export function publishableBaseRates(
+  candidates: readonly EvidenceCandidate[], queryDate: string, horizon: number,
+  options: { readonly minBarIndex?: number } = {},
+): PublishableBaseRates {
+  if (!Number.isInteger(horizon) || horizon <= 0) {
+    throw new Error(`publishableBaseRates: horizon must be a positive integer, got ${horizon}`)
+  }
+
+  // Delegated, never recomputed — the point estimate cannot drift from the measured one.
+  const rates = pointInTimeBaseRates(candidates, queryDate, options)
+
+  const n = rates.n
+  // ⌊N/H⌋. Derived here from the pool and the horizon; no caller can hand in a count.
+  const nEff = Math.floor(n / horizon)
+  const evidence = evidenceLevel(nEff)
+
+  const cell = (
+    metric: 'touch' | 'end_above',
+    spec: { target: number; direction: Direction; flag: keyof TouchFlags | keyof EndAboveFlags },
+  ): PublishedBaseRate => {
+    const statistics: BaseRateStatistics = {
+      n, nEff, pHat: rates[spec.flag], unit: 'disjoint_window',
+    }
+    return {
+      ...statistics,
+      metric, horizon, target: spec.target, direction: spec.direction, flag: spec.flag,
+      // The interval is built by the SAME function the conditional surface uses, reading
+      // `nEff` off the statistics. No second decision about n versus n_eff exists.
+      ci: episodeInterval(statistics),
+      evidence,
+    }
+  }
+
+  return {
+    horizon, n, nEff, unit: 'disjoint_window', evidence, rates,
+    touch: TOUCH_CELLS.map((c) => cell('touch', c)),
+    endAbove: END_ABOVE_CELLS.map((c) => cell('end_above', c)),
   }
 }

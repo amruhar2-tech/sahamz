@@ -18,11 +18,11 @@ at any time, and should rather than guess.
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
 | 6 API + UI | 14 | 0 | — |
-| — Pivot | 2 | **1** | — |
+| — Pivot | 2 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **76** | **42** | |
+| **Total** | **76** | **43** | |
 
 ---
 
@@ -1716,8 +1716,9 @@ tests before and after.**
 >
 > **Settled: the unit of independence is the disjoint outcome window, `n_eff = ⌊N/H⌋`** —
 > `clusterEpisodes`' own boundary rule applied to the length of a run instead of the gaps
-> between runs. Yields 15 (PLTR H=60) to 541 (AVGO H=7); the `n_eff ≥ 10` gate stays live
-> rather than becoming vacuous. **The point estimate does not change** — it is what 423,657
+> between runs. Across the 48 production surfaces it yields **15 (PLTR H=60) to 1,601
+> (INTC H=7)**; the `n_eff ≥ 10` gate stays live rather than becoming vacuous — PLTR at
+> H=60 lands in *Bukti terbatas*. **The point estimate does not change** — it is what 423,657
 > stored `predictions.base_rate` values hold and what the whole `G3` evidence rests on;
 > only an interval is added beside it. Implementation is **`PROD-002`**, which blocks
 > `API-003` and `API-004`.
@@ -1758,25 +1759,91 @@ tests before and after.**
 
 ---
 
-**PROD-002** · The base rate becomes publishable · `SONNET` · deps: PROD-001 · `BACKLOG`
-Give the base rate an `n_eff` and an interval, per `ADR-020`. **Blocks `API-003` and
-`API-004`** — without it every payload suppresses.
+**PROD-002** · The base rate becomes publishable · `SONNET` · deps: PROD-001 · `DONE` 2026-09-10
+Give the base rate an `n_eff` and an interval, per `ADR-020`. **Unblocks `API-003` and
+`API-004`.**
 ✔ `n_eff = ⌊N/H⌋` disjoint windows, computed once, beside a **byte-identical**
 `pointInTimeBaseRates` point estimate · Wilson interval via the existing `episodeInterval`,
-reading `nEff` off a statistics-shaped value — **no new sample-size parameter and no second
-interval call site** · a test proves the point estimate is unchanged against stored
-`predictions.base_rate` values · a test proves passing `N` where `n_eff` belongs produces
-an interval ≈ `√H` too narrow and fails · `n_eff` carries its unit (`disjoint_window` vs
-`episode`) through to the payload.
+reading `nEff` off a statistics-shaped value — **no new sample-size parameter** · a test
+proves the point estimate is unchanged against stored `predictions.base_rate` values · a
+test proves passing `N` where `n_eff` belongs produces an interval ≈ `√H` too narrow and
+fails · `n_eff` carries its unit (`disjoint_window` vs `episode`) through to the payload.
 
-> ⚠ **The regression this task exists to prevent is publishing the day count as `n_eff`.**
-> It produces a confident-looking interval about `√30 ≈ 5.5×` too narrow on the number
-> that is now the entire product. Write the failing-direction test first.
+**Changed:** `packages/core/src/baserate.ts` (`publishableBaseRates`, `BaseRateStatistics`,
+`PublishedBaseRate`, `PublishableBaseRates`, `NEffUnit`) · `packages/core/src/wilson.ts`
+(`IntervalBasis`) · `packages/jobs/src/analogues.ts` (the live path) ·
+`packages/core/src/baserate.test.ts` (+19 tests) · `test/base-rates.test.ts`.
+**748 tests pass**, up from 729.
+
+> ✅ **THE POINT ESTIMATE IS UNCHANGED, CHECKED AGAINST THE STORED EVIDENCE.** 120
+> `(stock, date, horizon)` groups spread by stride across backtest run 2, **1,080 cells
+> compared against `predictions.base_rate`: 0 mismatches, maximum absolute difference
+> exactly 0.** Not "within tolerance" — identical. `publishableBaseRates` DELEGATES to
+> `pointInTimeBaseRates` rather than recomputing, so the two cannot drift; the production
+> check confirms the delegation is the whole story and that the published number is the
+> quantity Phase 5 measured.
+
+> ✅ **THE `n_eff = 1` PATHOLOGY IS UNIVERSAL ON PRODUCTION, not a fixture artefact.** In
+> **120 of 120** pools checked, `episodeStatistics` over the eligible pool returns
+> `n_eff = 1`. That is what `ADR-020` was written for and it is now pinned by a test at
+> all four horizons.
+
+> ✅ **THE CORRECTION IS EXACTLY THE DESIGN EFFECT `§5.2` PREDICTS.** Median ratio of the
+> honest interval's width to the same interval computed on `N`, measured on production:
 >
-> ⚠ **`episodeStatistics` and `clusterEpisodes` must not be modified.** Making runs
-> decompose into windows there would restate every published conditional interval and the
-> backtest's `n_eff` — a `model_version` bump (`METHODOLOGY.md §12`) — for a path
-> `ADR-018` has demoted. `ADR-020` rejected it explicitly.
+> | | H=7 | H=14 | H=30 | H=60 |
+> |---|---|---|---|---|
+> | measured ratio | 2.641 | 3.727 | 5.442 | 7.732 |
+> | `√H` | 2.646 | 3.742 | 5.477 | 7.746 |
+>
+> Within **0.6%** at every horizon. The naive interval is not slightly optimistic; at H=30
+> it is five and a half times more confident than the data supports, on what is now the
+> product's headline number.
+
+> ✅ **BOTH PLAUSIBLE REGRESSIONS WERE PLANTED AND EACH TURNED THE SUITE RED**, 7 failures
+> apiece: `nEff = n` (the day count) and `nEff = 1` (the episode count for a contiguous
+> pool). A guard that has never been shown to fail is not evidence of anything.
+
+> ✅ **THE LIVE PATH NO LONGER READS THE VIEW** (`ADR-020`). `analogues.ts` computes the
+> base rate from the candidate pool it had already loaded, through the same
+> `eligibleCandidates` predicate the search uses — **no second query, and the base rate and
+> the analogues are one array rather than two filters that agree today.** `base_rates` now
+> has **zero readers** on any path reaching a user; it is created, granted and refreshed,
+> and `test/base-rates.test.ts` asserts exactly that.
+
+> 🔴 **THE PIVOT MAKES PLTR PUBLISHABLE FOR THE FIRST TIME, and this is the clearest
+> demonstration of what `ADR-018` bought.** On 2026-09-04 the conditional figure is
+> SUPPRESSED at all four horizons (`n_eff` 9, 9, 5, 4 — all below the gate). The base rate
+> publishes at all four: **140 / 69 / 32 / 15 independent windows**, `STRONG` at H=7/14/30
+> and `LIMITED` at H=60. The old product showed this ticker nothing at all; the new one
+> shows it a measured claim with an honest interval.
+
+> **Across all 48 production surfaces** (12 tickers × 4 horizons): **0 `INSUFFICIENT`, 1
+> `LIMITED`, 47 `STRONG`**, `n_eff` from 15 (PLTR H=60) to 1,601 (INTC H=7). The gate is
+> live without being vacuous — one surface sits inside it, and a newly listed ticker would
+> fail it outright.
+
+> ⚠ **`episodeInterval`'s parameter was narrowed to `IntervalBasis` — `{ pHat, nEff }` —
+> and this is the one place `PROD-001`'s wording was too strong to implement literally.**
+> `ADR-020` said "no second interval call site". Publishing a second quantity necessarily
+> means a second CALL; what has to be preserved is that the *decision* between `n` and
+> `n_eff` is made in exactly one place, and it still is — inside `episodeInterval`, which
+> still has no sample-size parameter and still reads a field named `nEff`. `ADR-020` was
+> corrected to say that rather than something impossible. **No count is an argument to
+> `publishableBaseRates` either**: it takes the pool and the horizon and derives `⌊N/H⌋`
+> itself, so there is nothing a day count could be passed into.
+
+> ⚠ **`npm run analogues` output changed shape**, deliberately: the base rate prints
+> FIRST, labelled as the published claim, and the conditional block prints below it
+> labelled as the disclosed negative with its measured skill. `PRD.md §5.2` fixes that
+> order and `§6` rule 6 requires it. The direction score still prints, labelled
+> `RETIRED (ADR-019), shown for audit only` — it must stay auditable against
+> `predictions.direction_score`, and nothing in the API or UI may serve it.
+
+> **What did NOT change.** `pointInTimeBaseRates`, `episodeStatistics`, `clusterEpisodes`,
+> `publishAnalysis`, `edgeOf`, every parameter and threshold, and all 423,657 stored
+> predictions. The backtest is untouched and its base rate still comes from the same
+> function it always did.
 
 **BACK-010** · An interval for the mean edge · **`OPUS`** · deps: PROD-001 · `BACKLOG`
 Fill `backtest_metrics.edge_ci_low` / `edge_ci_high`, which are `NULL` because nothing was

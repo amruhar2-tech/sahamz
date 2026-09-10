@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (729 tests harus lulus)
+Verifikasi state: npm run check:all   (748 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -320,8 +320,9 @@ gap is always 1. **Measured on production at H=30: `n_eff = 1` for all twelve ti
 Under `PRD.md §6` rule 3 that suppresses the entire product.
 
 **Settled: `n_eff = ⌊N/H⌋` disjoint outcome windows** — `clusterEpisodes`' own boundary
-rule applied to the length of a run instead of the gaps between runs. 15 (PLTR H=60) to
-541 (AVGO H=7), so the `n_eff ≥ 10` gate stays live. Implementation is **`PROD-002`**.
+rule applied to the length of a run instead of the gaps between runs. Across the 48
+production surfaces: **15 (PLTR H=60) to 1,601 (INTC H=7)**, so the `n_eff ≥ 10` gate
+stays live. Implementation is **`PROD-002`**.
 
 ⚠ **`PROD-002` must not change the point estimate and must not touch `episodeStatistics`.**
 The day-weighted number is what 423,657 stored `predictions.base_rate` values hold and what
@@ -347,8 +348,49 @@ by deleting the field), `DATA_MODEL.md §8`'s DDL (now all ten columns, verified
 production) and its `'2015-2018'` era example, and `baseline_always_up` (documented as
 misnamed, exposed as `alwaysReached`, column left alone).
 
-**Next: `PROD-002`, then Phase 6.** `API-001`, `API-002`, `API-005`, `API-007` and `UI-001`
-are unblocked now; `API-003` and `API-004` wait on `PROD-002`.
+## ✅ **`PROD-002` CLOSED 2026-09-10 — the base rate is publishable, and Phase 6 is open**
+
+`publishableBaseRates` (`packages/core/src/baserate.ts`) is the published claim: point
+estimates delegated to `pointInTimeBaseRates`, `n_eff = ⌊N/H⌋`, a Wilson interval per cell,
+and a `unit` on every figure. **748 tests pass**, up from 729.
+
+✅ **The point estimate is unchanged, checked against the stored evidence** — 1,080 cells
+against `predictions.base_rate` from run 2: **0 mismatches, max absolute difference exactly
+0**. It delegates rather than recomputes, so it cannot drift.
+
+✅ **The `n_eff = 1` pathology is universal**: 120 of 120 production pools. Pinned by a test
+at all four horizons.
+
+✅ **The correction is exactly `√H`** — measured 2.641 / 3.727 / 5.442 / 7.732 against
+2.646 / 3.742 / 5.477 / 7.746 at H=7/14/30/60, within 0.6%. **Both plausible regressions
+were planted (`nEff = n`, `nEff = 1`) and each turned the suite red with 7 failures.**
+
+🔴 **PLTR is publishable for the first time, which is what the pivot bought.** Its
+conditional figure is suppressed at all four horizons (`n_eff` 9, 9, 5, 4); its base rate
+publishes at all four (140 / 69 / 32 / 15 windows). Across all 48 production surfaces:
+0 `INSUFFICIENT`, 1 `LIMITED`, 47 `STRONG`.
+
+⚠ **`npm run analogues` output changed shape on purpose.** The base rate prints FIRST as
+the published claim; the conditional block prints below it, labelled as the disclosed
+negative with its measured skill; the direction score still prints, labelled
+`RETIRED (ADR-019), shown for audit only`.
+
+⚠ **`episodeInterval`'s parameter is now `IntervalBasis` (`{ pHat, nEff }`)**, so both
+statistics shapes satisfy it. It still has no sample-size parameter and the `n` versus
+`n_eff` decision is still made in exactly one place. `ADR-020` said "no second interval
+call site", which is not implementable once a second quantity is published; the ADR was
+corrected to say what it meant. `publishableBaseRates` takes the pool and the horizon, never
+a count.
+
+⚠ **`base_rates` now has ZERO readers on any path reaching a user.** `analogues.ts` computes
+the base rate from the pool it already loaded, through the same `eligibleCandidates` the
+search uses — one array, not two filters that agree today. The view is created, granted and
+refreshed only, and `test/base-rates.test.ts` asserts exactly that. **Inside the backtest it
+is still a leak and still forbidden three ways.**
+
+**Next: Phase 6, all of it unblocked.** `API-001`, `API-002`, `API-005`, `API-007`,
+`UI-001` have no new dependencies; `API-003` and `API-004` now have what they need.
+`BACK-010` (the edge interval) is open but only `API-006` consumes it.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the
@@ -392,10 +434,12 @@ What already exists and should not be rebuilt:
   dead. Use:
   `ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes -f -N -L 5433:127.0.0.1:5433 vps5`
   and probe with a one-row query before starting anything long.
-- **Two base rates now exist on purpose.** Display reads the all-history `base_rates` view;
-  the backtest computes over the eligible pool at `t` and is forbidden the view three ways
-  — no connection, a runtime guard, and `test/base-rates.test.ts`. `/methodology` will
-  have to explain why one word means two computations (flagged under `BACK-004`).
+- ⚠ **There is now ONE base rate** (`ADR-020`, `PROD-002`). Display and the backtest both
+  compute over the eligible pool at `t`; the all-history `base_rates` view is a diagnostic
+  with no reader. The backtest is still forbidden the view three ways — no connection, a
+  runtime guard, and `test/base-rates.test.ts`. **Two `n_eff` units exist instead**, and
+  every published figure carries which one it is: `disjoint_window` `⌊N/H⌋` for a base
+  rate, `episode` for the conditional figure. `/methodology` has to explain that.
 - `episodeStatistics()` returns `n`, `n_eff`, episode-weighted `p̂`, and
   `pHatDayWeighted` — the last one carried *only* so the wrong number stays visible.
   Nothing may publish it as a probability.
@@ -404,8 +448,11 @@ What already exists and should not be rebuilt:
   `probability` field**, and `flag` is `keyof TouchFlags` so serving a touch cell from an
   ending flag does not compile. Every cell carries `ci`.
 - **`episodeInterval` takes no sample-size parameter** — it reads `nEff` off the
-  statistics, so `n` has nowhere to get in — and the product constructs an interval in
-  exactly one place, inside `outcomeFrequencies`. Do not add a second call site.
+  statistics, so `n` has nowhere to get in. Since `PROD-002` it has **two** callers,
+  `outcomeFrequencies` (conditional, `nEff` = episodes) and `publishableBaseRates` (base
+  rate, `nEff` = `⌊N/H⌋`), and its parameter is the structural minimum `IntervalBasis`.
+  **The decision between `n` and `n_eff` is still made in exactly one place — inside
+  `episodeInterval`.** Do not add a third caller, and never add a sample-size argument.
 - **`z = 1.96` exactly**, not 1.959964. `METHODOLOGY.md §5.3` pins it and the doc's two
   printed intervals only reproduce at 1.96.
 - `wilsonInterval` snaps its bounds into `[0,1]` and around `p̂`, by at most an ulp,

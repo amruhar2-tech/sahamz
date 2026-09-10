@@ -1,4 +1,3 @@
-import type { EpisodeStatistics } from './episodes.js'
 
 /**
  * Wilson score interval (PROB-002). See docs/METHODOLOGY.md §5.3.
@@ -24,6 +23,21 @@ import type { EpisodeStatistics } from './episodes.js'
  * all — it reads `nEff` off the statistics itself, so there is nothing for `n` to be
  * passed into. `wilsonInterval` is the bare formula, kept general because a reference
  * table is stated in terms of `n`, and it is not on the publishing path.
+ *
+ * TWO STATISTICS SHAPES REACH IT SINCE `PROD-002`, and the parameter is typed as the two
+ * fields it actually reads rather than as either one of them:
+ *
+ *   - `EpisodeStatistics` — the conditional surface. `nEff` is the episode count
+ *     (`METHODOLOGY.md §5.2`).
+ *   - `BaseRateStatistics` — the published base rate. `nEff` is the disjoint-window
+ *     count `⌊N/H⌋` (`ADR-020`), because the eligible pool is contiguous and clustering
+ *     it returns exactly one episode.
+ *
+ * **This does not widen the hole `n` could get through.** The field is still named
+ * `nEff`, there is still no positional sample size, and the choice between `n` and
+ * `n_eff` is still made in exactly ONE place — here. What changed is that a second
+ * quantity is now published, and it brings its own correctly-computed `nEff` rather than
+ * borrowing the episode count, which for a contiguous population is 1.
  */
 
 export interface Interval {
@@ -100,18 +114,32 @@ function bound(value: number, pHat: number, which: 'low' | 'high'): number {
 }
 
 /**
+ * The two fields an interval is computed from, and nothing else.
+ *
+ * Typed as a structural minimum so that `EpisodeStatistics` and `BaseRateStatistics`
+ * both satisfy it without either importing the other, and so that `episodes.ts` and
+ * `baserate.ts` stay independent of `wilson.ts`'s parameter list. Both carry an `n`
+ * alongside; neither can reach this function, because `n` is not a field here.
+ */
+export interface IntervalBasis {
+  readonly pHat: number | null
+  /** Independent observations. NEVER the day count — see the file header. */
+  readonly nEff: number
+}
+
+/**
  * The interval the product publishes, on `n_eff`.
  *
- * There is deliberately no sample-size parameter. `n` and `n_eff` are both sitting on
- * `EpisodeStatistics`, and a function that accepted a number would accept the wrong one
- * — so this reads `nEff` itself and the choice is made once, here, rather than at every
- * call site (`ADR-007`, and `METHODOLOGY.md §5.2`: "Every confidence interval uses
- * `n_eff`, never `n`").
+ * There is deliberately no sample-size parameter. `n` and `n_eff` both sit on the
+ * statistics objects callers hold, and a function that accepted a number would accept
+ * the wrong one — so this reads `nEff` itself and the choice is made once, here, rather
+ * than at every call site (`ADR-007`, and `METHODOLOGY.md §5.2`: "Every confidence
+ * interval uses `n_eff`, never `n`").
  *
  * `null` when there is nothing to estimate from. Not `[0,1]`, which would be a claim of
  * total ignorance dressed as a measurement, and not `[p̂,p̂]`.
  */
-export function episodeInterval(statistics: EpisodeStatistics): Interval | null {
+export function episodeInterval(statistics: IntervalBasis): Interval | null {
   if (statistics.pHat === null || statistics.nEff === 0) return null
   return wilsonInterval(statistics.pHat, statistics.nEff)
 }
