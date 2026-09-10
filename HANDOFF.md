@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (985 tests harus lulus)
+Verifikasi state: npm run check:all   (998 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -722,9 +722,31 @@ size in Chromium. Do the same for any future canvas work.
 ⚠ **`lightweight-charts` is Apache-2.0, not MIT** (relicensed at v4; we ship 4.2.3).
 `README.md`, `PRD.md §10` and `ADR-003` corrected.
 
-**Next: `UI-007`** (episodes, why, levels, technical drawer) — **but `levels` is blocked by
-`DATA-011`**, which nothing has done: the table holds 0 rows. `BACK-010` unblocks
-`API-006`/`PERF-003`; `PROD-003` (the quote) is a planner decision.
+## ✅ **`DATA-011` + `UI-007` CLOSED 2026-09-11 — the detail page is complete**
+
+**998 tests pass**, up from 985. Verified live: 10 features, 28 episodes, 13 levels, drawer
+closed, no page errors.
+
+✅ **`DATA-011`: the levels table went from 0 rows to 143** across all twelve tickers
+(`npm run levels -- --store`; `--store` is opt-in like every other write job). Idempotent
+via `ON CONFLICT (stock_id, as_of, price) DO UPDATE` — verified by re-running and comparing
+count, `sum(touch_count)` and `sum(price)`. **Nothing is deleted; a new `as_of` adds a
+snapshot beside the old one**, because a level is an observation about a date.
+
+✅ **`UI-007` needed no new fetch** — `episodes`, `why` and `levels` already travel on the
+analysis payload, since `API.md §4` is one request for the whole page.
+
+⚠ **Levels are observations and the column headings carry that.** A test scans the whole
+page for `entry`, `target`, `stop`, `risk`, `reward`, `rekomendasi` — this is the section
+where an entry zone gets added without anyone noticing (`ADR-011`).
+
+⚠ **`why` attributes no weight** (`ADR-008` — there are none) and says which features are
+point-in-time ranks: only **seven of ten** are, so labelling `fMomentum` (RSI/100) as a
+percentile would be a claim the engine does not make.
+
+**Phase 6 is complete except `API-006`, which waits on `BACK-010`.** Remaining: `BACK-010`
+(the edge interval — `OPUS`, pre-registered), then `API-006` and `PERF-003`; Phase 7 (`UX-*`)
+and Phase 8 (deploy). `PROD-003` (the quote) is still a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

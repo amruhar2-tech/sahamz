@@ -45,6 +45,58 @@ export async function computeLevels(pool: pg.Pool, ticker: string): Promise<Leve
   }
 }
 
+/**
+ * Writes one report's levels (`DATA-011`).
+ *
+ * THE TABLE EXISTED FROM `DATA_MODEL.md` AND NOTHING EVER WROTE TO IT. `HIST-005` built
+ * the engine and the CLI printed the result; persistence was in no task's scope, so
+ * production held **0 rows** and `/api/stocks/:t/analysis` returned `levels: []` for every
+ * stock while `PRD.md §4.2` shipped a "Level historis" section. Found by `API-004`.
+ *
+ * IDEMPOTENT, VIA THE UNIQUE KEY RATHER THAN AROUND IT. `(stock_id, as_of, price)` is
+ * unique, so a re-run of the same day upserts in place and changes nothing; a new `as_of`
+ * adds a new day's snapshot beside the old one rather than replacing it. Levels are an
+ * observation about a date — `DATA_MODEL.md` gives the table an `as_of` column precisely
+ * so yesterday's answer stays readable — so nothing is deleted here.
+ *
+ * `position` maps to `kind` at THIS boundary and nowhere else. `HIST-005` deliberately
+ * emits `below` / `above`, a fact about arithmetic, and the connotation of "support" and
+ * "resistance" is applied once, on the way into storage (`ADR-011`, `API.md §4`).
+ */
+export async function storeLevels(
+  pool: pg.Pool, report: LevelsReport,
+): Promise<{ ticker: string; asOf: string; written: number }> {
+  const { rows: [stock] } = await pool.query<{ id: number }>(
+    `SELECT id FROM stocks WHERE ticker = $1`, [report.ticker])
+  if (!stock) throw new Error(`storeLevels: unknown ticker ${report.ticker}`)
+  if (report.levels.length === 0) return { ticker: report.ticker, asOf: report.asOf, written: 0 }
+
+  // One statement, seven placeholders per level. Built as a list rather than looped
+  // because a per-level `INSERT` would be one round trip per row for no gain.
+  const rows = report.levels.map((_level, i) => {
+    const b = i * 7
+    return `($${b + 1}, $${b + 2}::date, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}::date, $${b + 7}::date)`
+  })
+  const params = report.levels.flatMap((level) => [
+    stock.id, report.asOf, level.price,
+    level.position === 'below' ? 'support' : 'resistance',
+    level.touchCount, level.firstTouch, level.lastTouch,
+  ])
+
+  const { rowCount } = await pool.query(
+    `INSERT INTO levels (stock_id, as_of, price, kind, touch_count, first_touch, last_touch)
+     VALUES ${rows.join(', ')}
+     ON CONFLICT (stock_id, as_of, price) DO UPDATE SET
+       kind = EXCLUDED.kind,
+       touch_count = EXCLUDED.touch_count,
+       first_touch = EXCLUDED.first_touch,
+       last_touch = EXCLUDED.last_touch,
+       computed_at = now()`,
+    params)
+
+  return { ticker: report.ticker, asOf: report.asOf, written: rowCount ?? 0 }
+}
+
 export function formatLevels(report: LevelsReport): string {
   const { currentPrice, atr14 } = report
   // The threshold is PROPORTIONAL (ADR-015), so it is reported as the fraction it is

@@ -12,17 +12,17 @@ at any time, and should rather than guess.
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
 | 0 Foundation | 9 | **9** | — |
-| 1 Data | 11 | **8** | **G1 ✔** |
+| 1 Data | 11 | **9** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 15 | **13** | — |
+| 6 API + UI | 15 | **14** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **80** | **56** | |
+| **Total** | **80** | **58** | |
 
 ---
 
@@ -2166,7 +2166,7 @@ objects**, each carrying a required `basis` · `conditional.edge` ships with no 
 
 ---
 
-**DATA-011** · Persist the levels · `SONNET` · deps: HIST-005 · `BACKLOG`
+**DATA-011** · Persist the levels · `SONNET` · deps: HIST-005 · `DONE` 2026-09-11
 The `levels` table has existed since `DATA_MODEL.md` and holds **0 rows**. `computeLevels`
 runs in `npm run levels` and prints; nothing writes. `/api/stocks/:t/analysis` therefore
 always returns `levels: []`, and `PRD.md §4.2`'s "Level historis" section has no data.
@@ -2176,6 +2176,26 @@ respected rather than worked around · `ADR-015`'s proportional merge threshold 
 
 > **Blocks `UI-007`.** It does not block `API-004`, which reads the table correctly and
 > reports what is there.
+
+> ✅ **CLOSED 2026-09-11.** `storeLevels` in `levels-job.ts`, `npm run levels -- --store`.
+> Production went from **0 rows to 143** across all twelve tickers, `as_of 2026-09-04`:
+> 122 support, 21 resistance, minimum touch count 3 (the `levels_min_touches` constraint).
+> `/api/stocks/NVDA/analysis` now returns **13 levels** where it returned `[]`.
+>
+> **Idempotent, via the unique key rather than around it.** `(stock_id, as_of, price)` is
+> unique, so `ON CONFLICT … DO UPDATE` upserts in place. Verified by re-running and
+> comparing count, `sum(touch_count)` and `sum(price)`: **identical**.
+>
+> **Nothing is deleted, and a new `as_of` adds a snapshot beside the old one.** Levels are
+> an observation about a date — `DATA_MODEL.md` gives the table an `as_of` column for
+> exactly that — so yesterday's answer stays readable.
+>
+> **`--store` is opt-in**, matching every other write job: printing is the default, so a
+> run meant as a look never changes production.
+>
+> **`position` maps to `kind` at this boundary and nowhere else.** `HIST-005` emits
+> `below` / `above`, a fact about arithmetic; the connotation of "support" and
+> "resistance" is applied once, on the way into storage (`ADR-011`).
 
 **API-005** · `/bars`, `/indicators` · `SONNET` · deps: API-002 · `DONE` 2026-09-10
 ✔ ~~Raw for candles~~ **`split_adj` for the chart** (`ADR-021` — see below), `sa_*` for
@@ -2652,8 +2672,42 @@ Lightweight Charts restyled per `DESIGN_SYSTEM.md §6`.
 > and the lowest section that carries data, so making the answer wait on it would invert
 > the page's argument. A failed chart leaves its section loading and never blocks above.
 
-**UI-007** · Episodes, why, levels, technical drawer · `SONNET` · deps: UI-004 · `BACKLOG`
+**UI-007** · Episodes, why, levels, technical drawer · `SONNET` · deps: UI-004, **DATA-011** · `DONE` 2026-09-11
 ✔ Raw analogue dates reachable in **two clicks** · drawer collapsed by default.
+
+**Added:** sections 5, 7, 8 and 9 in `StockDetail.tsx` · `detail-sections.test.tsx` (+13).
+**No new fetch** — `episodes`, `why` and `levels` already travel on the analysis payload,
+because `API.md §4` is one request for the whole page. **998 tests pass**, up from 985.
+
+> ✅ **VERIFIED LIVE.** NVDA: **10 features** with their values and match quality,
+> **28 independent episodes** grouped by episode, **13 levels** with touches and dates,
+> drawer closed, **no page errors**, page 2.776px tall.
+
+> ✅ **RAW ANALOGUE DATES IN TWO CLICKS.** Watchlist row → stock page, and the episode
+> dates are on the page rather than behind a further control. Asserted by the absence of a
+> `<details>` in that section.
+
+> ✅ **EPISODES SHOW A DAY COUNT, NEVER A LIST OF DAYS.** The payload's shape carries the
+> statistics: a client cannot render 250 rows and imply 250 independent observations,
+> because it was never sent 250 rows (`API.md §4`).
+
+> ✅ **LEVELS ARE OBSERVATIONS AND THE COLUMN HEADINGS ARE THE LOAD-BEARING PART.**
+> "di bawah harga" / "di atas harga", touches, first and last, distance. A test scans the
+> whole page for `entry`, `target`, `stop`, `risk`, `reward` and `rekomendasi` — this is
+> the section where an entry zone gets added without anyone noticing, and `ADR-011` kept
+> the information while dropping the instruction.
+
+> ✅ **`why` ATTRIBUTES NO WEIGHT.** `matchQuality = 1 − |f(query) − mean(f(analogues))|`
+> (`METHODOLOGY.md §3.2`) — the honest answer to "why", because `ADR-008` means there are
+> no weights in this product to attribute. It also says which features are point-in-time
+> RANKS and which are direct scales: only seven of the ten are ranks, and labelling
+> `fMomentum` (RSI/100) as a percentile would be a claim the engine does not make.
+
+> ⚠ **The drawer is a native `<details>`**, closed by default. Keyboard operable,
+> announced as a disclosure, and it works with CSS disabled — none of which a `div` with
+> an `onClick` gives you.
+
+> **Phase 6 is complete except `API-006`**, which waits on `BACK-010`.
 
 ---
 

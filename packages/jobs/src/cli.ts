@@ -6,7 +6,7 @@ import { MockProvider, TiingoProvider, YahooReferenceSource, type MarketDataProv
 import { assessCoverage, formatCoverage } from './coverage.js'
 import { runCompute } from './compute.js'
 import { formatAnalogues, formatSurface, searchAnalogues, searchAnalogueSurface } from './analogues.js'
-import { computeLevels, formatLevels } from './levels-job.js'
+import { computeLevels, formatLevels, storeLevels } from './levels-job.js'
 import { formatBacktest, runBacktest, POINT_IN_TIME_BASE_RATES } from './backtest.js'
 import { formatEvaluation, runEvaluation, type EvaluateMode } from './evaluate.js'
 import { formatMetrics, runMetrics } from './metrics-job.js'
@@ -350,16 +350,27 @@ async function main(): Promise<void> {
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
         ?? (await pool.query<{ ticker: string }>(
           `SELECT ticker FROM stocks WHERE active AND status='OK' ORDER BY ticker`)).rows.map((r) => r.ticker)
+      // `--store` follows the convention every other write job uses: printing is the
+      // default and writing is opt-in, so a run that was meant to be a look never
+      // changes production (`DATA-011`).
+      const store = args.includes('--store')
+      let written = 0
       for (const ticker of tickers) {
         const report = await computeLevels(pool, ticker)
         if (!report) { console.error(`${ticker}: unknown or not OK`); process.exitCode = 1; continue }
         console.log(formatLevels(report))
+        if (store) {
+          const result = await storeLevels(pool, report)
+          written += result.written
+          console.log(`  stored ${result.written} level(s) as of ${result.asOf}`)
+        }
         console.log('')
       }
+      if (store) console.log(`levels: ${written} row(s) written`)
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | weights [--tickers=A,B] [--horizons=30] [--split=YYYY-MM-DD] | neighbourhood [--tickers=A,B] [--horizons=30] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] [--store] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | weights [--tickers=A,B] [--horizons=30] [--split=YYYY-MM-DD] | neighbourhood [--tickers=A,B] [--horizons=30] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

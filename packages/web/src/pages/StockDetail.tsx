@@ -4,7 +4,7 @@ import { Probability } from '../components/Probability.js'
 import { ConditionalDisclosure, type MeasuredSkill } from '../components/ConditionalDisclosure.js'
 import { PriceChart, type ChartBar } from '../components/PriceChart.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
-import { count, percent } from '../format.js'
+import { count, percent, price, signedPercent } from '../format.js'
 
 /**
  * The stock detail page (`UI-004`). `PRD.md §5.2`, `DESIGN_SYSTEM.md §4` and `§9`.
@@ -81,10 +81,31 @@ export interface Analysis {
       readonly effectiveSampleSize: number
     }
     readonly edge: { readonly value: number; readonly vsBaseRate: number }
-    readonly measuredSkill?: MeasuredSkill
+    readonly measuredSkill?: MeasuredSkill & { readonly modelVersion?: string }
   }
-  /** Grouped by episode, never by day (`API.md §4`). Used for the axis ticks. */
-  readonly episodes?: readonly { readonly startDate: string; readonly endDate: string }[]
+  /** Grouped by episode, never by day (`API.md §4`). Used for the axis ticks and §7. */
+  readonly episodes?: readonly {
+    readonly startDate: string
+    readonly endDate: string
+    readonly days: number
+    readonly successRate: number
+  }[]
+  readonly why?: {
+    readonly features: readonly {
+      readonly key: string
+      readonly value: number
+      readonly ranked: boolean
+      readonly matchQuality: number
+    }[]
+  }
+  readonly levels?: readonly {
+    readonly price: number
+    readonly kind: string
+    readonly touchCount: number
+    readonly firstTouch: string
+    readonly lastTouch: string
+    readonly distancePercent: number
+  }[]
   readonly honesty: {
     /** Absent when the backtest has no curve for this cell. */
     readonly calibration?: {
@@ -134,11 +155,11 @@ export const SECTIONS: readonly { id: string; heading: string; task: string | nu
     { id: 'answer', heading: 'Jawaban', task: null },
     { id: 'distribution', heading: 'Distribusi', task: null },
     { id: 'honesty', heading: 'Baris kejujuran', task: null },
-    { id: 'why', heading: 'Mengapa cocok', task: 'UI-007' },
+    { id: 'why', heading: 'Mengapa cocok', task: null },
     { id: 'chart', heading: 'Grafik', task: null },
-    { id: 'episodes', heading: 'Episode serupa', task: 'UI-007' },
-    { id: 'levels', heading: 'Level historis', task: 'UI-007' },
-    { id: 'technical', heading: 'Teknis', task: 'UI-007' },
+    { id: 'episodes', heading: 'Episode serupa', task: null },
+    { id: 'levels', heading: 'Level historis', task: null },
+    { id: 'technical', heading: 'Teknis', task: null },
   ])
 
 export function StockDetail(
@@ -260,10 +281,59 @@ export function StockDetail(
         </div>
       </section>
 
-      {/* 5 — WHY. Filled by UI-007. */}
+      {/*
+        5 — WHY. Which features actually matched, per `METHODOLOGY.md §3.2`:
+        `matchQuality = 1 − |f(query) − mean(f(analogues))|`. It is the honest answer to
+        "why", rather than an invented per-feature contribution weight — this engine has
+        no weights to attribute (`ADR-008`).
+      */}
       <section id="why" aria-labelledby="why-h" className="mt-6 border-t border-border pt-4">
-        <h2 id="why-h" className="text-xs uppercase tracking-wide text-text-muted">Mengapa cocok</h2>
-        <p className="mt-1 font-num text-xs text-text-muted">Belum dibangun — UI-007.</p>
+        <h2 id="why-h" className="text-xs uppercase tracking-wide text-text-muted">
+          Mengapa cocok
+        </h2>
+        {analysis.why === undefined || analysis.why.features.length === 0 ? (
+          <p className="mt-1 text-xs text-text-muted">
+            Tidak ada analog terpilih, jadi tidak ada yang cocok untuk dijelaskan.
+          </p>
+        ) : (
+          <table className="mt-2 w-full border-collapse text-sm">
+            <caption className="sr-only">
+              Sepuluh fitur, nilainya pada tanggal ini, dan seberapa dekat rata-rata
+              analog terhadap nilai itu.
+            </caption>
+            <thead>
+              <tr className="border-b border-border-strong">
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Fitur</th>
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Nilai</th>
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Kecocokan</th>
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Jenis</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analysis.why.features.map((feature) => (
+                <tr key={feature.key} className="border-b border-border">
+                  <th scope="row" className="px-3 py-1 text-left font-num text-text-secondary">
+                    {feature.key}
+                  </th>
+                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                    {percent(feature.value)}
+                  </td>
+                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                    {percent(feature.matchQuality)}
+                  </td>
+                  {/*
+                    Only seven of the ten features are point-in-time percentile ranks;
+                    `fMomentum` is RSI/100 and `fPos52w` / `fBbPos` are positions within a
+                    range. Saying which is which stops a scaled reading being read as a rank.
+                  */}
+                  <td className="px-3 py-1 text-xs text-text-muted">
+                    {feature.ranked ? 'peringkat historis' : 'skala langsung'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       {/*
@@ -293,22 +363,143 @@ export function StockDetail(
           )}
       </section>
 
-      {/* 7-9 — placed in order, filled by UI-007. No numbers until then. */}
-      {SECTIONS.filter((s) => s.task !== null && s.id !== 'why').map((section) => (
-        <section
-          key={section.id}
-          id={section.id}
-          aria-labelledby={`${section.id}-h`}
-          className="mt-6 border-t border-border pt-4"
-        >
-          <h2 id={`${section.id}-h`} className="text-xs uppercase tracking-wide text-text-muted">
-            {section.heading}
-          </h2>
-          <p className="mt-1 font-num text-xs text-text-muted">
-            Belum dibangun — {section.task}.
+      {/*
+        7 — EPISODES. Grouped by episode, NEVER by day (`API.md §4`): the payload's shape
+        carries the statistics, so a client cannot render 250 rows and imply 250
+        independent observations. This is also the second click to the raw analogue dates
+        (`UI-007`) — the watchlist row is the first.
+      */}
+      <section id="episodes" aria-labelledby="episodes-h" className="mt-6 border-t border-border pt-4">
+        <h2 id="episodes-h" className="text-xs uppercase tracking-wide text-text-muted">
+          Episode serupa · {count(analysis.episodes?.length ?? 0)} independen
+        </h2>
+        {analysis.episodes === undefined || analysis.episodes.length === 0 ? (
+          <p className="mt-1 text-xs text-text-muted">
+            Tidak ada episode yang dipublikasikan untuk sel ini.
           </p>
-        </section>
-      ))}
+        ) : (
+          <table className="mt-2 w-full border-collapse text-sm">
+            <caption className="sr-only">
+              Setiap episode: rentang tanggalnya, berapa hari serupa di dalamnya, dan
+              seberapa sering hasilnya terjadi.
+            </caption>
+            <thead>
+              <tr className="border-b border-border-strong">
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Mulai</th>
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Selesai</th>
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Hari</th>
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Tercapai</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analysis.episodes.map((episode) => (
+                <tr key={episode.startDate} className="border-b border-border">
+                  <th scope="row" className="px-3 py-1 text-left font-num text-text-primary">
+                    {episode.startDate}
+                  </th>
+                  <td className="px-3 py-1 font-num text-text-secondary">{episode.endDate}</td>
+                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
+                    {count(episode.days)}
+                  </td>
+                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                    {percent(episode.successRate)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/*
+        8 — LEVELS. `PRD.md §4.2`: observations only. A price, how many times the stock
+        stopped near it, and when. **No entry zone, no target, no stop-loss, no R:R** —
+        `ADR-011` kept the information and dropped the instruction, and the column headings
+        here are the load-bearing part of that.
+      */}
+      <section id="levels" aria-labelledby="levels-h" className="mt-6 border-t border-border pt-4">
+        <h2 id="levels-h" className="text-xs uppercase tracking-wide text-text-muted">
+          Level historis · {count(analysis.levels?.length ?? 0)}
+        </h2>
+        {analysis.levels === undefined || analysis.levels.length === 0 ? (
+          <p className="mt-1 text-xs text-text-muted">Belum ada level tersimpan.</p>
+        ) : (
+          <table className="mt-2 w-full border-collapse text-sm">
+            <caption className="sr-only">
+              Harga tempat saham ini pernah berhenti, jumlah sentuhan, dan jaraknya dari
+              harga sekarang. Ini pengamatan, bukan saran.
+            </caption>
+            <thead>
+              <tr className="border-b border-border-strong">
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Harga</th>
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Posisi</th>
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Sentuhan</th>
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Pertama</th>
+                <th scope="col" className="px-3 py-1 text-left text-xs uppercase tracking-wide text-text-muted">Terakhir</th>
+                <th scope="col" className="px-3 py-1 text-right text-xs uppercase tracking-wide text-text-muted">Jarak</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analysis.levels.map((level) => (
+                <tr key={`${level.kind}-${level.price}`} className="border-b border-border">
+                  <th scope="row" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                    {price(level.price)}
+                  </th>
+                  <td className="px-3 py-1 text-xs text-text-secondary">
+                    {level.kind === 'support' ? 'di bawah harga' : 'di atas harga'}
+                  </td>
+                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
+                    {count(level.touchCount)}
+                  </td>
+                  <td className="px-3 py-1 font-num text-xs text-text-muted">{level.firstTouch}</td>
+                  <td className="px-3 py-1 font-num text-xs text-text-muted">{level.lastTouch}</td>
+                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
+                    {signedPercent(level.distancePercent, 1)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/*
+        9 — TECHNICAL, COLLAPSED BY DEFAULT (`PRD.md §5.2`, `UI-007`). A native
+        `<details>`: keyboard operable, announced as a disclosure, and works with CSS
+        disabled — none of which a div with an onClick gives you.
+      */}
+      <section id="technical" aria-labelledby="technical-h" className="mt-6 border-t border-border pt-4">
+        <h2 id="technical-h" className="sr-only">Teknis</h2>
+        <details>
+          <summary className="cursor-pointer text-xs uppercase tracking-wide text-text-muted">
+            Teknis · versi model, parameter, dan angka mentah
+          </summary>
+          <dl className="mt-2 grid grid-cols-2 gap-1 text-xs">
+            <dt className="text-text-muted">Tanggal analisis</dt>
+            <dd className="font-num text-text-secondary">{analysis.asOf}</dd>
+            <dt className="text-text-muted">Dasar angka</dt>
+            <dd className="font-num text-text-secondary">{analysis.signal.basis}</dd>
+            <dt className="text-text-muted">Satuan n_eff</dt>
+            <dd className="font-num text-text-secondary">{analysis.signal.nEffUnit}</dd>
+            <dt className="text-text-muted">Hari layak</dt>
+            <dd className="font-num tabular-nums text-text-secondary">
+              {count(analysis.honesty.sampleQuality.sampleSize)}
+            </dd>
+            <dt className="text-text-muted">Jendela independen</dt>
+            <dd className="font-num tabular-nums text-text-secondary">
+              {count(analysis.honesty.sampleQuality.effectiveSampleSize)}
+            </dd>
+            {analysis.conditional?.measuredSkill === undefined ? null : (
+              <>
+                <dt className="text-text-muted">Versi model</dt>
+                <dd className="font-num text-text-secondary">
+                  {analysis.conditional.measuredSkill.modelVersion ?? '—'}
+                </dd>
+              </>
+            )}
+          </dl>
+        </details>
+      </section>
     </article>
   )
 }

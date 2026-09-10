@@ -65,6 +65,9 @@ export function StockDetailPage({ onMeta }: StockDetailPageProps): React.JSX.Ele
       // Episode START dates: the axis marks where an analogue begins, and an episode is
       // already a span rather than a day (`METHODOLOGY.md §5.2`).
       analogueDates={analysis.result.data.episodes?.map((e) => e.startDate) ?? []}
+      // `episodes`, `why` and `levels` already travel on the analysis payload — `API.md
+      // §4` is one request for the whole page — so `UI-007` needed no new fetch.
+
       // `API.md §4`'s documented defaults. `UI-005` adds the controls that change them.
       target={0.05}
       horizonDays={30}
