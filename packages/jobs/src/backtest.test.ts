@@ -22,7 +22,12 @@ import { SELECT_FEATURES, SELECT_OUTCOME_FLAGS, rowToCandidate, type CandidateRo
 
 const source = (file: string): string => readFileSync(`packages/jobs/src/${file}`, 'utf8')
 const BACKTEST = source('backtest.ts')
-const ANALOGUES = source('analogues.ts')
+/**
+ * The live path. It moved to `@sahamz/db` in `API-004` so the CLI and the HTTP API run
+ * the same one — `packages/jobs/src/analogues.ts` is now CLI formatting only. The
+ * comparisons below are between the harness and the live path, so they must follow it.
+ */
+const ANALOGUES = readFileSync('packages/db/src/analysis-query.ts', 'utf8')
 
 /** Source with comments stripped, so prose describing a rule is not read as breaking it. */
 const code = (text: string): string =>

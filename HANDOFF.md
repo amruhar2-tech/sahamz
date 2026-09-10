@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (835 tests harus lulus)
+Verifikasi state: npm run check:all   (857 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -484,9 +484,43 @@ tunnel** — not the production topology, where API and Postgres share a host, s
 overstates it. `PERF-002` asks for "< 2 s on cached data" and passes. `PERF-004` tracks the
 cold path, and **requires measuring on the real topology first**.
 
-**Next: `API-004`** (`/api/stocks/:t/analysis`) — the detail page, and the first endpoint
-that serves the `conditional` disclosure block. `API-005` and `API-007` are independent;
-`UI-001` needs nothing from the API.
+## ✅ **`API-004` CLOSED 2026-09-10 — the detail page**
+
+**857 tests pass**, up from 835. Verified on production: NVDA base rate 78.3% (n 6,418,
+n_eff 213), conditional 68.7% over 28 episodes, edge −9.6pp, `measuredSkill −4.23%`,
+`verdict: "no_skill"`. Cold 1.26 s, warm 10 ms.
+
+✅ **THERE IS NOW ONE LIVE PATH.** `searchAnalogues` moved to
+`packages/db/src/analysis-query.ts`; the CLI and the API call the same function
+(`ARCHITECTURE.md §2`). `packages/jobs/src/analogues.ts` is CLI formatting only. **Do not
+re-implement the load-and-orchestrate half anywhere** — the join in its middle has a wrong
+answer available.
+
+🔴 **The query date is the newest bar WITH FEATURES, never today.** The first version used
+`today` and returned **409 for every ticker**, because production sits three weekdays
+behind. It also has to be the vector's own date or condition 4 admits windows that closed
+after the day being asked about. `asOf` is a required response field.
+
+🔴 **The dashboard and the detail page disagreed on the same number** (n 6,419 vs 6,418).
+`/api/stocks` now anchors each row to that stock's own latest feature date. Both endpoints
+return `0.7831100031162356`, n 6,418, n_eff 213 — identical to the last bit. **Keep them
+anchored the same way.**
+
+⚠ **The calibration bin is the one the displayed figure falls in, not the worst one.** The
+first draft showed the worst-calibrated bin and on production picked one holding **7 of
+11,227 predictions**. It carries `basis: "conditional"` — the curve is the engine's, not
+the base rate's.
+
+⚠ **`why` has `value` and `ranked`, not `percentile`.** Only seven of ten features are
+percentile ranks. Raw indicator values belong to `API-005`.
+
+🔴 **`levels` IS ALWAYS `[]` — nothing writes that table.** `HIST-005` built the engine and
+`npm run levels` prints; there is no `INSERT INTO levels` in the repository and production
+holds **0 rows**. `PRD.md §4.2` ships "Level historis" and `UI-007` renders it, so
+**`DATA-011` blocks `UI-007`.**
+
+**Next: `API-005`** (`/bars`, `/indicators`) or `API-007` (rate limit, headers) — both
+independent. `API-006` needs `BACK-010`. `UI-001` needs nothing from the API.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

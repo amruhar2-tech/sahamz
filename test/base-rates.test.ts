@@ -28,7 +28,7 @@ const ALLOWED = new Set([
   'packages/db/migrations/011_base_rates_full_surface.sql', // extends it (PROB-004)
   'packages/db/migrations/008_app_role.sql',          // grants SELECT
   'packages/jobs/src/cli.ts',                         // refreshes it after compute
-  'packages/jobs/src/analogues.ts',                   // names it in prose only (ADR-020)
+  'packages/db/src/analysis-query.ts',                // names it in prose only (ADR-020)
   'packages/api/src/stocks.ts',                      // names it in prose only (ADR-020)
   'packages/core/src/edge.ts',                        // names it in prose only — see below
   'packages/core/src/analysis.ts',                    // names it in prose only — see below
@@ -63,7 +63,7 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
   })
 
   it('is actually referenced somewhere — the guard must not pass by finding nothing', () => {
-    expect(referencing).toContain('packages/jobs/src/analogues.ts')
+    expect(referencing).toContain('packages/db/src/analysis-query.ts')
     expect(referencing).toContain('packages/jobs/src/cli.ts')
   })
 
@@ -109,9 +109,10 @@ describe('base_rates has exactly one reader (PROB-004)', () => {
     const dashboard = readFileSync('packages/api/src/stocks.ts', 'utf8')
     expect(dashboard).toContain('base_rates')        // names it in prose, to say why not
     expect(ACCESS.test(dashboard)).toBe(false)       // and does not query it
-    expect(dashboard).toContain('publishableBaseRates(candidates, today, DASHBOARD_HORIZON)')
+    expect(dashboard).toContain('publishableBaseRates(candidates, asOf, DASHBOARD_HORIZON)')
 
-    const display = readFileSync('packages/jobs/src/analogues.ts', 'utf8')
+    // The ONE live path since `API-004`; the CLI and the API both call it.
+    const display = readFileSync('packages/db/src/analysis-query.ts', 'utf8')
     expect(display).toContain('base_rates')          // names it in prose, to say why not
     expect(ACCESS.test(display)).toBe(false)         // and does not query it
     expect(display).toContain('publishableBaseRates(candidates, request.queryDate, request.horizon)')

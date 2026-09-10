@@ -140,6 +140,7 @@ The stock detail page. One request, everything.
 ```jsonc
 { "data": {
   "ticker": "NVDA",
+  "asOf": "2026-09-04",        // the newest bar WITH a feature vector, for THIS stock
 
   // ── 1. THE ANSWER — base rates. PRD.md §5.2 section 2. ──────────────────────
   "signal": {
@@ -150,6 +151,7 @@ The stock detail page. One request, everything.
       "endAbove": { "value": 0.6132, "ci": { "low": 0.546, "high": 0.676 },
                     "sampleSize": 6419, "effectiveSampleSize": 213 }
     },
+    "nEffUnit": "disjoint_window",
     "evidence": "STRONG"
   },
 
@@ -173,6 +175,7 @@ The stock detail page. One request, everything.
     "basis": "conditional",
     "probability": { "value": 0.64, "ci": { "low": 0.487, "high": 0.769 },
                      "sampleSize": 187, "effectiveSampleSize": 41 },
+    "nEffUnit": "episode",
     "edge": { "value": -0.143, "vsBaseRate": 0.7831 },
     "measuredSkill": {                       // from backtest_metrics, not recomputed
       "brierSkillScore": -0.0509,            // vs the base rate, this cell's scope
@@ -185,22 +188,20 @@ The stock detail page. One request, everything.
 
   // ── 4. HONESTY ROW — how the published number has behaved ───────────────────
   "honesty": {
-    "calibration": { "bucket": "0.60-0.70", "predicted": 0.65,
-                     "observed": 0.63, "n": 312 },
+    "calibration": { "basis": "conditional",          // ⚠ the MODEL's curve — see below
+                     "bucket": "0.6-0.7", "predicted": 0.653,
+                     "observed": 0.707, "n": 3254 },
     "sampleQuality": { "sampleSize": 6419, "effectiveSampleSize": 213,
                        "unit": "disjoint_window", "evidence": "STRONG" }
   },
 
   "why": { "features": [
-      { "key": "f_momentum",   "raw": 67.2, "unit": "rsi",
-        "normalized": 0.672, "percentile": 0.71, "matchQuality": 0.94 },
-      { "key": "f_volatility", "raw": 0.0281, "unit": "atr_pct",
-        "normalized": 0.83, "percentile": 0.83, "matchQuality": 0.88 }
+      { "key": "fMomentum",   "value": 0.604, "ranked": false, "matchQuality": 0.971 },
+      { "key": "fTrendMid",   "value": 0.674, "ranked": true,  "matchQuality": 0.981 }
   ] },
   "episodes": [
       { "startDate": "2019-03-04", "endDate": "2019-03-06", "days": 3,
-        "similarity": 0.94, "forwardReturn": 0.078, "targetReached": true,
-        "maxGain": 0.112, "maxDrawdown": -0.031 }
+        "successRate": 0.667 }
   ],
   "levels": [
       { "price": 172.40, "kind": "support", "touchCount": 6,
@@ -243,7 +244,33 @@ Notes that matter:
   like `headline` was. All display strings live in the frontend locale file. It is derived
   from `brierSkillScore` by a fixed rule, not authored per response.
 - **`conditional` is omitted entirely when its own `n_eff < 10`**, on the same rule as
-  `signal`. A suppressed figure is absent, never `null` and never `0`.
+  `signal`. A suppressed figure is absent, never `null` and never `0`. `episodes` is empty
+  then too — the episodes ARE the suppressed evidence, and listing them under a withheld
+  probability invites the reader to do the arithmetic the gate declined to publish.
+- **`asOf` is the newest bar WITH a feature vector for THIS stock**, which is not
+  necessarily today and not necessarily `meta.dataAsOf` (the newest bar across the
+  universe). The analysis conditions on a feature vector, so it must be anchored to the
+  date of the one it used — anchoring to today would 409 every ticker whenever ingestion
+  is behind, and would set an eligibility cutoff later than the day being asked about.
+  **`/api/stocks` anchors each row the same way**, so the base rate for a ticker is the
+  same number on both screens.
+- ⚠ **`honesty.calibration` describes the CONDITIONAL model, not the published base rate**,
+  and carries `basis: "conditional"` so nothing can read it as the latter.
+  `backtest_metrics.calibration_bins` is the curve of what the similarity engine predicted
+  against what happened; presenting it as the base rate's calibration would attach a
+  measurement of the retired claim to the published one. It reports **the bin the displayed
+  conditional figure falls in** — "when the model said about this much, how often was it
+  right" — not the worst bin, which on production selected one holding 7 of 11,227
+  predictions. The whole curve belongs to `/api/performance`.
+- **`why` carries `value` and `ranked`, not `percentile` or `raw`.** Only seven of the ten
+  features are point-in-time percentile ranks (`RANKED_FEATURES`); `fMomentum` is RSI/100
+  and `fPos52w` / `fBbPos` are positions within a range, so a `percentile` field would
+  label a scaled reading as a rank it is not. Raw indicator values belong to
+  `/api/stocks/:ticker/indicators` (§5), which exists for the technical drawer.
+- ⚠ **`levels` is `[]` on production today.** The engine and the CLI exist (`HIST-005`) but
+  **nothing writes the `levels` table** — persistence was never in any task's scope. The
+  endpoint reads the table and reports honestly rather than computing a second copy per
+  request. `DATA-011` fills it; `UI-007` depends on it.
 
 ---
 

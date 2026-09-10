@@ -12,17 +12,17 @@ at any time, and should rather than guess.
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
 | 0 Foundation | 9 | **9** | — |
-| 1 Data | 10 | **8** | **G1 ✔** |
+| 1 Data | 11 | **8** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **3** | — |
+| 6 API + UI | 14 | **4** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **78** | **46** | |
+| **Total** | **79** | **47** | |
 
 ---
 
@@ -2099,11 +2099,83 @@ rate ships unverified** (`ADR-020`).
 > transferred columns; aggregate in SQL under the identical eligibility predicate. Only
 > the third creates a rival computation, and only with the verification above.
 
-**API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003, **PROD-002** · `BACKLOG`
+**API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003, **PROD-002** · `DONE` 2026-09-10
 ✔ Matches `API.md §4` **v2.0** exactly · **returns both `touch` and `endAbove`** ·
 `episodes` grouped by episode, never by day · **`signal` and `conditional` are separate
 objects**, each carrying a required `basis` · `conditional.edge` ships with no `ci` while
 `BACK-010` is open — absent, never `null`.
+
+**Added:** `packages/api/src/analysis.ts` + `analysis.test.ts` (+22 tests) · the route in
+`main.ts` · `analogueMeanFeatures` on the live path. **The live query path moved to
+`packages/db/src/analysis-query.ts`.** **857 tests pass**, up from 835.
+
+> ✅ **THERE IS NOW ONE LIVE PATH, and that is the structural point of this task.**
+> `searchAnalogues` moved from `packages/jobs` to `packages/db`, so `npm run analogues` and
+> the HTTP API call the **same function** rather than two that agree today
+> (`ARCHITECTURE.md §2`). A serving layer that re-implemented the load-and-orchestrate half
+> would be a third copy of a sequence whose middle step — pairing an analogue with its own
+> outcome row — has a wrong answer available. `packages/jobs/src/analogues.ts` keeps only
+> CLI formatting. `backtest.test.ts`'s live-path comparisons follow the file.
+
+> ✅ **VERIFIED ON PRODUCTION.** NVDA at `asOf` 2026-09-04: base rate **78.3%**, n 6,418,
+> n_eff 213, CI 72.3–83.3 · conditional **68.7%** over 250 days / **28 episodes**, edge
+> **−9.6pp**, `measuredSkill −4.23%`, `verdict: "no_skill"` · 28 episodes returned, grouped
+> · `similarityMin` 0.865. Cold 1.26 s, warm 10 ms.
+
+> 🔴 **THE QUERY DATE IS THE NEWEST BAR WITH FEATURES, NOT TODAY — a hard failure caught by
+> running it.** The first version passed `today`, and since production sits three weekdays
+> behind it returned **409 for every ticker**. The analysis conditions on a feature vector
+> and there is no vector for a day that has not been ingested. It also has to be the
+> vector's OWN date for condition 4 to mean what it says: a cutoff later than the query date
+> admits windows that closed after the day being asked about. `asOf` is now a required field.
+
+> 🔴 **THE DASHBOARD AND THE DETAIL PAGE DISAGREED ON THE SAME NUMBER, and now cannot.**
+> `/api/stocks` anchored to `today` and `/analysis` to `asOf`, so NVDA's base rate read
+> **n 6,419 on one screen and 6,418 on the other**. `/api/stocks` now anchors each row to
+> that stock's own latest feature date. Verified: both endpoints return `0.7831100031162356`,
+> n 6,418, n_eff 213 — identical to the last bit.
+
+> ⚠ **THE CALIBRATION BIN WAS CHERRY-PICKED, AND THE FIRST DRAFT WAS WRONG.** It showed the
+> WORST-calibrated bin, reasoning that the honest thing is the least flattering one. On
+> production that selected a bin holding **7 of 11,227 predictions** — noise, presented as a
+> characterisation of the model. It now reports the bin the **displayed conditional figure**
+> falls in, which is the question a reader is actually asking: 0.6–0.7, predicted 0.653,
+> observed 0.707, **n 3,254**. Picking a distribution's extreme is cherry-picking whichever
+> way it flatters; the whole curve belongs to `/performance`.
+
+> ⚠ **`honesty.calibration` carries `basis: "conditional"`.** The curve is the similarity
+> engine's, not the base rate's. Presenting it unlabelled would attach a measurement of the
+> retired claim to the published number — the exact inheritance `PROD-001` exists to prevent.
+
+> ⚠ **`why` carries `value` and `ranked`, NOT `percentile` or `raw`.** `API.md §4` v1
+> promised both. Only **seven of the ten** features are percentile ranks; `fMomentum` is
+> RSI/100 and `fPos52w` / `fBbPos` are positions within a range, so a `percentile` field
+> would label a scaled reading as a rank it is not. Raw indicator values belong to
+> `API-005`'s `/indicators`, which exists for the technical drawer. `API.md §4` corrected.
+
+> ⚠ **`episodes` is EMPTY when the conditional surface is suppressed.** The episodes are the
+> suppressed evidence; listing them under a withheld probability invites the reader to do
+> the arithmetic the gate declined to publish (`METHODOLOGY.md §7`).
+
+> 🔴 **`levels` IS ALWAYS `[]` — NOTHING WRITES THE TABLE.** `HIST-005` built the engine and
+> `npm run levels` prints them, but **no task ever put persistence in scope** and there is no
+> `INSERT INTO levels` anywhere in the repository. Production holds **0 rows**. The endpoint
+> reads the table and reports honestly rather than computing a second copy per request.
+> **`PRD.md §4.2` ships "Level historis" and `UI-007` renders it**, so this blocks that.
+> Tracked as `DATA-011`.
+
+---
+
+**DATA-011** · Persist the levels · `SONNET` · deps: HIST-005 · `BACKLOG`
+The `levels` table has existed since `DATA_MODEL.md` and holds **0 rows**. `computeLevels`
+runs in `npm run levels` and prints; nothing writes. `/api/stocks/:t/analysis` therefore
+always returns `levels: []`, and `PRD.md §4.2`'s "Level historis" section has no data.
+✔ `npm run compute` (or a `levels --store`) writes the current `as_of` per stock ·
+idempotent — re-running changes nothing · the unique key `(stock_id, as_of, price)` is
+respected rather than worked around · `ADR-015`'s proportional merge threshold is what runs.
+
+> **Blocks `UI-007`.** It does not block `API-004`, which reads the table correctly and
+> reports what is there.
 
 **API-005** · `/bars`, `/indicators` · `SONNET` · deps: API-002 · `BACKLOG`
 ✔ Raw for candles, `sa_*` for overlays, each labelled · downsampled >2000 bars.

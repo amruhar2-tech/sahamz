@@ -121,6 +121,7 @@ type OutcomeRow = {
  * not even be parallel.
  */
 export async function dashboard(pool: pg.Pool, today: string): Promise<DashboardRow[]> {
+  void today
   const { rows: stocks } = await pool.query<StockRow>(
     `SELECT id, ticker, name, exchange, currency, status
        FROM stocks WHERE active ORDER BY ticker`)
@@ -157,6 +158,18 @@ export async function dashboard(pool: pg.Pool, today: string): Promise<Dashboard
         AND o.end_date < $4::date`,
     [ids, DASHBOARD_HORIZON, FEATURE_VERSION, today])
 
+  // EACH STOCK'S OWN LATEST FEATURE DATE, and this is a consistency requirement rather
+  // than a refinement. `/api/stocks/:t/analysis` anchors to the newest bar that HAS a
+  // feature vector, because the analysis conditions on one. If the dashboard anchored to
+  // today instead, the same ticker's base rate would carry a different `n` on the two
+  // screens — production was three weekdays stale while this was written and the two
+  // read 6,419 and 6,418. The same number shown twice has to be the same number.
+  const { rows: asOfRows } = await pool.query<{ stockId: number; asOf: string }>(
+    `SELECT stock_id AS "stockId", to_char(max(date), 'YYYY-MM-DD') AS "asOf"
+       FROM features WHERE stock_id = ANY($1::int[]) AND feature_version = $2
+      GROUP BY stock_id`, [ids, FEATURE_VERSION])
+  const asOfById = new Map(asOfRows.map((r) => [r.stockId, r.asOf]))
+
   const barsById = groupBy(bars, (b) => b.stockId)
   const outcomesById = groupBy(outcomes, (o) => o.stockId)
 
@@ -171,7 +184,10 @@ export async function dashboard(pool: pg.Pool, today: string): Promise<Dashboard
       currency: stock.currency.trim(),
       status: stock.status,
       ...(quote === null ? {} : { quote }),
-      ...(signalOf(stock, (outcomesById.get(stock.id) ?? []).map(toBaseRateCandidate), today) ?? {}),
+      ...(signalOf(
+        stock,
+        (outcomesById.get(stock.id) ?? []).map(toBaseRateCandidate),
+        asOfById.get(stock.id)) ?? {}),
       sparkline,
     }
   })
@@ -220,16 +236,19 @@ function quoteOf(bars: readonly BarRow[]): DashboardQuote | null {
  * not reach the DOM, so it does not reach the payload either.
  */
 function signalOf(
-  stock: StockRow, candidates: readonly BaseRateCandidate[], today: string,
+  stock: StockRow, candidates: readonly BaseRateCandidate[], asOf: string | undefined,
 ): { signal: DashboardSignal } | null {
   if (stock.status !== 'OK') return null
+  // No feature row at all: the stock cannot be analysed, and `INSUFFICIENT` is the
+  // honest report rather than a base rate computed against an invented cutoff.
+  if (asOf === undefined) return { signal: { evidence: evidenceLevel(0) } }
   // No eligible history at all: `publishableBaseRates` refuses rather than reporting
   // zero, and a dashboard row is not the place to surface that as an outage.
   if (candidates.length === 0) {
     return { signal: { evidence: evidenceLevel(0) } }
   }
 
-  const published = publishableBaseRates(candidates, today, DASHBOARD_HORIZON)
+  const published = publishableBaseRates(candidates, asOf, DASHBOARD_HORIZON)
   const cell = published.touch.find((c) => c.flag === DASHBOARD_FLAG)
   if (cell === undefined || cell.ci === null || published.evidence === 'INSUFFICIENT') {
     return { signal: { evidence: 'INSUFFICIENT' } }

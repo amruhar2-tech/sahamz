@@ -36,7 +36,10 @@ function fakePool(rows: FakeRows): pg.Pool {
       call++
       if (call === 1) return { rows: rows.stocks }
       if (call === 2) return { rows: rows.bars }
-      return { rows: rows.outcomes }
+      if (call === 3) return { rows: rows.outcomes }
+      // Each stock's own latest feature date — see `dashboard`. Both fixture stocks
+      // carry one so the base rate is anchored the way the detail page anchors it.
+      return { rows: (rows.stocks as { id: number }[]).map((s) => ({ stockId: s.id, asOf: TODAY })) }
     },
   } as unknown as pg.Pool
 }

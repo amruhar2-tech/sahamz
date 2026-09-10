@@ -6,6 +6,9 @@ import { Lru } from './cache.js'
 import { MetaSource, type Envelope, type MetaFacts } from './meta.js'
 import { dataRoute } from './routes.js'
 import { dashboard, STOCKS_SCHEMA } from './stocks.js'
+import {
+  analysis, analysisQueryOf, ANALYSIS_REQUEST_SCHEMA, ANALYSIS_SCHEMA,
+} from './analysis.js'
 
 /**
  * The process (API-001). The ONLY place the real world is wired in: config from the
@@ -61,6 +64,15 @@ const metaSource = new MetaSource({
 /** In-process, 5-minute TTL, keyed including the versions (`ARCHITECTURE.md §4`). */
 const cache = new Lru<Envelope<unknown>>()
 
+/**
+ * Today, UTC, `YYYY-MM-DD`. The ONE clock read on the request path.
+ *
+ * `ARCHITECTURE.md §2` keeps every date in this project a UTC `YYYY-MM-DD` string; a
+ * local-time date would move the eligibility boundary by a day depending on where the
+ * process runs, and eligibility is condition 4.
+ */
+const today = (): string => new Date().toISOString().slice(0, 10)
+
 const app = buildServer({
   logger: { level: config.LOG_LEVEL },
   health: {
@@ -93,7 +105,27 @@ const app = buildServer({
       dataSchema: STOCKS_SCHEMA,
       // No parameters: one dashboard, one entry per dataset generation.
       keyParams: () => ({}),
-    }, () => dashboard(pool, new Date().toISOString().slice(0, 10)))
+    }, () => dashboard(pool, today()))
+
+    dataRoute(app_, deps, {
+      url: '/api/stocks/:ticker/analysis',
+      cacheControl: 'public, max-age=60, stale-while-revalidate=300',
+      schema: { schema: ANALYSIS_REQUEST_SCHEMA },
+      dataSchema: ANALYSIS_SCHEMA,
+      // Every parameter that changes the answer, and only those. An unkeyed one would
+      // serve H=7 from an H=30 entry; an unnecessary one would fragment the cache.
+      keyParams: (req) => {
+        const q = analysisQueryOf(
+          req.params as { ticker?: string },
+          req.query as { horizon?: number; target?: number; metric?: string })
+        return { ticker: q.ticker, horizon: q.horizon, target: q.target, metric: q.metric }
+      },
+    }, (req) => analysis(
+      pool,
+      analysisQueryOf(
+        req.params as { ticker?: string },
+        req.query as { horizon?: number; target?: number; metric?: string }),
+      today()))
   },
 })
 
