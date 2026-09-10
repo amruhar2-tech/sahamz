@@ -203,21 +203,25 @@ export async function dashboard(pool: pg.Pool, today: string): Promise<Dashboard
  * `source` is `eod_close`, `marketState` is `CLOSED`, `asOf` is the bar's own date, and
  * **`delayMinutes` is absent** rather than zero (`API.md §7`: absent ≠ zero).
  *
- * `change` is against the previous close on the RAW series, which is what a price change
- * means to someone looking at a chart. The sparkline uses `sa_close` — a different
- * question, and `METHODOLOGY.md §1` keeps the two series apart on purpose.
+ * ⚠ **`price` IS RAW AND `change` IS `split_adj`, AND THAT IS NOT AN INCONSISTENCY**
+ * (`ADR-021`). A price is what a share changed hands at — `raw`'s one job. A change is a
+ * comparison of two days, which is a path however short, and on a split date the raw
+ * comparison reports **−89.9%** for NVDA's 2024-06-10 10:1 as if the stock had collapsed.
+ * At the newest bar the two series are equal by construction — the cumulative factor
+ * starts at 1.0 walking newest → oldest — so this changes no number today and prevents a
+ * wrong one on the next split date. The sparkline is `sa_close` for the same reason.
  */
 function quoteOf(bars: readonly BarRow[]): DashboardQuote | null {
   const last = bars[bars.length - 1]
   if (last === undefined) return null
   const previous = bars[bars.length - 2]
-  const change = previous === undefined ? 0 : last.rawClose - previous.rawClose
+  const change = previous === undefined ? 0 : last.saClose - previous.saClose
   return {
     price: last.rawClose,
     change,
-    changePercent: previous === undefined || previous.rawClose === 0
+    changePercent: previous === undefined || previous.saClose === 0
       ? 0
-      : change / previous.rawClose,
+      : change / previous.saClose,
     asOf: last.date,
     marketState: 'CLOSED',
     source: 'eod_close',

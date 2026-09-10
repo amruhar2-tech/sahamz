@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **4** | — |
+| 6 API + UI | 14 | **5** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **79** | **47** | |
+| **Total** | **79** | **48** | |
 
 ---
 
@@ -2177,8 +2177,56 @@ respected rather than worked around · `ADR-015`'s proportional merge threshold 
 > **Blocks `UI-007`.** It does not block `API-004`, which reads the table correctly and
 > reports what is there.
 
-**API-005** · `/bars`, `/indicators` · `SONNET` · deps: API-002 · `BACKLOG`
-✔ Raw for candles, `sa_*` for overlays, each labelled · downsampled >2000 bars.
+**API-005** · `/bars`, `/indicators` · `SONNET` · deps: API-002 · `DONE` 2026-09-10
+✔ ~~Raw for candles~~ **`split_adj` for the chart** (`ADR-021` — see below), `sa_*` for
+overlays, **each labelled** · **aggregated** (not decimated) above 2000 bars.
+
+**Added:** `packages/api/src/bars.ts` + `bars.test.ts` (+13 tests) · two routes ·
+**`ADR-021`** · `METHODOLOGY.md §1` amended · `quote.change` fixed in `API-003`.
+**871 tests pass**, up from 857.
+
+> 🔴 **`METHODOLOGY.md §1` SENT CHART CANDLES TO `raw`, AND THAT DRAWS A BROKEN CHART.**
+> Found by building the endpoint and checking what the two series actually do across
+> NVDA's 2024-06-10 10:1 split, on production:
+>
+> | date | `raw` close | `split_adj` close | `sma200` (on `split_adj`) |
+> |---|---|---|---|
+> | 2024-06-07 | **1208.88** | 120.888 | **65.80** |
+> | 2024-06-10 | 121.79 | 121.79 | 66.17 |
+>
+> Two failures visible on the first render: the SMA200 sits at **five per cent** of the
+> candle's height, off the pane — and every overlay in `DESIGN_SYSTEM.md §6` plus every
+> historical level is computed on `split_adj` — and the candles themselves show a
+> **−89.9%** crash that never happened. `§1` documents that exact number as the thing
+> `split_adj` exists to remove, then sent the chart the series that still contains it.
+>
+> **`ADR-021`: the chart is `split_adj` throughout.** A candle chart is a price path and
+> `§1` already assigns path-based work there. `raw` keeps the job it is uniquely right for
+> — the quoted price, shown as a number rather than plotted through time. `?basis=raw`
+> still returns the tape for auditing; a caller has to ask.
+
+> 🔴 **THE SAME BUG WAS ALREADY SHIPPED IN `API-003` AND IS FIXED HERE.** `quote.change`
+> was `raw[t] − raw[t−1]`, which on a split date reports **−89.9%** as the day's move. A
+> change compares two days — a path, however short — so it is computed on `split_adj`. At
+> the newest bar the two series are equal by construction, so this changes no number today
+> and prevents a wrong one on the next split date. Pinned by a test using NVDA's real
+> split rows: **+0.75%, not −89.9%**.
+
+> ✅ **DOWNSAMPLING AGGREGATES; IT DOES NOT DECIMATE.** Keeping every Nth bar is the
+> obvious implementation and it is a lie on a candle chart — **the highs and lows are
+> exactly the bars it discards**, so a volatile week renders as a calm one. A bucket keeps
+> the first open, the true high, the true low, the last close and the summed volume, and is
+> dated by its last trading day. Tests pin that a mid-bucket spike survives, that no bar is
+> lost (volume sums to the day count), and that the whole series' extremes reach the output.
+>
+> Measured on production: NVDA `MAX` is **6,948 bars → 1,737 points at `barsPerPoint: 4`**,
+> 180 KB, 0.45 s cold. `sma200` 196.68 against a last close of 230.36 — **the overlay and
+> the candles are now in the same space**, which is the whole point of `ADR-021`.
+
+> ⚠ **`/indicators` defaults `date` to the NEWEST ROW, not today**, for the reason
+> `API-004` documents: there is no indicator row for a day that has not been ingested.
+> A `null` reading means "computed, genuinely empty" — a warm-up window that has not
+> filled (`SMA200` needs 200 bars) — which `API.md §7` distinguishes from absent.
 
 **API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005 · `BACKLOG`
 ✔ `/methodology` returns **live** engine params, not hardcoded copies, **including the

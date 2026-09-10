@@ -278,13 +278,27 @@ Notes that matter:
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/stocks/:ticker/bars?timeframe=1M\|3M\|6M\|1Y\|5Y\|MAX` | OHLCV for the chart. **`raw` for candles, `sa_*` for overlays** — labelled per series so the client cannot mix them. Downsampled above 2,000 bars. |
-| `GET /api/stocks/:ticker/indicators?date=` | Full indicator row for the technical drawer |
+| `GET /api/stocks/:ticker/bars?timeframe=1M\|3M\|6M\|1Y\|5Y\|MAX&basis=split_adj\|raw` | OHLCV for the chart, **`split_adj` by default** (`ADR-021`). The response states its own `basis` and the `overlayBasis` the indicators are valid against, so the client cannot mix them. **Aggregated — never decimated — above 2,000 bars**, with `barsPerPoint` saying by how much. |
+| `GET /api/stocks/:ticker/indicators?date=` | Full indicator row for the technical drawer, on `split_adj`. `date` defaults to the newest row, not today. `null` means "computed, genuinely empty" — a warm-up window that has not filled. |
 | `GET /api/performance` | Global backtest: **Brier skill vs base rate first**, then calibration curve, Brier, ECE, edge, baselines, per-era and per-ticker breakdown. `PERF-003` — the negative finding is this endpoint's headline field, not a trailing one. `edgeCi` is absent while `BACK-010` is open. |
 | `GET /api/predictions?ticker=&from=&to=` | Stored prediction history with realised outcomes |
 | `GET /api/data-status` | Per-ticker coverage, gaps, last ingest, reconciliation, open flags |
 | `GET /api/methodology` | Machine-readable model params: version, k, threshold, features, weights, horizons, **and the `n_eff` unit per basis** (`ADR-020`) |
 | `GET /api/health` | `{status, version, uptime, checks:{database, dataFreshness, provider}}`. 503 if DB down or data older than two expected closes. |
+
+> ⚠ **The chart is `split_adj`, not `raw`** (`ADR-021`, which amends `METHODOLOGY.md §1`).
+> v1 of this line said "`raw` for candles, `sa_*` for overlays". On production that draws
+> an SMA200 of **65.80** against an NVDA candle at **1208.88**, and puts a **−89.9%** crash
+> that never happened into the picture on 2024-06-10 — every overlay and every historical
+> level is computed on `split_adj`. A candle chart is a price path, and `§1` already
+> assigns paths there. `raw` keeps the job it is uniquely right for: the quoted price.
+> `?basis=raw` still returns the tape for auditing, but a caller has to ask.
+
+> ⚠ **Downsampling aggregates; it does not decimate.** Keeping every Nth bar is the
+> obvious implementation and it is a lie on a candle chart: the highs and lows are exactly
+> the bars it discards. A bucket keeps the first open, the true high, the true low, the
+> last close and the summed volume, and is dated by its last trading day. Measured on
+> production: NVDA `MAX` is 6,948 bars returned as 1,737 points at `barsPerPoint: 4`.
 
 `/api/methodology` returning the live parameters — rather than the page hardcoding
 them — means the public methodology page cannot drift from what the engine is actually

@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (857 tests harus lulus)
+Verifikasi state: npm run check:all   (871 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -519,8 +519,28 @@ percentile ranks. Raw indicator values belong to `API-005`.
 holds **0 rows**. `PRD.md §4.2` ships "Level historis" and `UI-007` renders it, so
 **`DATA-011` blocks `UI-007`.**
 
-**Next: `API-005`** (`/bars`, `/indicators`) or `API-007` (rate limit, headers) — both
-independent. `API-006` needs `BACK-010`. `UI-001` needs nothing from the API.
+## ✅ **`API-005` CLOSED 2026-09-10 — `/bars` and `/indicators`, and a broken chart caught**
+
+**871 tests pass**, up from 857.
+
+🔴 **`METHODOLOGY.md §1` SENT CHART CANDLES TO `raw`, AND THAT DRAWS A BROKEN CHART.**
+Across NVDA's 2024-06-10 split, on production: raw close **1208.88** while `sma200` (which
+is computed on `split_adj`) is **65.80** — the overlay sits at five per cent of the candle
+and falls off the pane — and the raw candles show a **−89.9%** crash that never happened.
+**`ADR-021`: the chart is `split_adj` throughout**; `raw` keeps the quoted price.
+`?basis=raw` still returns the tape, but a caller has to ask. `§1`'s table is amended.
+
+🔴 **The same bug was already shipped in `API-003`.** `quote.change` was raw−raw, which
+reports −89.9% on a split date. Now computed on `split_adj`; at the newest bar the two are
+equal by construction, so no number changed today. Pinned by a test on the real split rows.
+
+✅ **Downsampling aggregates, never decimates.** Every Nth bar is the obvious
+implementation and it is a lie on a candle chart — the highs and lows are exactly what it
+discards. NVDA `MAX`: **6,948 bars → 1,737 points at 4 days each**, and `sma200` 196.68 now
+sits in the same space as the 230.36 close.
+
+**Next: `API-007`** (rate limit, security headers) — independent. `API-006` needs
+`BACK-010`. `UI-001` needs nothing from the API; `UI-007` is blocked by `DATA-011`.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

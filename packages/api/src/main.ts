@@ -9,6 +9,11 @@ import { dashboard, STOCKS_SCHEMA } from './stocks.js'
 import {
   analysis, analysisQueryOf, ANALYSIS_REQUEST_SCHEMA, ANALYSIS_SCHEMA,
 } from './analysis.js'
+import {
+  bars, indicators, BARS_SCHEMA, BARS_REQUEST_SCHEMA,
+  INDICATORS_SCHEMA, INDICATORS_REQUEST_SCHEMA,
+  type Basis, type Timeframe,
+} from './bars.js'
 
 /**
  * The process (API-001). The ONLY place the real world is wired in: config from the
@@ -73,6 +78,17 @@ const cache = new Lru<Envelope<unknown>>()
  */
 const today = (): string => new Date().toISOString().slice(0, 10)
 
+/** `API.md §5` defaults, in one place so the route and the cache key cannot disagree. */
+const barsQueryOf = (
+  params: unknown, query: unknown,
+): { ticker: string; timeframe: Timeframe; basis: Basis } => ({
+  ticker: (params as { ticker?: string }).ticker ?? '',
+  timeframe: (query as { timeframe?: Timeframe }).timeframe ?? '1Y',
+  // `split_adj` by default (`ADR-021`): the chart is one basis, and reaching the
+  // unadjusted tape has to be deliberate.
+  basis: (query as { basis?: Basis }).basis ?? 'split_adj',
+})
+
 const app = buildServer({
   logger: { level: config.LOG_LEVEL },
   health: {
@@ -126,6 +142,37 @@ const app = buildServer({
         req.params as { ticker?: string },
         req.query as { horizon?: number; target?: number; metric?: string }),
       today()))
+
+    // `API.md §6`: bars change once a day, so a longer browser cache than the analysis.
+    dataRoute(app_, deps, {
+      url: '/api/stocks/:ticker/bars',
+      cacheControl: 'public, max-age=300',
+      schema: { schema: BARS_REQUEST_SCHEMA },
+      dataSchema: BARS_SCHEMA,
+      keyParams: (req) => barsQueryOf(req.params, req.query),
+    }, (req) => bars(pool, barsQueryOf(req.params, req.query)))
+
+    dataRoute(app_, deps, {
+      url: '/api/stocks/:ticker/indicators',
+      cacheControl: 'public, max-age=300',
+      schema: { schema: INDICATORS_REQUEST_SCHEMA },
+      dataSchema: INDICATORS_SCHEMA,
+      keyParams: (req) => {
+        const q = req.query as { date?: string }
+        return {
+          ticker: (req.params as { ticker?: string }).ticker ?? '',
+          // `''` rather than omitting: "latest" and an explicit date are different
+          // requests and must not share a cache entry.
+          date: q.date ?? '',
+        }
+      },
+    }, (req) => {
+      const q = req.query as { date?: string }
+      return indicators(pool, {
+        ticker: (req.params as { ticker?: string }).ticker ?? '',
+        ...(q.date === undefined ? {} : { date: q.date }),
+      })
+    })
   },
 })
 

@@ -21,8 +21,8 @@ row. We derive and store **three** series and use each for exactly one job.
 
 | Series | Adjusted for | Used for | Never used for |
 |---|---|---|---|
-| `raw` | nothing — as printed on the day | **Display only.** Prices shown to the user, chart candles | Any calculation |
-| `split_adj` | splits only | **Indicators, features, price-path outcomes, support/resistance** | Return statistics |
+| `raw` | nothing — as printed on the day | **Display only.** The quoted price — what a share actually changed hands at | Any calculation, and anything plotted through time |
+| `split_adj` | splits only | **Indicators, features, price-path outcomes, support/resistance, and the chart** — candles, volume, overlays, level lines | Return statistics |
 | `total_adj` | splits + dividends (Tiingo `adjClose`) | **Return statistics, benchmark comparison** | Anything path-based |
 
 **Why the split between the last two.** A dividend ex-date produces a real gap in
@@ -53,6 +53,14 @@ Two details that are easy to get backwards, both verified against live data:
 
 Verified 2026-09-08 against NVDA's 2024-06-10 10:1 split: raw close goes 1208.88 → 121.79
 (a −89.9% discontinuity), while derived `split_adj` moves 120.89 → 121.79, a +0.75% day.
+
+⚠ **The chart moved to `split_adj` in `ADR-021`** (2026-09-10), and the row above is the
+reason. This table originally sent chart candles to `raw`, which put a −89.9% crash that
+never happened into the picture and drew an SMA200 of **65.80** against a candle at
+**1208.88** — the overlays are all computed on `split_adj`, and so are the levels. A candle
+chart is a price path, and this table already assigns path-based work to `split_adj`. A
+**change** between two days is a path too, however short, so `quote.change` is computed
+there as well; the quoted price itself stays `raw`.
 
 Store `F` per row so the derivation is auditable. Validate: on any date with
 `splitFactor = 1`, `split_adj / close` must be constant across adjacent rows.

@@ -171,11 +171,24 @@ describe('the quote is the last close and does not pretend otherwise', () => {
     expect(row!.quote!.asOf).toBe('2026-09-11')
   })
 
-  it('computes change against the previous close, on the RAW series', async () => {
+  it('prices in RAW and changes in SPLIT_ADJ (ADR-021)', async () => {
     const [row] = await rowsFor(pool(900, 4))
     expect(row!.quote!.price).toBe(184.5)
     expect(row!.quote!.change).toBeCloseTo(4.5, 10)
     expect(row!.quote!.changePercent).toBeCloseTo(4.5 / 180, 10)
+  })
+
+  it('does NOT report a split as a −90% day — the failure ADR-021 was written for', async () => {
+    // NVDA's 2024-06-10 10:1, as it sits in production: raw goes 1208.88 → 121.79 while
+    // split_adj moves 120.888 → 121.79. A raw comparison calls that a −89.9% collapse.
+    const bars = [
+      { stockId: 1, date: '2024-06-07', saClose: 120.888, rawClose: 1208.88 },
+      { stockId: 1, date: '2024-06-10', saClose: 121.79, rawClose: 121.79 },
+    ]
+    const [row] = await rowsFor(pool(900, 4), STOCK, bars)
+    expect(row!.quote!.price).toBe(121.79)                       // raw: what it trades at
+    expect(row!.quote!.changePercent).toBeCloseTo(0.00746, 4)    // +0.75%, not −89.9%
+    expect(row!.quote!.changePercent).toBeGreaterThan(0)
   })
 
   it('is absent when the stock has no bars, rather than zero', async () => {

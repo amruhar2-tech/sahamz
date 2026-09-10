@@ -751,3 +751,64 @@ and `/performance` says the interval is not yet computed.** It does not print a 
 design effect for this data — for instance an autocorrelation estimate showing eligible-day
 outcomes remain dependent beyond `H` bars. That widens the interval; it does not restore
 the conditional claim.
+
+---
+
+### ADR-021 · Chart candles are `split_adj`, not `raw` — `raw` is the quoted price
+**Accepted** · 2026-09-10 · *Amends `METHODOLOGY.md §1`'s table. Found by `API-005`.*
+
+`METHODOLOGY.md §1` assigns `raw` to "Display only. Prices shown to the user, **chart
+candles**" and `split_adj` to "Indicators, features, price-path outcomes,
+support/resistance". Serving a chart that way produces a broken picture, and the size of
+the breakage is not marginal.
+
+**The measurement.** NVDA's 10:1 split on 2024-06-10, from production:
+
+| date | `raw` close | `split_adj` close | `sma200` (computed on `split_adj`) |
+|---|---|---|---|
+| 2024-06-07 | **1208.88** | 120.888 | **65.80** |
+| 2024-06-10 | 121.79 | 121.79 | 66.17 |
+
+Two failures, both visible on the first render:
+
+1. **The overlay does not line up with the candles.** An SMA200 of 65.80 drawn against a
+   candle at 1208.88 sits at five per cent of the candle's height — off the pane. Every
+   overlay in `DESIGN_SYSTEM.md §6` (SMA20/50/200, Bollinger) is computed on `split_adj`,
+   and so is every historical level (`§1` assigns support/resistance there too).
+2. **The candles themselves show a crash that never happened**: −89.9% on 2024-06-10.
+   `§1` documents that exact number as the thing `split_adj` exists to remove, and then
+   sends the chart the series that still contains it.
+
+**Decision.** A candle chart is a **price path**, and `§1` already assigns path-based work
+to `split_adj`. The chart — candles, volume, overlays, level lines — is `split_adj`
+throughout. `raw` keeps the job it is uniquely right for: **the quoted price**, what
+actually traded on the day, shown as a number rather than plotted through time.
+
+`§1`'s table row for `raw` becomes *"Display only. The quoted price — what a share
+actually changed hands at on the day"*, and `chart candles` moves to the `split_adj` row.
+Nothing else in `§1` changes: the three series still exist, are still never mixed, and
+`total_adj` still owns return statistics.
+
+**A second instance of the same mistake, fixed with it.** `API-003`'s `quote.change` was
+`raw[t] − raw[t−1]`. Across a split that reports **−89.9%** as the day's move. A change is
+a comparison of two days — a path, however short — so it is computed on `split_adj`. The
+price itself stays `raw`; at the newest bar the two are equal by construction, because the
+cumulative factor starts at 1.0 walking newest → oldest, so this changes no number today
+and prevents a wrong one on the next split date.
+
+**What was rejected.**
+- *Serving `raw` candles as written and letting the client rescale.* The client would need
+  the cumulative split factor and would be re-deriving `split_adj` in TypeScript in a
+  browser — a fourth copy of the one derivation `DATA_INTEGRITY.md §4` exists to protect.
+- *Adjusting the overlays to `raw` instead.* Indicators would then be computed on a series
+  containing a −89.9% discontinuity, which is the error `§1` was written to prevent, and
+  it would invalidate every stored feature.
+- *Offering only `split_adj` and dropping `raw` from `/bars` entirely.* An auditor
+  comparing against a broker statement needs the tape. `/bars` takes an explicit
+  `basis=raw`, defaulting to `split_adj`, and the response states which it returned — so
+  reaching the unadjusted series is deliberate rather than accidental.
+
+**What would change the answer.** Nothing about corporate actions. If the product ever
+plots something whose meaning is per-share-as-traded over time — an unadjusted volume
+study, say — that series states its own basis, and the rule "one chart, one basis" is what
+has to hold.
