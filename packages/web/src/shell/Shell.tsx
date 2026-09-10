@@ -1,0 +1,114 @@
+import { useEffect, useRef } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NAV_ROUTES } from './routes.js'
+import { StaleBanner } from './StaleBanner.js'
+
+/**
+ * The app shell (`UI-002`). `PRD.md §5`, `DESIGN_SYSTEM.md §1`, `§4`, `§8`.
+ *
+ * **NO HERO, NO MARKETING COPY, NO ONBOARDING** — all three are banned by
+ * `DESIGN_SYSTEM.md §1` "by review rather than grep", so `shell.test.tsx` greps for them
+ * instead: a ban that only a reviewer can enforce is a ban that survives exactly as long
+ * as reviewers are paying attention.
+ *
+ * **NAV IS TEXT, NOT ICONS** (`§1`, again by review). Four words. An icon rail would need
+ * a tooltip to be usable and a label to be accessible, which is a text nav with extra
+ * steps and one more thing to get wrong.
+ *
+ * The header is the whole chrome: a wordmark that is not a logo, four links, and the
+ * dataset version. There is no search, no user menu, no notification bell — there are no
+ * accounts (`PRD.md §2`) and nothing to notify about.
+ */
+
+export interface ShellProps {
+  /** From any response's `meta` (`API.md §1`). Absent until the first load resolves. */
+  readonly meta?: { readonly stale: boolean; readonly dataAsOf: string; readonly datasetVersion: string }
+}
+
+export function Shell({ meta }: ShellProps): React.JSX.Element {
+  return (
+    <div className="min-h-full bg-bg text-text-primary">
+      {/*
+        `DESIGN_SYSTEM.md §8`: keyboard reachable in a sensible order. The skip link is
+        the first focusable thing on the page and is visible when focused — a skip link
+        that stays hidden while focused helps nobody.
+      */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:border focus:border-focus focus:bg-surface focus:px-3 focus:py-2"
+      >
+        Lewati ke konten
+      </a>
+
+      {meta === undefined ? null : <StaleBanner stale={meta.stale} dataAsOf={meta.dataAsOf} />}
+
+      <header className="border-b border-border bg-surface">
+        <div className="mx-auto flex max-w-full items-baseline gap-6 px-4 py-3">
+          <span className="font-num text-md tracking-tight text-text-primary">sahamz</span>
+          <nav aria-label="Utama" className="flex gap-4">
+            {NAV_ROUTES.map((route) => (
+              <NavLink
+                key={route.path}
+                to={route.path}
+                end={route.path === '/'}
+                className={({ isActive }) =>
+                  `border-b-2 pb-1 text-sm ${
+                    isActive
+                      ? 'border-accent text-text-primary'
+                      : 'border-transparent text-text-secondary'
+                  }`
+                }
+              >
+                {route.label}
+              </NavLink>
+            ))}
+          </nav>
+          {meta === undefined ? null : (
+            <span className="ml-auto font-num text-xs text-text-muted">
+              {meta.datasetVersion}
+            </span>
+          )}
+        </div>
+      </header>
+
+      <RouteFocus />
+
+      <main id="main" tabIndex={-1} className="mx-auto max-w-full px-4 py-6">
+        <Outlet />
+      </main>
+
+      {/*
+        `PRD.md §10`: a persistent, NON-DISMISSABLE footer. It is not a cookie notice to
+        be closed — it is the standing legal position of the product, and Tiingo's free
+        tier is personal-use only, which is a licence term rather than a disclaimer.
+      */}
+      <footer className="border-t border-border px-4 py-4 text-xs text-text-muted">
+        Bukan nasihat keuangan. Sahamz menjelaskan apa yang pernah terjadi; ia tidak tahu
+        apa yang akan terjadi. Data harga dari Tiingo — dasbor pribadi, bukan layanan.
+      </footer>
+    </div>
+  )
+}
+
+/**
+ * Moves focus to `<main>` on every navigation.
+ *
+ * Without it a router changes the DOM and leaves focus on the link that was clicked, so a
+ * screen-reader user hears nothing and a keyboard user's next Tab continues from the
+ * navigation rather than from the new page. This is the single most common accessibility
+ * defect in an SPA and `UX-006` measures it with axe-core.
+ *
+ * The first render is skipped: focusing `<main>` on load steals focus from the skip link
+ * before it can be used, which breaks the thing it exists for.
+ */
+function RouteFocus(): null {
+  const { pathname } = useLocation()
+  const first = useRef(true)
+
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    document.getElementById('main')?.focus()
+  }, [pathname])
+
+  return null
+}

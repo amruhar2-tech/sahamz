@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (912 tests harus lulus)
+Verifikasi state: npm run check:all   (932 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -590,9 +590,32 @@ edge is not a falling price.
 ⚠ **The design guard flags a test that merely NAMES a banned class.** Assert with a
 pattern, not the literal string.
 
-**Next: `UI-002`** (app shell + routing), then `UI-003`/`UI-004`. `BACK-010` unblocks
-`API-006` and `PERF-003`. `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote) is a
-planner decision.
+## ✅ **`UI-002` CLOSED 2026-09-10 — app shell and routing**
+
+**932 tests pass**, up from 912. Bundle 85.3 KB gzipped vs `PERF-001`'s 250 KB. All five
+routes serve; `npm run dev` proxies `/api` to Fastify.
+
+🔴 **I HARDCODED `meta` INTO THE SHELL AND REMOVED IT.** The staleness banner and version
+footer read `meta` from a real response; with no data layer until `UI-003` I wired in
+today's real values — which is exactly the demo data that looks real `PRD.md` rule 1 bans,
+and it would keep saying so after the next ingest. The shell renders neither element when
+`meta` is absent, and a test asserts no `YYYY-MM-DD` reaches the screen. **`UI-003` passes
+real `meta` in.**
+
+⚠ **A TEST-INFRASTRUCTURE BUG THAT CAN MAKE TESTS PASS WRONGLY.**
+`@testing-library/react` registers cleanup only when the framework exposes global
+`afterEach`, and Vitest here runs **without globals** — so renders accumulated in
+`document.body` and `screen` saw the previous test's DOM. `packages/web/src/test-setup.ts`
+runs `cleanup`, wired in `vitest.config.ts`. **Every `.test.tsx` depends on it.**
+
+✅ **Routes are declared once** in `shell/routes.ts`; the nav and the router read the same
+list, so a link cannot 404. ✅ **Focus moves to `<main>` on navigation** — the commonest
+SPA accessibility defect — and the first render is skipped so the skip link still works.
+✅ **The `§1` bans are greps now**, not review notes.
+
+**Next: `UI-003`** (dashboard table, needs `API-003` — done) then `UI-004`. `BACK-010`
+unblocks `API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote)
+is a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

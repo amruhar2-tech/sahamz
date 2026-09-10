@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **7** | — |
+| 6 API + UI | 14 | **8** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **79** | **50** | |
+| **Total** | **79** | **51** | |
 
 ---
 
@@ -2354,8 +2354,65 @@ Bundle **70.6 KB gzipped** against `PERF-001`'s 250 KB.
 > an async badge should announce an atomic contextual status, not a bare number — which
 > `UI-003` will need when the dashboard updates live.
 
-**UI-002** · App shell + routing · `SONNET` · deps: UI-001 · `BACKLOG`
+**UI-002** · App shell + routing · `SONNET` · deps: UI-001 · `DONE` 2026-09-10
 ✔ No hero, no marketing copy, no onboarding · nav is text, not icons.
+
+**Added:** `shell/{Shell,StaleBanner,routes}.tsx` · `App.tsx` · `pages/Placeholder.tsx` ·
+`shell.test.tsx` (+20) · `test-setup.ts` · `react-router-dom@7`. **932 tests pass**, up
+from 912. Bundle **85.3 KB gzipped** (router ≈ +15 KB) against `PERF-001`'s 250 KB.
+
+> ✅ **THE BANS ARE NOW GREPS.** `DESIGN_SYSTEM.md §1` bans hero sections, marketing copy
+> and onboarding "by review rather than grep" — and a ban only a reviewer can enforce
+> survives exactly as long as reviewers pay attention. `shell.test.tsx` scans every
+> non-test source for them, asserts the nav contains **no `<svg>` and no `<img>`**, and
+> asserts there is no search box, no account menu and no notifications — there are no
+> accounts in MVP (`PRD.md §2`), so there is nothing to log into and nothing to notify.
+
+> 🔴 **I HARDCODED `meta` INTO THE SHELL AND HAD TO REMOVE IT.** The staleness banner and
+> the version footer read `meta` from a real response, and with no data layer until
+> `UI-003` I wired in `{ stale: true, dataAsOf: '2026-09-04', datasetVersion:
+> 'rederive-2026-09-08' }` — correct on the day, and **exactly the demo data that looks
+> real which `PRD.md`'s first rule bans**. It would have kept saying so after the next
+> ingest. `Shell` now renders neither element when `meta` is absent, and a test asserts
+> `App.tsx` contains no date literal and that no `YYYY-MM-DD` reaches the screen.
+
+> ✅ **Routes are declared as data, once.** The nav and the router read the same
+> `NAV_ROUTES`; two hand-written copies is how a route ends up reachable by URL and
+> missing from the nav, or listed and 404. A test walks the list and renders each one.
+
+> ✅ **Focus moves to `<main>` on navigation**, which is the single most common SPA
+> accessibility defect — without it a router changes the DOM and leaves focus on the link
+> that was clicked, so a screen-reader user hears nothing. **The first render is skipped
+> deliberately**: focusing `<main>` on load steals focus from the skip link before it can
+> be used, breaking the thing it exists for. `UX-006` measures this with axe-core.
+
+> ⚠ **A REAL TEST-INFRASTRUCTURE BUG, and it can make a test pass for the wrong reason.**
+> `@testing-library/react` registers its own cleanup only when the framework exposes a
+> global `afterEach`, and this repository runs Vitest **without globals** — so every
+> render stayed in `document.body` and `screen` queries saw the previous test's DOM. It
+> surfaces as "found multiple elements", which reads like a component bug and is not one;
+> the dangerous version is a query that finds an element an EARLIER test rendered.
+> `packages/web/src/test-setup.ts` now runs `cleanup` and is wired in `vitest.config.ts`.
+> **Every future `.test.tsx` depends on it.**
+
+> ⚠ **An unknown URL says so; it does not redirect** (`PRD.md §6` rule 5). A silent
+> redirect to the dashboard hides a broken link from whoever has to fix it. The 404 names
+> the pages that do exist, as the way back.
+
+> ⚠ **Placeholder pages render NO data** — the page's real name and the task that fills
+> it. A placeholder is where "demo data that looks real" gets added casually: a fake
+> table, a plausible chart, a number chosen because it looks about right. A test asserts
+> a placeholder contains no table and no formatted figure.
+
+> **`react-router-dom` is the one new dependency.** Five routes is small enough to
+> hand-roll, and routing is not: history, the back button, deep linking and scroll
+> restoration are exactly the things that look fine and are wrong. `BrowserRouter`, not
+> `HashRouter`, because `DEPLOYMENT.md §4` serves the SPA with a `try_files` fallback, so
+> `PRD.md §5.3`'s routes stay linkable and bookmarkable.
+
+> **`/components` keeps the `UI-001` gallery reachable** and out of the nav: it renders
+> the three reference components against real production values and is the fastest way to
+> see a token change. A development surface, not a product one.
 
 **UI-003** · Dashboard table · `SONNET` · deps: UI-002, API-003 · `BACKLOG`
 ✔ Sortable with real `aria-sort` · keyboard navigable · **no zebra striping** · numbers

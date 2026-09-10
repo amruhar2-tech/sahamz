@@ -10,6 +10,9 @@ export default defineConfig({
     // may not touch a browser API any more than it may touch the clock.
     environment: 'node',
     environmentMatchGlobs: [['packages/web/src/**/*.test.tsx', 'jsdom']],
+    // Unmounts React trees between tests. Vitest runs without globals, so Testing
+    // Library cannot register its own cleanup — see the file.
+    setupFiles: ['packages/web/src/test-setup.ts'],
     restoreMocks: true,
   },
 })
