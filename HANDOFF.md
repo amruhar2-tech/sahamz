@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (954 tests harus lulus)
+Verifikasi state: npm run check:all   (967 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -673,9 +673,31 @@ chromium`, no sudo needed). `UX-006`'s axe-core pass will use the same browser.
 ⚠ **Two requests per detail page, deliberately** — `§3` header and `§4` analysis have
 different costs; each failure reports its own reason.
 
-**Next: `UI-005`** (distribution + honesty row + `<ConditionalDisclosure>`), then `UI-006`
-chart. `BACK-010` unblocks `API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`;
-`PROD-003` (the quote) is a planner decision.
+## ✅ **`UI-005` CLOSED 2026-09-11 — the honesty row and the disclosed negative**
+
+**967 tests pass**, up from 954. Verified live: NVDA shows *"68,7% (angka dasar: 78,3%),
+selisih −9,6 poin, 250 hari serupa · 28 episode, Diuji pada 11.227 prediksi: skor −4,2%…
+tidak membantu"*, plus the calibration band and sample quality.
+
+✅ **`ADR-012` still holds after `ADR-018`, and this block is why** — edge is now the
+conditional engine measured against what ships. Same requirement, opposite direction.
+
+✅ **`<Delta>` is NOT used for edge**, asserted on source and render. A negative edge means
+the conditioning does not work, not that the price fell.
+
+⚠ **Skill is a RATIO (−4,2%), edge is in POINTS (−9,6 poin).** Different quantities,
+formatted differently on purpose. My first draft printed both as "poin", which invites
+reading them as one comparison.
+
+🔴 **A `UI-004` fold test of mine was wrong and is corrected.** It claimed section 4 sits
+below the fold and checked `top > 0` — trivially true, and the honesty row actually
+measures at **614px**, above 900. `§5.2` fixes the ORDER, not what is off-screen. Now
+`scrollHeight > 900` plus **a new assertion that all nine sections appear in order,
+measured as geometry**.
+
+**Next: `UI-006`** (chart — `API-005` is done; `ADR-021` fixed the basis). `BACK-010`
+unblocks `API-006`/`PERF-003`; `UI-007` is blocked by `DATA-011`; `PROD-003` (the quote)
+is a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

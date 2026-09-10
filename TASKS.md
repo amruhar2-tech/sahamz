@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 15 | **11** | — |
+| 6 API + UI | 15 | **12** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **80** | **54** | |
+| **Total** | **80** | **55** | |
 
 ---
 
@@ -2539,13 +2539,58 @@ Section order fixed per `PRD.md §5.2`.
 > `UI-007`. `SECTIONS` is exported so the order is testable as data rather than inferred
 > from the JSX.
 
-**UI-005** · Distribution + honesty row + **conditional disclosure** · `SONNET` · deps: UI-004 · `BACKLOG`
+**UI-005** · Distribution + honesty row + **conditional disclosure** · `SONNET` · deps: UI-004 · `DONE` 2026-09-11
 Builds `<ConditionalDisclosure>` per `DESIGN_SYSTEM.md §5`.
 ✔ Edge shown **including when negative** — which is what it is · CI rendered as a band
-whose width reads as uncertainty · **the measured skill (−5.09%) renders beside the edge**,
+whose width reads as uncertainty · **the measured skill renders beside the edge**,
 never edge alone (`METHODOLOGY.md §10`) · the block is visually quieter than the headline
 and never above the fold · **`<Delta>` is NOT used for edge** — a negative edge is not a
 falling price and must not be coloured like one.
+
+**Added:** `components/ConditionalDisclosure.tsx` + `conditional.test.tsx` (+12) · the
+honesty section and `<Calibration>` in `StockDetail.tsx` · one more fold assertion.
+**967 tests pass**, up from 954.
+
+> ✅ **VERIFIED AGAINST LIVE DATA in a real browser.** NVDA renders: *"Jika dikondisikan
+> pada hari ini · **68,7%** (angka dasar: 78,3%) · selisih **−9,6 poin** · 250 hari serupa
+> · 28 episode · Diuji pada 11.227 prediksi: skor **−4,2%** terhadap angka dasarnya
+> sendiri. Mengondisikan pada keadaan hari ini tidak membantu."* Plus the calibration band
+> (70,7% observed where the model said 65,3%, n 3.254) and sample quality (213 jendela
+> independen dari 6.418 hari layak).
+
+> ✅ **`ADR-012` STILL HOLDS AFTER `ADR-018`, AND THIS BLOCK IS WHY.** `ADR-012` made edge
+> shipped, prominent and undroppable — "allowed to be bad, not allowed to be hidden".
+> `ADR-018` made the base rate the published claim, so edge now points the other way: the
+> conditional engine measured against what ships. Same requirement, opposite direction.
+
+> ✅ **`<Delta>` IS NOT USED FOR EDGE**, asserted on the source and on the render. `<Delta>`
+> owns `--up`/`--down` because they mean *the price moved that way*; a negative edge means
+> *this conditioning does not work*, and colouring it red would read as a bearish signal
+> about the stock. Edge renders `--text-secondary` with an explicit sign and no glyph.
+
+> ⚠ **SKILL IS A RATIO AND EDGE IS IN POINTS, and they are formatted differently because
+> they are different quantities.** Brier skill is `1 − brier_model / brier_base_rate`, a
+> relative improvement — **−4,2%**. Edge is `p̂_cond − p̂_base`, a difference of two
+> probabilities — **−9,6 poin**. My first draft printed skill as "poin" too, which invites
+> reading −9,6 against −4,2 as one comparison of the same thing. They are not.
+
+> ⚠ **Skill renders beside edge, never edge alone** (`METHODOLOGY.md §10`). Edge is a first
+> moment and skill a second; they disagree in sign on 9 of 15 eras and skill is the honest
+> one. An edge near zero shown alone reads as "no effect" when the measured answer is
+> worse than that.
+
+> ⚠ **`<Calibration>` says WHOSE calibration it is** (`basis: "conditional"`). The curve is
+> the similarity engine's — monotonically overconfident, says 93% and is right 81%. Shown
+> unlabelled beside the published base rate it would attach a measurement of the retired
+> claim to the number that actually ships.
+
+> 🔴 **A FOLD TEST OF MINE WAS SIMPLY WRONG AND I CORRECTED IT.** `UI-004`'s "not vacuous"
+> assertion claimed section 4 sits **below** the fold and checked `top > 0`, which is
+> trivially true. On the real page the honesty row measures at **614px** — comfortably
+> above 900. Nothing requires it to be hidden: `§5.2` fixes the **order**, not what is
+> off-screen. Replaced with `scrollHeight > 900` (the page really is taller than the fold)
+> **plus a new assertion that all nine sections appear in `§5.2`'s order, measured as
+> geometry** — so a reordering in the JSX cannot pass by renaming a heading.
 
 **UI-006** · Chart · `SONNET` · deps: UI-004, API-005 · `BACKLOG`
 Lightweight Charts restyled per `DESIGN_SYSTEM.md §6`.

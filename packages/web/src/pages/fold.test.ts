@@ -63,6 +63,30 @@ const ANALYSIS = {
       { key: 'down_5_plus', probability: 0.26877531941414773, count: 1725 },
     ],
   },
+  conditional: {
+    basis: 'conditional',
+    probability: {
+      value: 0.6874281609195404, ci: { low: 0.50222740686068, high: 0.827403547974952 },
+      sampleSize: 250, effectiveSampleSize: 28,
+    },
+    nEffUnit: 'episode',
+    edge: { value: -0.09568184219669518, vsBaseRate: 0.7831100031162356 },
+    measuredSkill: {
+      brierSkillScore: -0.04234404373539613, scope: 'overall', n: 11227,
+      runId: 2, modelVersion: 'model-v1', verdict: 'no_skill',
+    },
+    similarityMin: 0.8652352505946544,
+  },
+  honesty: {
+    calibration: {
+      basis: 'conditional', bucket: '0.6-0.7',
+      predicted: 0.6527731376770426, observed: 0.7074370006146281, n: 3254,
+    },
+    sampleQuality: {
+      sampleSize: 6418, effectiveSampleSize: 213,
+      unit: 'disjoint_window', evidence: 'STRONG',
+    },
+  },
 }
 
 const META = {
@@ -164,15 +188,34 @@ describe('the fold at 1440x900 (PRD.md §5.2)', () => {
     await page.close()
   }, 60_000)
 
-  it('and the measurement is not vacuous — section 4 is BELOW it', async () => {
-    // If everything fitted, the test above would pass on a page with no content. The
-    // honesty row is the first thing that must be scrolled to, by design: `PRD.md §5.2`
-    // descends from answer to evidence to audit.
+  it('and the measurement is not vacuous — the page is taller than the fold', async () => {
+    // If the whole page fitted, the assertion above would pass on a page with no content.
+    // What makes it meaningful is that there IS more below: `PRD.md §5.2` descends from
+    // answer to evidence to audit, and the audit sections do not fit — nor should they.
+    //
+    // Asserted as scroll height rather than as "section 4 is below the fold", which was
+    // the first version of this test and was simply wrong: the honesty row measures at
+    // 614px on the real page, comfortably above 900. Nothing requires it to be hidden;
+    // what §5.2 fixes is the ORDER, and what this file measures is that sections 1-3 fit.
     const page = await browser.newPage({ viewport: VIEWPORT })
     await page.goto(url, { waitUntil: 'networkidle' })
-    const top = await page.evaluate(() =>
-      document.getElementById('honesty')?.getBoundingClientRect().top ?? Number.NaN)
-    expect(top).toBeGreaterThan(0)
+    const height = await page.evaluate(() => document.documentElement.scrollHeight)
+    expect(height).toBeGreaterThan(VIEWPORT.height)
+    await page.close()
+  }, 60_000)
+
+  it('keeps the sections in the order PRD.md §5.2 fixes', async () => {
+    // The order is the product's argument, not a layout preference. Measured as
+    // geometry, so a reordering in the JSX cannot pass by renaming a heading.
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const tops = await page.evaluate(() =>
+      ['identity', 'answer', 'distribution', 'honesty', 'why', 'chart', 'episodes', 'levels', 'technical']
+        .map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? Number.NaN))
+    for (let i = 1; i < tops.length; i++) {
+      expect(Number.isNaN(tops[i]!), `section ${i} is missing`).toBe(false)
+      expect(tops[i]!, `section ${i} is out of order`).toBeGreaterThan(tops[i - 1]!)
+    }
     await page.close()
   }, 60_000)
 

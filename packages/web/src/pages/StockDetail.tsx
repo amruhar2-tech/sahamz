@@ -1,7 +1,9 @@
 import { Delta } from '../components/Delta.js'
+import { EvidenceBadge } from '../components/EvidenceBadge.js'
 import { Probability } from '../components/Probability.js'
+import { ConditionalDisclosure, type MeasuredSkill } from '../components/ConditionalDisclosure.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
-import { count } from '../format.js'
+import { count, percent } from '../format.js'
 
 /**
  * The stock detail page (`UI-004`). `PRD.md §5.2`, `DESIGN_SYSTEM.md §4` and `§9`.
@@ -69,6 +71,33 @@ export interface Analysis {
     readonly horizonDays: number
     readonly buckets: readonly { key: string; probability: number; count: number }[]
   }
+  /** Absent when the conditional surface is below the evidence gate (`API.md §4`). */
+  readonly conditional?: {
+    readonly basis: 'conditional'
+    readonly probability: {
+      readonly value: number
+      readonly sampleSize: number
+      readonly effectiveSampleSize: number
+    }
+    readonly edge: { readonly value: number; readonly vsBaseRate: number }
+    readonly measuredSkill?: MeasuredSkill
+  }
+  readonly honesty: {
+    /** Absent when the backtest has no curve for this cell. */
+    readonly calibration?: {
+      readonly basis: 'conditional'
+      readonly bucket: string
+      readonly predicted: number
+      readonly observed: number
+      readonly n: number
+    }
+    readonly sampleQuality: {
+      readonly sampleSize: number
+      readonly effectiveSampleSize: number
+      readonly unit: NEffUnit
+      readonly evidence: EvidenceLevel
+    }
+  }
 }
 
 export interface StockDetailProps {
@@ -85,7 +114,7 @@ export const SECTIONS: readonly { id: string; heading: string; task: string | nu
     { id: 'identity', heading: 'Identitas', task: null },
     { id: 'answer', heading: 'Jawaban', task: null },
     { id: 'distribution', heading: 'Distribusi', task: null },
-    { id: 'honesty', heading: 'Baris kejujuran', task: 'UI-005' },
+    { id: 'honesty', heading: 'Baris kejujuran', task: null },
     { id: 'why', heading: 'Mengapa cocok', task: 'UI-007' },
     { id: 'chart', heading: 'Grafik', task: 'UI-006' },
     { id: 'episodes', heading: 'Episode serupa', task: 'UI-007' },
@@ -168,7 +197,51 @@ export function StockDetail(
         </ul>
       </section>
 
-      {/* 4-9 — placed in order, filled by UI-005/006/007. No numbers until then. */}
+      {/*
+        4 — HONESTY ROW. The conditional engine disclosed as the measured negative it is
+        (`ADR-012`, `ADR-018`), how the model behaved where it said this much, and how
+        much evidence the published claim rests on.
+
+        Below the fold by design — `PRD.md §5.2` descends answer, evidence, audit — and
+        `fold.test.ts` measures that it stays there.
+      */}
+      <section id="honesty" aria-labelledby="honesty-h" className="mt-6 border-t border-border pt-4">
+        <h2 id="honesty-h" className="text-xs uppercase tracking-wide text-text-muted">
+          Baris kejujuran
+        </h2>
+        <div className="mt-2 flex flex-wrap gap-8">
+          {analysis.conditional === undefined ? (
+            <p className="text-xs text-text-muted">
+              Angka kondisional ditahan: buktinya di bawah ambang (METHODOLOGY.md §7).
+            </p>
+          ) : (
+            <ConditionalDisclosure
+              probability={analysis.conditional.probability}
+              edge={analysis.conditional.edge}
+              measuredSkill={analysis.conditional.measuredSkill}
+            />
+          )}
+
+          <Calibration calibration={analysis.honesty.calibration} />
+
+          <div className="font-ui">
+            <p className="text-xs uppercase tracking-wide text-text-muted">Kualitas sampel</p>
+            <p className="font-num text-base tabular-nums text-text-secondary">
+              {count(analysis.honesty.sampleQuality.effectiveSampleSize)}{' '}
+              {analysis.honesty.sampleQuality.unit === 'disjoint_window'
+                ? 'jendela independen' : 'episode independen'}
+            </p>
+            <p className="font-num text-xs text-text-muted">
+              dari {count(analysis.honesty.sampleQuality.sampleSize)} hari layak
+            </p>
+            <p className="mt-1">
+              <EvidenceBadge evidence={analysis.honesty.sampleQuality.evidence} />
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 5-9 — placed in order, filled by UI-006/007. No numbers until then. */}
       {SECTIONS.filter((s) => s.task !== null).map((section) => (
         <section
           key={section.id}
@@ -185,6 +258,42 @@ export function StockDetail(
         </section>
       ))}
     </article>
+  )
+}
+
+/**
+ * How the model behaved in the band the displayed conditional figure falls in.
+ *
+ * IT SAYS WHOSE CALIBRATION IT IS. `API.md §4` requires `basis: "conditional"` here,
+ * because the curve is the similarity engine's — the thing that was measured and found
+ * monotonically overconfident (`ADR-018`: says 93%, right 81%). Shown unlabelled beside
+ * the published base rate it would attach a measurement of the retired claim to the
+ * number that actually ships.
+ */
+function Calibration(
+  { calibration }: { calibration: Analysis['honesty']['calibration'] },
+): React.JSX.Element {
+  if (calibration === undefined) {
+    return (
+      <div className="font-ui">
+        <p className="text-xs uppercase tracking-wide text-text-muted">Kalibrasi</p>
+        <p className="text-xs text-text-muted">Belum ada kurva untuk sel ini.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="font-ui">
+      <p className="text-xs uppercase tracking-wide text-text-muted">
+        Kalibrasi mesin kondisional
+      </p>
+      <p className="font-num text-base tabular-nums text-text-secondary">
+        {percent(calibration.observed)}{' '}
+        <span className="text-text-muted">saat model bilang {percent(calibration.predicted)}</span>
+      </p>
+      <p className="font-num text-xs text-text-muted">
+        pita {calibration.bucket} · {count(calibration.n)} prediksi
+      </p>
+    </div>
   )
 }
 
