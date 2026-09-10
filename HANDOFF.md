@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (871 tests harus lulus)
+Verifikasi state: npm run check:all   (890 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -539,8 +539,32 @@ implementation and it is a lie on a candle chart — the highs and lows are exac
 discards. NVDA `MAX`: **6,948 bars → 1,737 points at 4 days each**, and `sma200` 196.68 now
 sits in the same space as the 230.36 close.
 
-**Next: `API-007`** (rate limit, security headers) — independent. `API-006` needs
-`BACK-010`. `UI-001` needs nothing from the API; `UI-007` is blocked by `DATA-011`.
+## ✅ **`API-007` CLOSED 2026-09-10 — rate limit and security headers**
+
+**890 tests pass**, up from 871. No new dependency.
+
+🔴 **THE LIMIT WAS BYPASSABLE, AND THE BYPASS WAS A DEFAULT ALREADY SHIPPED IN `API-001`.**
+`trustProxy: true` looks right and is wrong because of something one layer away: nginx
+forwards with `$proxy_add_x_forwarded_for`, which **appends** to whatever the client sent,
+and Fastify then reads the **leftmost** entry. A fresh forged `X-Forwarded-For` per request
+would have bought unlimited quota. Now `trustProxy: ['loopback','linklocal','uniquelocal']`
+— private peers only — so `request.ip` is nginx's appended entry, and on a
+directly-reachable origin nothing is trusted at all. **Do not "simplify" that to `true` or
+to a hop count.** Planting `true` turns two tests red.
+
+✅ **Sliding window, not fixed** — a fixed one allows 60 at 0:59 and 60 more at 1:01. A
+refused attempt is not counted, so retrying does not extend the penalty.
+
+✅ **Verified on production**: 60 × 200 then 429, `Retry-After: 57`, all six headers on
+success / 404 / 429 alike.
+
+⚠ **`/api/health` is exempt** — throttling the endpoint that reports incidents makes an
+incident look like a different one. **HSTS is not set by the API**; it belongs at the TLS
+terminator.
+
+**Phase 6's API is done except `API-006`, which needs `BACK-010`.** Next: `UI-001` (design
+system + 3 reference components, `OPUS`), or `BACK-010` to unblock `API-006`/`PERF-003`.
+`UI-007` is blocked by `DATA-011`; `PROD-003` (the quote) is a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

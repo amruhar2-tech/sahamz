@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **5** | — |
+| 6 API + UI | 14 | **6** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **79** | **48** | |
+| **Total** | **79** | **49** | |
 
 ---
 
@@ -2234,8 +2234,53 @@ overlays, **each labelled** · **aggregated** (not decimated) above 2000 bars.
 with the calibration curve (`PERF-003`) · `edgeCi` absent, and a stated reason, while
 `BACK-010` is open · `baseline_always_up` exposed as `alwaysReached`.
 
-**API-007** · Rate limit + security headers · `SONNET` · deps: API-001 · `BACKLOG`
+**API-007** · Rate limit + security headers · `SONNET` · deps: API-001 · `DONE` 2026-09-10
 ✔ 60/min per IP · ticker validated against `^[A-Z]{1,6}$` and resolved via DB.
+
+**Added:** `packages/api/src/limit.ts` (`RateLimiter`, `SECURITY_HEADERS`) +
+`limit.test.ts` (+19 tests) · an `onRequest` hook in `server.ts` · `ARCHITECTURE.md §8`
+amended. **No new dependency** — `@fastify/rate-limit` would need a custom error builder
+to produce `API.md §1`'s body anyway. **890 tests pass**, up from 871.
+
+> 🔴 **THE LIMIT WAS BYPASSABLE, AND THE BYPASS WAS THE DEFAULT ALREADY SHIPPED IN
+> `API-001`.** `trustProxy: true` looks correct, and the reason it is wrong sits one layer
+> away in `DEPLOYMENT.md §4`: nginx forwards with `$proxy_add_x_forwarded_for`, which
+> **appends** the peer to whatever the client sent. Fastify then reads the **leftmost**
+> entry, so a client sending a fresh `X-Forwarded-For` per request gets unlimited quota
+> and the limiter counts nothing.
+>
+> Now `trustProxy: ['loopback', 'linklocal', 'uniquelocal']` — private peers only — so
+> `request.ip` is the entry nginx appended from `$remote_addr`, which
+> `real_ip_header CF-Connecting-IP` already rewrote to the true visitor. A client cannot
+> append to the right of its own header. **On a directly-reachable origin nothing is
+> trusted and the socket address is used**, which a hop count would not have given: a hop
+> count trusts whatever is closest, including a public peer.
+>
+> **Planted `trustProxy: true` and the suite went red on two tests** — the forged-header
+> one, and the one asserting two genuine visitors get separate budgets. Both directions
+> matter: a limiter that counts nothing, and a limiter that counts everyone as one client.
+
+> ✅ **A SLIDING WINDOW, NOT A FIXED ONE.** A fixed window resets on the minute, so 60 at
+> 0:59 and 60 more at 1:01 is 120 requests in two seconds while never exceeding the stated
+> limit. Timestamps are kept per key, at most `limit` of them, pruned on access, with the
+> key set bounded so a spray of addresses cannot grow memory without end. **A refused
+> attempt is not counted** — counting retries would extend the penalty every time a client
+> tried again, turning a limit into an indefinite ban.
+
+> ✅ **VERIFIED ON PRODUCTION.** 65 requests: **60 × 200, then 429**, body
+> `{"error":{"code":"RATE_LIMITED",…,"detail":{"limit":60,"retryAfterSeconds":57}}}` with
+> `Retry-After: 57` and `cache-control: no-store`. All six security headers present on a
+> success, a 404 and the 429 alike. `/api/health` kept answering throughout.
+
+> ⚠ **`/api/health` IS EXEMPT.** It is polled by `DEPLOY-006`'s gate, by systemd and by
+> uptime monitoring, and it touches one indexed query. Throttling the endpoint whose job
+> is reporting an incident would make an incident look like a different one.
+
+> ⚠ **The API sets the security headers even though nginx does too**, and that is not
+> redundancy to be tidied away: these are the headers that matter when the origin is
+> reached WITHOUT the proxy. **HSTS is the exception** and stays at the TLS terminator —
+> it is a statement about TLS this origin does not serve, ignored at best over plain HTTP.
+> CSP is `default-src 'none'`: a JSON API loads, embeds and executes nothing.
 
 **UI-001** · Design system + 3 reference components · **`OPUS`** · deps: FOUND-006 · `BACKLOG`
 Tokens as CSS vars + Tailwind config; `<Delta>`, `<Probability>`, `<EvidenceBadge>` per

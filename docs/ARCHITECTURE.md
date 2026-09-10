@@ -222,8 +222,29 @@ operational truth and displayed truth are the same records.
 
 TLS terminated at Cloudflare *and* at origin (Full Strict — `DEPLOYMENT.md §4`).
 Postgres bound to loopback, never exposed. HSTS, CSP, `X-Content-Type-Options`,
-`Referrer-Policy` set at nginx. Rate limit 60 req/min per IP on `/api/*`. All input
-validated by Fastify JSON Schema at the boundary — ticker params matched against
+`Referrer-Policy` set at nginx **and by the API itself** — a header that lives only in a
+config file one layer up is absent exactly when that layer is (a misrouted port, a
+`DEPLOY-003` mistake, `npm run api` in development). HSTS is the exception and stays at
+the TLS terminator, because it is a statement about TLS this origin does not serve.
+
+Rate limit 60 req/min per IP on `/api/*`, in process — one process, so no Redis
+(`ADR-005`). A sliding window: a fixed one resets on the minute and would allow 60
+requests at 0:59 and 60 more at 1:01. `/api/health` is exempt, because throttling the
+endpoint whose job is reporting an incident makes an incident look like a different one.
+
+🔴 **The limit is keyed on the RIGHTMOST forwarded address, and this is the part that is
+wrong by default.** `DEPLOYMENT.md §4` has nginx forward
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`, which **appends** the peer
+to whatever the client already sent. Fastify's `trustProxy: true` reads the **leftmost**
+entry — the one the client wrote — so a fresh forged value per request buys unlimited
+quota. The API trusts **private ranges only** (`['loopback', 'linklocal', 'uniquelocal']`),
+so `request.ip` is the entry nginx appended from `$remote_addr`, which
+`real_ip_header CF-Connecting-IP` has already rewritten to the true visitor. A client
+cannot append to the right of its own header, and on a directly-reachable origin nothing
+is trusted at all and the socket address is used. Proved by planting `trustProxy: true`
+and watching the suite go red (`API-007`).
+
+All input validated by Fastify JSON Schema at the boundary — ticker params matched against
 `^[A-Z]{1,6}$` and resolved against the database, never interpolated. No user accounts
 in MVP, so no session or password surface exists at all.
 

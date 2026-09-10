@@ -1,7 +1,8 @@
-import Fastify, { type FastifyInstance } from 'fastify'
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
 import { checkHealth, healthStatusCode, type HealthDeps } from './health.js'
 import { ApiError } from './errors.js'
 import { ERROR_SCHEMA } from './meta.js'
+import { RateLimiter, rateLimited, SECURITY_HEADERS } from './limit.js'
 import type { RouteDeps } from './routes.js'
 
 /**
@@ -46,19 +47,67 @@ export interface ServerOptions {
   readonly routeDeps?: RouteDeps
   /** Registers the data routes (`API-003`+), given the deps above. */
   readonly routes?: (app: FastifyInstance, deps: RouteDeps) => void
+  /** Injected so a test can exercise the limit without sending sixty requests. */
+  readonly rateLimiter?: RateLimiter
 }
 
 export function buildServer(options: ServerOptions): FastifyInstance {
-  const app = Fastify({
+  const settings: FastifyServerOptions = {
     logger: options.logger ?? true,
     // A request id on every log line (`ARCHITECTURE.md §7`). Trusting an inbound header
     // would let a caller choose its own id and forge another request's; nginx is the only
     // hop in front of this and it does not set one.
     requestIdHeader: false,
-    // The origin sits behind nginx and Cloudflare, so the socket address is always a
-    // proxy. Without this every log line and every rate-limit bucket (`API-007`) would
-    // key on 127.0.0.1 and treat the whole internet as one client.
-    trustProxy: true,
+    // 🔴 EXACTLY ONE HOP, AND `true` HERE IS A RATE-LIMIT BYPASS (`API-007`).
+    //
+    // The origin sits behind nginx, so without any trust every log line and every
+    // rate-limit bucket would key on 127.0.0.1 and treat the whole internet as one
+    // client. But `true` trusts the entire chain and takes the LEFTMOST forwarded entry —
+    // and `DEPLOYMENT.md §4` has nginx APPEND with `$proxy_add_x_forwarded_for`, so that
+    // entry is whatever the client sent. A fresh value per request would buy unlimited
+    // quota.
+    //
+    // Trusting PRIVATE PEERS ONLY. `proxy-addr` walks outward from the socket while the
+    // address is trusted and returns the first one that is not, so:
+    //
+    //   behind nginx  socket 127.0.0.1 (trusted) → the rightmost forwarded entry, which
+    //                 is the one nginx appended from `$remote_addr` and
+    //                 `real_ip_header CF-Connecting-IP` rewrote to the true visitor.
+    //                 A client cannot append to the right of its own header.
+    //   direct hit    the peer is public, so NOTHING is trusted and the socket address is
+    //                 used. A forged header on a directly-reachable origin buys nothing.
+    //
+    // The second line is why this is a list of private ranges rather than "trust one
+    // hop": a hop count trusts whatever is closest, including a public peer.
+    trustProxy: ['loopback', 'linklocal', 'uniquelocal'],
+  }
+
+  const app: FastifyInstance = Fastify(settings)
+
+  const limiter = options.rateLimiter ?? new RateLimiter()
+
+  app.addHook('onRequest', async (request, reply) => {
+    for (const [header, value] of Object.entries(SECURITY_HEADERS)) reply.header(header, value)
+
+    // `/api/health` is NOT rate limited. It is polled by the deploy gate (`DEPLOY-006`),
+    // by systemd and by uptime monitoring, it touches one indexed query, and throttling
+    // the endpoint whose job is reporting an incident would make an incident look like a
+    // different one. `ARCHITECTURE.md §8` scopes the limit to `/api/*` as a class; this
+    // is the one member of it that reports on the service rather than serving from it.
+    if (request.url.startsWith('/api/health')) return
+
+    const verdict = limiter.take(request.ip)
+    reply
+      .header('x-ratelimit-limit', String(verdict.limit))
+      .header('x-ratelimit-remaining', String(verdict.remaining))
+    if (!verdict.allowed) {
+      const error = rateLimited(verdict)
+      await reply
+        .code(error.status)
+        .header('retry-after', String(verdict.retryAfterSeconds))
+        .header('cache-control', 'no-store')
+        .send(error.body())
+    }
   })
 
   app.get('/api/health', {
