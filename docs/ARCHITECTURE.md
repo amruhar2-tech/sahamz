@@ -145,7 +145,8 @@ GET /api/stocks/NVDA/analysis?horizon=30&target=0.05
       cluster into episodes             (core, pure, <1 ms)
       join precomputed outcomes         (indexed, ~5 ms)
       Wilson CI + direction score †     (core, pure, <1 ms)
-      base rate (materialised view)     (~1 ms)
+      base rate (point-in-time, from    (core, pure, <1 ms)
+        the same pool — ADR-020)
   → ~35 ms cold, <1 ms warm
 ```
 
@@ -156,6 +157,16 @@ of the query into a join.
 
 Cache keys include `dataset_version` and `model_version`, so a new ingest or a model
 bump invalidates everything relevant without an explicit purge.
+
+Implemented in `API-002`: `cacheKey()` is the only thing that produces a `CacheKey`, and
+it cannot be called without the versions — a hand-written key does not typecheck. The
+versions come from the same `meta` the response carries, so what was cached and what the
+client is told it received cannot disagree. `ETag` is derived from the key rather than
+assembled separately, for the same reason.
+
+The base rate no longer reads the materialised view. `ADR-020` made the point-in-time
+base rate the published claim, and it is computed from the candidate pool the search
+already loaded — one array, not a second query.
 
 ---
 

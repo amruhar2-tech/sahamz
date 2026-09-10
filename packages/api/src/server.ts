@@ -1,5 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify'
 import { checkHealth, healthStatusCode, type HealthDeps } from './health.js'
+import { ApiError } from './errors.js'
+import { ERROR_SCHEMA } from './meta.js'
+import type { RouteDeps } from './routes.js'
 
 /**
  * The Fastify instance (API-001). `ARCHITECTURE.md §2`, `API.md`.
@@ -11,16 +14,38 @@ import { checkHealth, healthStatusCode, type HealthDeps } from './health.js'
  * and a health endpoint whose failure paths are never tested is a health endpoint whose
  * failure paths are unknown. `main.ts` is the only place the real world is wired in.
  *
- * Routes are added by later tasks. `API-002` owns the envelope, the error shape and the
- * LRU; `API-007` owns the rate limit and the security headers. This task is the process
- * and `/api/health`, and nothing else — an empty server that starts is the thing every
- * later task builds on.
+ * Routes are added by later tasks. `API-007` owns the rate limit and the security
+ * headers.
+ *
+ * SINCE `API-002` EVERY ERROR LEAVES THROUGH ONE HANDLER. `API.md §1` requires the
+ * documented body — `{ error: { code, message, detail } }` — and always something
+ * specific about the cause. Fastify's defaults are none of that: a schema violation
+ * produces `{statusCode, error, message}` with a JSON-pointer message, an unhandled throw
+ * produces a generic 500, and both would reach a client that has no branch for them. So
+ * the handlers below translate, and `setNotFoundHandler` covers the route that does not
+ * exist rather than leaving one shape unaccounted for.
+ *
+ * **An unexpected error becomes `DATA_UNAVAILABLE`, never a message.** An exception
+ * thrown out of a query can carry a table name, a parameter or a fragment of SQL, and
+ * this API is unauthenticated. The original is logged with the request id; the client is
+ * told the truth at the resolution it is entitled to — the computation failed.
  */
 
 export interface ServerOptions {
   readonly health: HealthDeps
   /** Passed through to Fastify's pino logger. `false` in tests. */
   readonly logger?: boolean | Record<string, unknown>
+  /**
+   * The `meta` source and the LRU every data route shares (`API-002`).
+   *
+   * Held by the server rather than by each route file so that `dataRoute` is the only
+   * way to reach them — a route that wanted to answer without `meta`, or to cache under
+   * a key of its own devising, would have to be handed them some other way, and there is
+   * no other way.
+   */
+  readonly routeDeps?: RouteDeps
+  /** Registers the data routes (`API-003`+), given the deps above. */
+  readonly routes?: (app: FastifyInstance, deps: RouteDeps) => void
 }
 
 export function buildServer(options: ServerOptions): FastifyInstance {
@@ -55,8 +80,70 @@ export function buildServer(options: ServerOptions): FastifyInstance {
       .send(health)
   })
 
+  if (options.routes !== undefined) {
+    if (options.routeDeps === undefined) {
+      // Registering data routes without the shared `meta` source and cache would mean
+      // each route inventing its own, which is how `meta` and the cache key stop
+      // agreeing about which dataset a response describes (`API-002`).
+      throw new Error('buildServer: `routes` requires `routeDeps` (API.md §1, ARCHITECTURE.md §4)')
+    }
+    options.routes(app, options.routeDeps)
+  }
+
+  // Request validation. Fastify reports the first violation with a JSON pointer; the
+  // documented contract is a named field (`API.md §1`, VALIDATION_ERROR "with the
+  // offending field named"), so the pointer is turned back into one.
+  app.setErrorHandler((error: unknown, request, reply) => {
+    if (error instanceof ApiError) {
+      request.log.warn({ code: error.code, detail: error.detail }, error.message)
+      return reply.code(error.status).header('cache-control', 'no-store').send(error.body())
+    }
+
+    const validation = validationIssues(error)
+    if (validation !== undefined) {
+      const first = validation[0]
+      const field = fieldOf(first)
+      const bad = new ApiError('VALIDATION_ERROR',
+        `Parameter tidak valid: ${field}.`,
+        { field, reason: first?.message ?? 'invalid' })
+      return reply.code(bad.status).header('cache-control', 'no-store').send(bad.body())
+    }
+
+    // Unexpected. Logged in full with the request id; reported at the resolution the
+    // client is entitled to. See the header — the message can carry SQL.
+    request.log.error({ err: error }, 'unhandled error')
+    const unavailable = new ApiError('DATA_UNAVAILABLE',
+      'Data tidak tersedia: kesalahan internal.', { requestId: request.id })
+    return reply.code(unavailable.status).header('cache-control', 'no-store').send(unavailable.body())
+  })
+
+  app.setNotFoundHandler((request, reply) => {
+    const missing = new ApiError('NOT_FOUND', `Rute tidak dikenal: ${request.url}`)
+    return reply.code(missing.status).header('cache-control', 'no-store').send(missing.body())
+  })
+
   return app
 }
+
+type ValidationIssue = { instancePath?: string; message?: string; params?: Record<string, unknown> }
+
+/** Fastify attaches `validation` to a schema failure. Narrowed rather than cast. */
+function validationIssues(error: unknown): ValidationIssue[] | undefined {
+  if (typeof error !== 'object' || error === null) return undefined
+  const issues = (error as { validation?: unknown }).validation
+  return Array.isArray(issues) ? issues as ValidationIssue[] : undefined
+}
+
+/** `instancePath` is a JSON pointer (`/ticker`); `params.missingProperty` names a gap. */
+function fieldOf(issue: ValidationIssue | undefined): string {
+  const missing = issue?.params?.['missingProperty']
+  if (typeof missing === 'string') return missing
+  const path = issue?.instancePath ?? ''
+  return path.startsWith('/') ? path.slice(1).replace(/\//g, '.') : path || '(unknown)'
+}
+
+/** Re-exported so a route file declaring its own error responses uses the same shape. */
+export { ERROR_SCHEMA }
 
 /**
  * The response schema, shared by 200 and 503.

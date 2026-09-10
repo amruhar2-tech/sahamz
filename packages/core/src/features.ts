@@ -68,6 +68,18 @@ export const FEATURE_KEYS = [
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 
 /**
+ * The version stamped on every stored feature row, and part of every cache key
+ * (`ARCHITECTURE.md §4`) and every stored prediction (`METHODOLOGY.md §12`).
+ *
+ * It lives HERE, beside `FEATURE_KEYS` and `FEATURE_WEIGHTS_V1`, because it versions
+ * them: `§12` says to bump it "when the feature set, mapping, or weights change", all
+ * three of which are defined in this package. It used to live in `packages/jobs`, which
+ * meant `packages/api` had to depend on the whole ingestion stack — providers, `pg`, the
+ * CLI — to name the feature set in a response. `ADR-016` kept it at `features-v1`.
+ */
+export const FEATURE_VERSION = 'features-v1'
+
+/**
  * A percentile mapping: raw series in, `[0,1]` series out, aligned 1:1, nulls preserved.
  *
  * Exists as a named type ONLY so the leakage tests can drive a deliberately leaky

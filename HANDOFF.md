@@ -33,7 +33,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (785 tests harus lulus)
+Verifikasi state: npm run check:all   (816 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -423,9 +423,36 @@ today is 2026-09-10 and Mon 7 Sep was Labor Day, so two closes have been missed.
 its own date — but `/api/health` answers 503 and the dashboard will show a stale banner
 until an ingestion runs.
 
-**Next: `API-002`** (envelope, errors, LRU), then `API-003`/`API-004`. `API-005` and
-`API-007` are independent; `UI-001` needs nothing from the API. `BACK-010` is open but only
-`API-006` consumes it.
+## ✅ **`API-002` CLOSED 2026-09-10 — envelope, errors and the LRU**
+
+**816 tests pass**, up from 785. No new dependency; the LRU is ~40 lines over `Map`.
+
+✅ **`meta` is not the handler's job.** A handler registered through `dataRoute` returns
+`data` and is handed no `reply` — it cannot send anything. The envelope, `meta`, the cache
+key, the `ETag`, the `Cache-Control` and the 304 belong to the helper. **A route that omits
+`meta` is not expressible.** Register data routes ONLY through `dataRoute`.
+
+✅ **A cache key cannot be built without the versions.** `CacheKey` is branded and
+`cacheKey()` is its only constructor, so a hand-written string does not compile. The
+versions come from the same `meta` the response carries. Both regressions were planted and
+caught: dropping the dataset version (3 failures), dropping `meta` (7 failures).
+
+⚠ **`ApiError` REFUSES `INSUFFICIENT_EVIDENCE`.** `API.md §1`: it is HTTP 200, returned in
+`data.evidence`, never a 4xx. It is the product working, not failing.
+
+⚠ **An unexpected throw becomes `DATA_UNAVAILABLE` with no message.** Query exceptions
+carry table names and SQL and this API is unauthenticated. The original is logged.
+
+⚠ **`status = 'COMPLETED'` in the meta query is load-bearing.** `ingestion_runs` holds
+abandoned `RUNNING` rows on production (ids 9, 10), so `max(id)` would name a dataset
+version for a run that never finished and key the whole cache by it.
+
+⚠ **`FEATURE_VERSION` moved to `packages/core`** (beside `FEATURE_KEYS`, which is what it
+versions). Importing it from `jobs` pulled providers, `pg` and the CLI into a 180 MB API
+process. `jobs` re-exports it, so nothing else changed.
+
+**Next: `API-003`** (`/api/stocks`), then `API-004`. `API-005` and `API-007` are
+independent; `UI-001` needs nothing from the API.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

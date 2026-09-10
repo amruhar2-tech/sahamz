@@ -1,6 +1,9 @@
 import pg from 'pg'
 import { loadConfig, redact } from '@sahamz/config'
+import { FEATURE_VERSION } from '@sahamz/core'
 import { buildServer } from './server.js'
+import { Lru } from './cache.js'
+import { MetaSource, type Envelope, type MetaFacts } from './meta.js'
 
 /**
  * The process (API-001). The ONLY place the real world is wired in: config from the
@@ -24,6 +27,38 @@ const pool = new pg.Pool({
   keepAlive: true,
 })
 
+/**
+ * `meta`'s facts (`API-002`). The newest COMPLETED ingestion run and the newest bar.
+ *
+ * `status = 'COMPLETED'` is load-bearing, not defensive. `ingestion_runs` holds abandoned
+ * `RUNNING` rows from interrupted jobs — ids 9 and 10 on production are two of them — and
+ * taking `max(id)` would name a dataset version for a run that never finished, then key
+ * the whole cache by it.
+ */
+const metaSource = new MetaSource({
+  facts: async (): Promise<MetaFacts | null> => {
+    const { rows } = await pool.query<{ datasetVersion: string; newestBar: string | null }>(
+      `SELECT r.dataset_version AS "datasetVersion",
+              (SELECT to_char(max(date), 'YYYY-MM-DD') FROM price_bars) AS "newestBar"
+         FROM ingestion_runs r
+        WHERE r.status = 'COMPLETED'
+        ORDER BY r.finished_at DESC NULLS LAST, r.id DESC
+        LIMIT 1`)
+    const row = rows[0]
+    // No completed run, or a completed run over an empty table: either way the API
+    // cannot say which dataset it is serving, and inventing one would key every cached
+    // answer under a version that does not exist. `MetaSource` turns this into a 503.
+    if (row === undefined || row.newestBar === null) return null
+    return { datasetVersion: row.datasetVersion, newestBar: row.newestBar }
+  },
+  featureVersion: FEATURE_VERSION,
+  today: () => new Date().toISOString().slice(0, 10),
+  nowIso: () => new Date().toISOString(),
+})
+
+/** In-process, 5-minute TTL, keyed including the versions (`ARCHITECTURE.md §4`). */
+const cache = new Lru<Envelope<unknown>>()
+
 const app = buildServer({
   logger: { level: config.LOG_LEVEL },
   health: {
@@ -43,6 +78,11 @@ const app = buildServer({
       tokenPresent: Boolean(config.TIINGO_API_TOKEN),
     },
   },
+  // Data routes arrive with `API-003`, registered through `dataRoute(app, deps, …)` —
+  // which is what puts `meta` on the response and the versions in the cache key. A route
+  // registered any other way has neither.
+  routeDeps: { meta: metaSource, cache },
+  routes: () => { /* API-003 … API-006 */ },
 })
 
 app.log.info(redact(config), 'starting api')

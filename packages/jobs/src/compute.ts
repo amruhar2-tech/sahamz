@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import {
-  adjustSeries, computeFeatures, computeIndicators, computeOutcomes, HORIZONS,
+  adjustSeries, computeFeatures, computeIndicators, computeOutcomes, FEATURE_VERSION, HORIZONS,
   type AdjustedBar, type FeatureRow, type RawBar,
 } from '@sahamz/core'
 
@@ -13,7 +13,12 @@ import {
  * truth, and this way a derivation change reaches the indicators without a re-ingest.
  */
 
-export const FEATURE_VERSION = 'features-v1'
+/**
+ * Re-exported. The definition moved to `@sahamz/core` (`features.ts`) so the serving
+ * layer can name the feature set without depending on the ingestion stack; every
+ * existing importer keeps working through this line.
+ */
+export { FEATURE_VERSION }
 
 export interface ComputeResult {
   readonly ticker: string

@@ -17,12 +17,12 @@ at any time, and should rather than guess.
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
 | 5 Backtest | 10 | **9** | **G3 ✔** |
-| 6 API + UI | 14 | **1** | — |
+| 6 API + UI | 14 | **2** | — |
 | — Pivot | 2 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 3 | 0 | — |
-| **Total** | **76** | **44** | |
+| **Total** | **76** | **45** | |
 
 ---
 
@@ -1934,8 +1934,75 @@ the locked backend choice (`ADR-005`, `ARCHITECTURE.md §2`). **785 tests pass**
 > only place the real world is wired in, which is what lets a database outage and a stale
 > dataset be ordinary tests rather than staged conditions.
 
-**API-002** · Envelope, errors, LRU · `SONNET` · deps: API-001 · `BACKLOG`
+**API-002** · Envelope, errors, LRU · `SONNET` · deps: API-001 · `DONE` 2026-09-10
 ✔ `meta` on every success · cache key includes `datasetVersion` + `modelVersion`.
+
+**Added:** `packages/api/src/cache.ts` (`Lru`, `cacheKey`, `etagFor`) · `errors.ts`
+(`ApiError` and the `API.md §1` code table) · `meta.ts` (`Envelope`, `MetaSource`,
+`META_SCHEMA`) · `routes.ts` (`dataRoute`) · error and not-found handlers in `server.ts` ·
+`envelope.test.ts` (+31 tests). **816 tests pass**, up from 785. **No new dependency** —
+the LRU is ~40 lines over `Map`, which iterates in insertion order.
+
+> ✅ **`meta` IS NOT THE HANDLER'S JOB, which is what makes "on every success" true.** A
+> handler registered through `dataRoute` receives the request, returns **`data`**, and is
+> handed no `reply` — it cannot send anything. The envelope, `meta`, the cache key, the
+> `ETag`, the `Cache-Control` and the 304 belong to the helper, once, for every route. A
+> route that omits `meta` is not expressible, rather than being caught in review. The
+> schema declares all six fields `required` with `additionalProperties: false`, so the
+> wire-level half holds too.
+
+> ✅ **A CACHE KEY CANNOT BE BUILT WITHOUT THE VERSIONS.** `CacheKey` is a branded type and
+> `cacheKey()` is its only constructor; the LRU accepts nothing else, so a hand-written
+> string does not compile. The versions come from the same `meta` the response carries, so
+> what was cached and what the client is told it received cannot disagree. `ETag` is
+> derived from the key rather than assembled a second time.
+>
+> **The failure this prevents is an answer computed before a re-ingest, still being served
+> after one.** It is silent, it survives a deploy, and every number in it is individually
+> well formed. Both regressions were planted and each turned the suite red: dropping the
+> dataset version from the key (**3 failures**), and dropping `meta` from the envelope
+> (**7 failures**).
+
+> ⚠ **`INSUFFICIENT_EVIDENCE` CANNOT BE THROWN AS AN ERROR, and `ApiError` refuses it.**
+> `API.md §1` is explicit that it is HTTP **200**, returned in `data.evidence`, "never as
+> a bare 4xx". It is the product working — `METHODOLOGY.md §7` declining to claim
+> something — and a client that receives a 4xx renders an error state for an honest
+> answer. The code stays in the documented vocabulary; it is simply unreachable through
+> the error class.
+
+> ⚠ **An unexpected throw becomes `DATA_UNAVAILABLE`, never a message.** A query exception
+> can carry a table name, a parameter or a fragment of SQL, and this API is
+> unauthenticated. The original is logged with the request id. Pinned by a test that
+> throws `relation "predictions" does not exist` and asserts neither word reaches the
+> body.
+
+> ⚠ **`status = 'COMPLETED'` in the meta query is load-bearing, not defensive.**
+> `ingestion_runs` on production holds abandoned `RUNNING` rows from interrupted jobs —
+> **ids 9 and 10** — so `max(id)` would name a dataset version for a run that never
+> finished and then key the entire cache by it. Verified against production: the query
+> returns run 12, `rederive-2026-09-08`, which matches `predictions.dataset_version`
+> exactly.
+
+> ⚠ **`MetaSource` refuses rather than guesses.** No completed ingestion run, or a
+> completed run over an empty table, means the API cannot say which dataset it is serving.
+> There is no safe default — inventing a version makes the cache key wrong for everything
+> computed under it, and reporting the previous one attributes this dataset's numbers to a
+> different ingest. It raises `DATA_UNAVAILABLE` (`API.md §1`: "Never substitute a value").
+
+> ⚠ **`computedAt` survives a cache hit**, deliberately. It says when the answer was
+> computed; a warm response that stamped itself with `now` would claim to be freshly
+> computed every time it was served from memory. The whole envelope is cached, `meta`
+> included.
+
+> **`FEATURE_VERSION` moved from `packages/jobs` to `packages/core`.** The API has to name
+> the feature set in every response, and importing it from `jobs` pulled the whole
+> ingestion stack — providers, `pg`, the CLI — into a process budgeted at 180 MB
+> (`ARCHITECTURE.md §5`). It now sits beside `FEATURE_KEYS` and `FEATURE_WEIGHTS_V1`,
+> which is what `METHODOLOGY.md §12` says it versions. `jobs` re-exports it, so every
+> existing importer is untouched.
+
+> **`ARCHITECTURE.md §4`'s request flow still said "base rate (materialised view)".**
+> Superseded by `ADR-020` in `PROD-002` and missed then; corrected here.
 
 **API-003** · `/api/stocks` · `SONNET` · deps: API-002, PROB-003, **PROD-002** · `BACKLOG`
 ✔ One request renders the dashboard · `INSUFFICIENT` omits the probability entirely ·
