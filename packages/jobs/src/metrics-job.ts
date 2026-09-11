@@ -1,16 +1,17 @@
 import type pg from 'pg'
 import {
-  benchmarkScores, scorePredictions, END_ABOVE_CELLS, TOUCH_CELLS,
-  type BenchmarkInput, type Benchmarks, type CalibrationBin, type MetricSet,
-  type PredictionMetric,
+  benchmarkScores, deriveTradingDays, edgeInterval, scorePredictions, tradingDayIndex,
+  EDGE_CI_MIN_CLUSTERS, END_ABOVE_CELLS, TOUCH_CELLS,
+  type BenchmarkInput, type Benchmarks, type CalibrationBin, type EdgeIntervalReport,
+  type MetricSet, type PredictionMetric,
 } from '@sahamz/core'
 
 /**
  * Backtest metrics over a stored run (BACK-005).
  * docs/METHODOLOGY.md §10, docs/DATA_MODEL.md §6.
  *
- * WHAT THIS WRITES AND WHAT IT DOES NOT. `backtest_metrics` has columns for three
- * different tasks and this one fills exactly its own:
+ * WHAT THIS WRITES AND WHAT IT DOES NOT. `backtest_metrics` has columns for four
+ * different tasks and this job fills all of them:
  *
  *   - `accuracy`, `precision_up`, `recall_up`, `brier`, `ece`, `calibration_bins` — here.
  *   - `baseline_*` — `BACK-006`, computed from the SAME rows in the same pass, which is
@@ -21,25 +22,20 @@ import {
  *     2020–2021 is a model that learned one bull market." Same rows, same functions,
  *     different partition — so a per-era figure cannot disagree with the pooled one for
  *     any reason except the partition.
- *   - `edge_ci_low` / `edge_ci_high` — **deliberately `NULL`, and escalated.** See below.
+ *   - `edge_ci_low` / `edge_ci_high` — `BACK-010`, pre-registered. See below.
  *
- * ⚠ **`mean_edge` IS WRITTEN; ITS INTERVAL IS NOT, AND THAT IS A REFUSAL RATHER THAN AN
- * OMISSION.** The mean of the stored per-prediction edges needs no assumption and is
- * written. An interval around it needs one: how many INDEPENDENT observations does a
- * backtest contain? Prediction dates are five trading bars apart (`METHODOLOGY.md §9`)
- * while horizons run to sixty, so consecutive predictions share up to 55/60 of their
- * outcome window — and the nine cells of one date are computed from one analogue set.
- * Treating 423,657 rows as independent would produce an interval roughly an order of
- * magnitude too narrow: **the exact `n` versus `n_eff` error this project already caught
- * twice (`ADR-007`, `PROB-002`, `PROB-003`), one level up.**
- *
- * `ADR-007` fixes the rule for analogues — a new episode when the gap exceeds `H` — but
- * on a uniform 5-bar grid that rule yields ONE episode per ticker per horizon, and
- * whether that is the right unit for an evaluation set is a methodology decision, not an
- * implementer's. `AI_DEVELOPMENT.md §4.10` says stop and report. So the column stays
- * `NULL`, the reason is in `TASKS.md`, and **no interval is invented to fill it.** Note
- * that `METHODOLOGY.md §10`'s requirement that edge carry an interval is already met at
- * the prediction level (`PROB-004`); what is open is the interval around their mean.
+ * ⚠ **THE EDGE INTERVAL WAS `NULL` FOR A REASON, AND THE REASON STILL GOVERNS IT.** The
+ * mean of the stored per-prediction edges needs no assumption. An interval around it
+ * needs one: how many INDEPENDENT observations does a backtest contain? Prediction dates
+ * are five trading bars apart (`METHODOLOGY.md §9`) while horizons run to sixty, the nine
+ * cells of one date come from one analogue set, and the tickers co-move. Treating
+ * 423,657 rows as independent would produce an interval roughly an order of magnitude
+ * too narrow — **the `n` versus `n_eff` error this project already caught twice, one
+ * level up.** So `BACK-005` left the columns `NULL` and escalated; `ADR-020` settled the
+ * unit (the disjoint `H`-bar window within a ticker); and `BACK-010` computes it with a
+ * cluster bootstrap whose every constant and reading rule was committed before the first
+ * run (`packages/core/src/edgeinterval.ts`). Below `EDGE_CI_MIN_CLUSTERS` blocks the
+ * columns stay `NULL` — the gate `METHODOLOGY.md §7` applies to every other claim.
  */
 
 export type MetricsMode = 'dry-run' | 'store'
@@ -78,6 +74,8 @@ export interface MetricsRow {
   readonly metric: PredictionMetric | null
   readonly metrics: MetricSet
   readonly meanEdge: number
+  /** BACK-010. `interval` is what `edge_ci_low` / `edge_ci_high` hold. */
+  readonly edgeInterval: EdgeIntervalReport
   readonly benchmarks: Benchmarks
 }
 
@@ -127,6 +125,19 @@ const LOAD_SQL = `
    WHERE p.backtest_run_id = $1
    ORDER BY p.id`
 
+/**
+ * The time axis the edge interval blocks on (BACK-010): the union of the bar dates of the
+ * run's OWN tickers. Restricted to the run so that a ticker added later — an IDX listing
+ * on a different exchange calendar — cannot move this run's blocks; the union (quorum 1)
+ * rather than the quorum calendar so that every prediction date is on the axis by
+ * construction and none has to be dropped or rounded.
+ */
+const AXIS_SQL = `
+  SELECT s.ticker, array_agg(to_char(b.date,'YYYY-MM-DD') ORDER BY b.date) AS dates
+    FROM stocks s JOIN price_bars b ON b.stock_id = s.id
+   WHERE s.id IN (SELECT DISTINCT stock_id FROM predictions WHERE backtest_run_id = $1)
+   GROUP BY s.ticker ORDER BY s.ticker`
+
 /** Every cell of the surface, from the tables that define it. Not restated here. */
 const CELLS: readonly { horizon: number; target: number; metric: PredictionMetric }[] =
   [7, 14, 30, 60].flatMap((horizon) => [
@@ -141,6 +152,7 @@ export async function runMetrics(
 
   // The seed the run recorded, so the random benchmark is reproducible from the stored
   // configuration alone (`METHODOLOGY.md §9`; `BACK-001` put it in `config` for this).
+  // The edge bootstrap draws from the same seed, for the same reason.
   const { rows: [run] } = await pool.query<{ seed: number | null }>(
     `SELECT (config->>'seed')::int AS seed FROM backtest_runs WHERE id = $1`, [request.runId])
   if (!run) throw new Error(`runMetrics: no backtest run ${request.runId}`)
@@ -156,14 +168,18 @@ export async function runMetrics(
   }
   log(`  ${rows.length} scored predictions in run ${request.runId}`)
 
+  const { rows: axis } = await pool.query<{ ticker: string; dates: string[] }>(AXIS_SQL, [request.runId])
+  const dayOf = tradingDayIndex(deriveTradingDays(axis, 1))
+  log(`  edge interval: cluster bootstrap on a ${axis.length}-ticker time axis (BACK-010)`)
+
   // METHODOLOGY.md §11.4: "Calibration across all of them, not the best cell, is the
   // honest scoreboard." So the pooled row is computed first and reported first.
-  const overall = toRow(rows, null, null, null, seed)
+  const overall = toRow(rows, null, null, null, seed, dayOf)
   const cells = CELLS
     .map((cell) => {
       const subset = rows.filter((r) =>
         r.horizon === cell.horizon && r.target === cell.target && r.metric === cell.metric)
-      return subset.length === 0 ? null : toRow(subset, cell.horizon, cell.target, cell.metric, seed)
+      return subset.length === 0 ? null : toRow(subset, cell.horizon, cell.target, cell.metric, seed, dayOf)
     })
     .filter((row): row is MetricsRow => row !== null)
 
@@ -181,14 +197,22 @@ export async function runMetrics(
     }
     return [...groups.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([key, subset]) => ({ ...toRow(subset, null, null, null, seed), scope, scopeKey: key }))
+      .map(([key, subset]) => ({ ...toRow(subset, null, null, null, seed, dayOf), scope, scopeKey: key }))
   }
   const byTicker = partition('ticker', (r) => r.ticker)
   const byEra = partition('era', (r) => eraOf(r.predictionDate))
 
   let rowsWritten = 0
   if (request.mode === 'store') {
-    rowsWritten = await writeMetrics(pool, request.runId, [overall, ...cells, ...byTicker, ...byEra])
+    const all = [overall, ...cells, ...byTicker, ...byEra]
+    // BACK-010, rule R2: an interval narrower than the naive one, or one excluding its
+    // own point estimate, is a defect until explained — and a defect is not stored.
+    const anomalies = edgeAnomalies(all)
+    if (anomalies.length > 0) {
+      throw new Error(`runMetrics: refusing to store — ${anomalies.length} edge interval(s) ` +
+        `fail BACK-010 rule R2: ${anomalies.map(labelOf).join(', ')}`)
+    }
+    rowsWritten = await writeMetrics(pool, request.runId, all)
   }
   return {
     runId: request.runId, mode: request.mode, scored: rows.length, rowsWritten,
@@ -198,16 +222,26 @@ export async function runMetrics(
 
 function toRow(
   rows: readonly ScoredRow[], horizon: number | null, target: number | null,
-  metric: PredictionMetric | null, seed: number,
+  metric: PredictionMetric | null, seed: number, dayOf: (date: string) => number,
 ): MetricsRow {
   return {
     scope: 'overall', scopeKey: null, horizon, target, metric,
     metrics: scorePredictions(rows),
     meanEdge: rows.reduce((total, r) => total + r.edge, 0) / rows.length,
+    // The SAME rows again, so the interval is around exactly the mean stored beside it.
+    edgeInterval: edgeInterval(rows.map((r) => ({
+      edge: r.edge, horizon: r.horizon, ticker: r.ticker, dayIndex: dayOf(r.predictionDate),
+    })), seed),
     // The SAME array. Not a re-query and not a re-filter, so every benchmark scores the
     // identical prediction dates by construction (BACK-006's acceptance).
     benchmarks: benchmarkScores(rows, seed),
   }
+}
+
+/** BACK-010 rule R2's two failures, over every row that published an interval. */
+export function edgeAnomalies(rows: readonly MetricsRow[]): MetricsRow[] {
+  return rows.filter(({ edgeInterval: e }) => e.interval !== null
+    && ((e.widthRatio !== null && e.widthRatio < 1) || e.containsMean === false))
 }
 
 /**
@@ -237,13 +271,15 @@ async function writeMetrics(
       const result = await client.query(
         `INSERT INTO backtest_metrics (
            run_id, scope, scope_key, horizon, target, metric, n,
-           accuracy, precision_up, recall_up, brier, ece, mean_edge,
+           accuracy, precision_up, recall_up, brier, ece, mean_edge, edge_ci_low, edge_ci_high,
            baseline_base_rate, baseline_always_up, baseline_random, baseline_buy_hold,
            calibration_bins)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb)`,
         [runId, row.scope, row.scopeKey, row.horizon, row.target, row.metric, row.metrics.n,
           row.metrics.accuracy, row.metrics.precisionPositive, row.metrics.recallPositive,
           row.metrics.brier, row.metrics.ece, row.meanEdge,
+          // NULL below the gate: no interval is published on fewer than ten blocks.
+          row.edgeInterval.interval?.low ?? null, row.edgeInterval.interval?.high ?? null,
           row.benchmarks.baseRate, row.benchmarks.alwaysReached,
           row.benchmarks.random, row.benchmarks.buyHold,
           // The documented shape is [{bin,pred,obs,n}] (DATA_MODEL.md §6). Empty bins are
@@ -264,6 +300,15 @@ async function writeMetrics(
 const pct = (v: number | null): string => v === null ? '   -  ' : `${(v * 100).toFixed(1)}%`.padStart(6)
 const num = (v: number): string => v.toFixed(4).padStart(8)
 const targetLabel = (t: number): string => `${t > 0 ? '+' : ''}${(t * 100).toFixed(0)}%`
+const pp = (v: number): string => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}`
+const ci = (i: { readonly low: number; readonly high: number }): string => `[${pp(i.low)}, ${pp(i.high)}]pp`
+
+function labelOf(row: MetricsRow): string {
+  if (row.horizon !== null) {
+    return `H=${row.horizon} ${row.metric === 'touch' ? 'touch' : 'end_above'} ${targetLabel(row.target!)}`
+  }
+  return row.scopeKey ?? 'overall'
+}
 
 /**
  * The benchmark block. **The base rate is the stated bar and is printed first**; the
@@ -313,6 +358,76 @@ function formatCurve(bins: readonly CalibrationBin[]): string[] {
   return lines
 }
 
+/** The pooled edge line: the interval, or the reason there is none, and never a bare mean. */
+function formatEdgeHeadline(meanEdge: number, e: EdgeIntervalReport): string[] {
+  if (e.interval === null) {
+    return [`    mean edge ${pp(meanEdge)}pp   · no interval — ${e.clusters} blocks of ${e.blockLength}` +
+      ` trading days, fewer than ${EDGE_CI_MIN_CLUSTERS} (METHODOLOGY.md §7)`]
+  }
+  return [
+    `    mean edge ${pp(meanEdge)}pp   95% CI ${ci(e.interval)}` +
+    ` — cluster bootstrap over ${e.clusters} blocks of ${e.blockLength} trading days (ADR-020, BACK-010)`,
+    `      naive on N = ${e.n}: ${ci(e.naive)} — the honest interval is ` +
+    `${e.widthRatio === null ? '-' : e.widthRatio.toFixed(1)}× wider`,
+  ]
+}
+
+/**
+ * BACK-010's table, published whatever it says. The reading rules are
+ * `packages/core/src/edgeinterval.ts`'s R1–R6 and are printed with the numbers, because an
+ * interval excluding zero will otherwise be read as the thing it is not.
+ */
+function formatEdgeIntervals(summary: MetricsSummary): string[] {
+  const all = [summary.overall, ...summary.cells, ...summary.byTicker, ...summary.byEra]
+  const partitions = all.slice(1)
+  const published = partitions.filter((r) => r.edgeInterval.interval !== null)
+  const excluding = published.filter((r) => r.edgeInterval.containsZero === false)
+  const anomalies = edgeAnomalies(all)
+  const o = summary.overall.edgeInterval
+  const flag = (v: boolean | null): string => v === null ? '  -' : v ? 'YES' : ' no'
+
+  const lines = [
+    '  EDGE INTERVAL — BACK-010, pre-registered before the run, published whatever it says',
+    `    unit: disjoint L-trading-day blocks shared across tickers (ADR-020); L = the longest horizon in the row`,
+    `    ${published.length} of ${partitions.length} partitions publish an interval; ` +
+    `${excluding.length} of those exclude zero — about ${(published.length * 0.05).toFixed(1)} would by chance (R5)`,
+    '    ⚠ excluding zero means the conditional figure sits systematically off the base rate. It is NOT',
+    '      information — skill is that statistic (§10), and nothing here reopens ADR-018 (R4).',
+  ]
+  if (o.sensitivityRatio !== null) {
+    lines.push(
+      `    dependence beyond the block (R3): SE(${o.sensitivity[o.sensitivity.length - 1]!.blockLength})` +
+      ` / SE(${o.blockLength}) = ${o.sensitivityRatio.toFixed(2)} on the pooled row, noise ` +
+      `${o.sensitivityNoise!.toFixed(2)} — ${o.dependenceBeyondBlock
+        ? 'FIRES: the stored interval UNDERSTATES the uncertainty'
+        : 'quiet: the ADR-020 unit holds for edge'}`)
+  }
+  if (anomalies.length > 0) {
+    lines.push(`    ✖ R2 ANOMALY in ${anomalies.length} row(s): ${anomalies.map(labelOf).join(', ')} — not storable`)
+  }
+  lines.push(
+    '      partition                n    L     G   mean edge   95% CI               naive CI            ×naive  SE4L/SE  beyond  0 in CI',
+  )
+  for (const row of all) {
+    const e = row.edgeInterval
+    lines.push(
+      `      ${labelOf(row).padEnd(20)}${String(e.n).padStart(7)}${String(e.blockLength).padStart(5)}` +
+      `${String(e.clusters).padStart(6)}   ${pp(row.meanEdge).padStart(7)}pp  ` +
+      `${(e.interval === null ? 'no interval (gate)' : ci(e.interval)).padEnd(21)}${ci(e.naive).padEnd(20)}` +
+      `${(e.widthRatio === null ? '-' : e.widthRatio.toFixed(1)).padStart(6)}` +
+      `${(e.sensitivityRatio === null ? '-' : e.sensitivityRatio.toFixed(2)).padStart(9)}` +
+      `${flag(e.dependenceBeyondBlock).padStart(8)}${flag(e.containsZero).padStart(9)}`)
+  }
+  if (o.tickerIndependent.se !== null && o.se !== null) {
+    lines.push(
+      `    blocks resampled per ticker instead of together: SE ${(o.tickerIndependent.se * 100).toFixed(3)}pp` +
+      ` vs ${(o.se * 100).toFixed(3)}pp on the pooled row — co-movement (§11.3) is worth` +
+      ` ${(o.se / o.tickerIndependent.se).toFixed(2)}× in width`)
+  }
+  lines.push('')
+  return lines
+}
+
 export function formatMetrics(summary: MetricsSummary): string {
   const m = summary.overall.metrics
   const lines = [
@@ -322,8 +437,7 @@ export function formatMetrics(summary: MetricsSummary): string {
     // §11.4: calibration across all of them, not the best cell, is the honest scoreboard.
     '  OVERALL — every horizon, target and metric pooled (METHODOLOGY.md §11.4)',
     `    Brier ${num(m.brier)}   ECE ${num(m.ece)}   — the scoreboard (§10)`,
-    `    mean edge ${(summary.overall.meanEdge >= 0 ? '+' : '')}${(summary.overall.meanEdge * 100).toFixed(2)}pp` +
-    '   · interval NOT computed — see BACK-005 in TASKS.md',
+    ...formatEdgeHeadline(summary.overall.meanEdge, summary.overall.edgeInterval),
     `    realised ${pct(m.realisedFrequency)}   accuracy ${pct(m.accuracy)}` +
     `   precision ${pct(m.precisionPositive)}   recall ${pct(m.recallPositive)}`,
     // Accuracy is never printed without the number that makes it meaningless.
@@ -394,6 +508,8 @@ export function formatMetrics(summary: MetricsSummary): string {
     }
     lines.push('')
   }
+
+  lines.push(...formatEdgeIntervals(summary))
 
   lines.push('  BY CELL — Brier / ECE / mean edge, worst calibration last')
   const sorted = [...summary.cells].sort((a, b) => a.metrics.ece - b.metrics.ece)

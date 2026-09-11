@@ -1845,7 +1845,7 @@ fails · `n_eff` carries its unit (`disjoint_window` vs `episode`) through to th
 > predictions. The backtest is untouched and its base rate still comes from the same
 > function it always did.
 
-**BACK-010** · An interval for the mean edge · **`OPUS`** · deps: PROD-001 · `BACKLOG`
+**BACK-010** · An interval for the mean edge · **`OPUS`** · deps: PROD-001 · `IN_PROGRESS`
 Fill `backtest_metrics.edge_ci_low` / `edge_ci_high`, which are `NULL` because nothing was
 invented to fill them. Unit of independence settled by `ADR-020`: the disjoint `H`-bar
 window within a ticker.
@@ -1857,6 +1857,68 @@ and the ratio is reported · published whatever it says.
 > lands, `/performance` states the interval is not yet computed rather than printing a
 > number. **An interval that straddles zero is the expected result and is publishable**;
 > `METHODOLOGY.md §10` notes that skill, not edge, is the honest statistic here anyway.
+
+> **PRE-REGISTRATION — committed 2026-09-11 before any interval was computed on stored
+> predictions.** Code: `packages/core/src/edgeinterval.ts` (every constant and the rules),
+> `packages/jobs/src/metrics-job.ts` (wiring), `npm run metrics`. What was looked at
+> first, and only this: structural counts — 421,659 scored rows, seed `0`, a 11,713-day
+> axis, predictions per ticker. **No edge value, no edge statistic.**
+>
+> **Estimand.** The same mean `backtest_metrics.mean_edge` already stores, over the same
+> rows, for the same 64 partitions (1 pooled + 36 cells + 12 tickers + 15 eras). The point
+> estimate is not recomputed differently and does not move.
+>
+> **Unit — `ADR-020`'s, not re-decided.** Disjoint blocks of `L` trading days. Three
+> details the ADR did not address, fixed here: **(1)** the axis is the union of the run's
+> own tickers' bar dates, block = `⌊dayIndex / L⌋`, so blocks never re-cut and no
+> prediction date is dropped; **(2)** a row pooling horizons uses `L = max H` (60), since a
+> 60-bar window overlaps every shorter prediction inside it; **(3)** a block is shared
+> across tickers — each ticker's slice is still its own disjoint window, but they are
+> resampled together because `METHODOLOGY.md §11.3` documents that these names co-move.
+>
+> **Method.** Percentile cluster bootstrap of `Σ edge / Σ count`, **B = 10,000**,
+> nearest-rank bounds (replicates 250 and 9,749), `mulberry32` seeded from
+> `backtest_runs.config.seed`. **Gate:** fewer than **10** blocks → columns stay `NULL` —
+> `METHODOLOGY.md §7`'s threshold, reused, not invented. PLTR (≈5 blocks of 60) is expected
+> to fall under it.
+>
+> **Reported beside the interval, never stored in its place:** the naive interval on `N`
+> and the width ratio (the acceptance criterion); the bootstrap SE at `2L` and `4L`; the
+> ticker-independent variant.
+>
+> ⚠ **Why the `2L`/`4L` check is here, stated before the result.** `ADR-020` justified the
+> unit by outcome windows that stop sharing a bar after `H` bars. **An edge has no outcome
+> window** — `p̂ − base rate` is computed entirely from data before `t` — so its dependence
+> comes from how slowly the features move, which nothing bounds at `H`. This is most acute
+> at `H = 7`, where the block is barely longer than the 5-bar prediction step. `ADR-020`
+> names this exact measurement as what would change its answer. It is pre-registered so it
+> cannot be chosen after seeing which way it points.
+>
+> **THE READING RULES.**
+> - **R1** The stored interval is the bootstrap at `L`, the `ADR-020` unit. No diagnostic
+>   replaces it in this task.
+> - **R2** An interval narrower than the naive one, or excluding its own point estimate, is
+>   a defect until explained. **The job refuses to store** — enforced in code.
+> - **R3** Dependence beyond the block is declared when `SE(4L)/SE(L) − 1 > 2/√(2(G₄ₗ − 1))`
+>   — two standard errors of an SE estimated from `G₄ₗ` blocks, the noise yardstick of the
+>   coarser estimate, not a chosen threshold. If it fires on the pooled row, that is
+>   published as a finding that the stored interval **understates** the uncertainty, with the
+>   `4L` figure beside it. Amending `ADR-020` is then the owner's decision.
+> - **R4** An interval excluding zero means the conditional figure sits systematically off
+>   the base rate. **It is not evidence of information** — skill is that statistic (§10),
+>   and a first-moment offset can come from episode-weighting `p̂` against a day-weighted
+>   base rate alone. **No outcome of this task reopens `ADR-018`.**
+> - **R5** Of the 63 partition rows, the count excluding zero is reported against the ~5%
+>   a 95% interval excludes by chance. No single cell doing so is a finding (`§11.4`).
+> - **R6** One pass. Published whatever it says, in `TASKS.md` and an ADR. A constant
+>   changed after the result is the search `G3` exists to catch; `edgeinterval.test.ts`
+>   pins them.
+>
+> **What the tests prove on fixtures where the answer is known.** Rows identical within a
+> block of 10 give an interval ≈ √10 wider than naive, and resampling per day instead of
+> per block collapses it back to naive — the regression. Over 300 simulated datasets with a
+> true mean of 0 the clustered interval covers it > 88% of the time and the naive one
+> < 75%. R3 stays quiet when dependence ends at the block and fires when it runs 4× longer.
 
 ---
 

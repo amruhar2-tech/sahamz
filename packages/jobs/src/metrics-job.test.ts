@@ -92,3 +92,37 @@ describe('the report cannot quote a flattering figure alone', () => {
     expect(code).toContain('not comparable to the rows above')
   })
 })
+
+describe('the edge interval (BACK-010)', () => {
+  it('is computed from the same rows as the mean stored beside it', () => {
+    expect(code).toMatch(/meanEdge: rows\.reduce[\s\S]{0,300}edgeInterval: edgeInterval\(rows\.map/)
+  })
+
+  it('writes both columns, NULL below the gate rather than a number', () => {
+    expect(code).toContain('mean_edge, edge_ci_low, edge_ci_high')
+    expect(code).toContain('row.edgeInterval.interval?.low ?? null')
+    expect(code).toContain('row.edgeInterval.interval?.high ?? null')
+  })
+
+  it('refuses to store an interval that fails rule R2', () => {
+    expect(code).toMatch(/const anomalies = edgeAnomalies\(all\)[\s\S]{0,200}throw new Error/)
+    expect(code.indexOf('edgeAnomalies(all)')).toBeLessThan(code.indexOf('await writeMetrics('))
+  })
+
+  it('blocks on the run\'s own tickers, on a union axis that drops no prediction date', () => {
+    expect(code).toContain('WHERE s.id IN (SELECT DISTINCT stock_id FROM predictions WHERE backtest_run_id = $1)')
+    expect(code).toContain('deriveTradingDays(axis, 1)')
+  })
+
+  it('never prints a mean edge without its interval, the naive one, or the reason there is none', () => {
+    expect(code).not.toContain('interval NOT computed')
+    expect(code).toContain('the honest interval is')
+    expect(code).toContain('fewer than ${EDGE_CI_MIN_CLUSTERS} (METHODOLOGY.md §7)')
+  })
+
+  it('prints the reading rules with the numbers', () => {
+    expect(code).toContain('would by chance (R5)')
+    expect(code).toContain('nothing here reopens ADR-018 (R4)')
+    expect(code).toContain('the stored interval UNDERSTATES the uncertainty')
+  })
+})
