@@ -104,15 +104,23 @@ export function Shell({ meta }: ShellProps): React.JSX.Element {
  * navigation rather than from the new page. This is the single most common accessibility
  * defect in an SPA and `UX-006` measures it with axe-core.
  *
- * The first render is skipped: focusing `<main>` on load steals focus from the skip link
+ * The first load is skipped: focusing `<main>` on load steals focus from the skip link
  * before it can be used, which breaks the thing it exists for.
+ *
+ * IT COMPARES PATHS, NOT RENDERS (`UX-006`). The first version skipped "the first effect
+ * run" with a boolean, and React's StrictMode runs every effect twice on mount: the first
+ * run cleared the flag and the second focused `<main>`. So in development the first Tab
+ * skipped the skip link and the whole nav, and landed inside the page. Found by tabbing
+ * through the real app. Focus now moves only when the path actually differs from the one
+ * last seen, which is the same on the first run, the second run, and in production.
  */
 function RouteFocus(): null {
   const { pathname } = useLocation()
-  const first = useRef(true)
+  const seen = useRef(pathname)
 
   useEffect(() => {
-    if (first.current) { first.current = false; return }
+    if (seen.current === pathname) return
+    seen.current = pathname
     document.getElementById('main')?.focus()
   }, [pathname])
 

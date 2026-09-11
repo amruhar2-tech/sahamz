@@ -2,6 +2,7 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest'
 import { chromium, type Browser } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { PERFORMANCE } from '../test-fixtures/performance.js'
 import { METHODOLOGY } from '../test-fixtures/methodology.js'
@@ -559,6 +560,90 @@ describe('the phone layout is recomposed, not shrunk (UX-005)', () => {
     const { page } = await open('/', 'tbody tr', VIEWPORT)
     const display = await page.evaluate(() => getComputedStyle(document.querySelector('thead')!).display)
     expect(display).toBe('table-header-group')
+    await page.close()
+  }, 60_000)
+})
+
+/**
+ * UX-006: **axe-core reports zero violations in CI**, and the keyboard works —
+ * `DESIGN_SYSTEM.md §8`, `PRD.md §8`. Every page at a desktop and a phone width, against
+ * WCAG 2.2 A and AA. The first audit found two things: the methodology's contents links
+ * were 18px targets packed line on line (WCAG 2.5.8), and the first Tab skipped the skip
+ * link because a StrictMode double effect focused `<main>` on load.
+ */
+describe('accessibility: axe-core, keyboard, focus and motion (UX-006)', () => {
+  const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
+  const PAGES: readonly [string, string][] = [
+    ['/', 'tbody tr'], ['/stocks/NVDA', '#chart canvas'], ['/performance', '#finding'],
+    ['/methodology', '#batasan'], ['/data', '#penanda'],
+  ]
+  const CASES = PAGES.flatMap(([path, ready]) =>
+    [[1440, 900], [390, 844]].map(([width, height]) => [path, ready, width!, height!] as const))
+
+  const open = async (path: string, ready: string, viewport: { width: number; height: number }, reducedMotion?: 'reduce') => {
+    const page = await browser.newPage({ viewport, ...(reducedMotion === undefined ? {} : { reducedMotion }) })
+    await page.goto(performanceUrl.replace('/performance', path), { waitUntil: 'networkidle' })
+    await page.waitForSelector(ready)
+    return page
+  }
+
+  it.each(CASES)('%s at %ipx: zero WCAG 2.2 A/AA violations', async (path, ready, width, height) => {
+    const page = await open(path, ready, { width, height })
+    await page.addScriptTag({ path: axePath })
+    const violations = await page.evaluate(async () => {
+      type AxeResult = { violations: { id: string; nodes: { target: string[] }[] }[] }
+      const axe = (window as unknown as { axe: { run: (context: Document, options: unknown) => Promise<AxeResult> } }).axe
+      const result = await axe.run(document, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      })
+      return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+    })
+    expect(violations).toEqual([])
+    await page.close()
+  }, 60_000)
+
+  it('the first Tab reaches the skip link, and the skip link reaches the content', async () => {
+    const page = await open('/', 'tbody tr', VIEWPORT)
+    await page.keyboard.press('Tab')
+    const first = await page.evaluate(() => ({
+      href: document.activeElement?.getAttribute('href'),
+      width: document.activeElement?.getBoundingClientRect().width ?? 0,
+    }))
+    expect(first.href).toBe('#main')
+    expect(first.width).toBeGreaterThan(1)   // visible while focused
+    await page.keyboard.press('Enter')
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('main')
+    await page.close()
+  }, 60_000)
+
+  it('every element the keyboard reaches shows the --focus ring', async () => {
+    const page = await open('/', 'tbody tr', VIEWPORT)
+    const rings: { el: string; style: string; width: number; color: string }[] = []
+    for (let i = 0; i < 14; i++) {
+      await page.keyboard.press('Tab')
+      rings.push(await page.evaluate(() => {
+        const el = document.activeElement!
+        const cs = getComputedStyle(el)
+        return { el: `${el.tagName}:${(el.textContent ?? '').trim().slice(0, 15)}`, style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), color: cs.outlineColor }
+      }))
+    }
+    for (const ring of rings) {
+      expect(ring.style, ring.el).not.toBe('none')
+      expect(ring.width, ring.el).toBeGreaterThanOrEqual(2)
+      // The `--focus` token as the browser resolves it — in rgb, because the design guard
+      // bans a raw hex colour anywhere outside `tokens.css`, comments included.
+      expect(ring.color, ring.el).toBe('rgb(88, 166, 255)')
+    }
+    await page.close()
+  }, 60_000)
+
+  it('honours reduced motion: nothing on the page animates or transitions', async () => {
+    const page = await open('/', 'tbody tr', VIEWPORT, 'reduce')
+    const moving = await page.evaluate(() => [...document.querySelectorAll('*')].filter((el) => {
+      const cs = getComputedStyle(el)
+      return parseFloat(cs.animationDuration) > 0.00001 || parseFloat(cs.transitionDuration) > 0.00001
+    }).length)
+    expect(moving).toBe(0)
     await page.close()
   }, 60_000)
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { StrictMode } from 'react'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { render, screen } from '@testing-library/react'
@@ -103,6 +104,13 @@ describe('the chrome is chrome, not a landing page (DESIGN_SYSTEM.md §1)', () =
     expect(container.querySelector('nav[aria-label]')).not.toBeNull()
     expect(container.querySelector('main#main')).not.toBeNull()
     expect(container.querySelector('footer')).not.toBeNull()
+  })
+
+  it('does not move focus on first load, even under StrictMode (UX-006)', () => {
+    // StrictMode runs effects twice on mount. A "skip the first run" flag was cleared by
+    // the first run and the second focused <main>, so the first Tab bypassed the skip link.
+    render(<StrictMode><MemoryRouter initialEntries={['/']}><App /></MemoryRouter></StrictMode>)
+    expect(document.activeElement?.id).not.toBe('main')
   })
 
   it('puts a skip link first, and it is visible when focused', () => {

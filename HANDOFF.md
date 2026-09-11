@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1211 tests harus lulus)
+Verifikasi state: npm run check:all   (1225 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -948,8 +948,25 @@ never hand-write a loading or error block.
 pages are measured at 390×844 in `fold.test.ts`. **A new table needs `stack-md` and a
 `data-label` on each `<td>`**; `responsive.test.tsx` fails otherwise.
 
-**Next:** `UX-006` (accessibility, axe-core), the `G4` review, then Phase 8 (deploy).
-`PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+## ✅ **`UX-006` CLOSED 2026-09-11 — PHASE 7 IS COMPLETE**
+
+**1225 tests pass.** axe-core reports zero WCAG 2.2 A/AA violations on all five pages at both
+widths, and it runs in CI. The first Tab now reaches the skip link. It had been skipped
+because a StrictMode double effect focused `<main>` on load. Every Tab stop shows the
+`--focus` ring, and nothing animates under reduced motion.
+
+⚠ **`fold.test.ts` is now the browser suite for everything**: fold, phone layout, axe,
+keyboard. It runs Vite in development, so it runs under StrictMode. Keep it that way; that is
+how the focus bug was reproducible.
+
+**Next: the `G4` review.** Answer `DESIGN_SYSTEM.md §10` honestly. `plans/current-plan.md` adds
+one question: *can a reader tell in five seconds which number is the claim?* The review should
+also include:
+- a manual screen-reader check of the stacked phone tables;
+- a decision on whether dated figures in prose must be mono (`UX-001`).
+
+**Then Phase 8 (deploy)**, where `DEPLOY-001`, `002` and `004` are the owner's actions in
+Cloudflare. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

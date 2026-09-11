@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **7** | **G4** |
+| 7 UX | 8 | **8** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **69** | |
+| **Total** | **83** | **70** | |
 
 ---
 
@@ -3083,7 +3083,40 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 >
 > **Two regressions were planted, and each turned the suite red:** the watchlist table
 > unstacked, and the nav without its phone padding.
-**UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`
+**UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET` · `DONE` 2026-09-11
+
+> **Closed 2026-09-11.** The changes are `axe-core` 4.13.0 as a **dev dependency** (see
+> below), fixes in `shell/Shell.tsx` and `components/touch.ts`, and 14 new tests (1225 in
+> total). There is an accessibility suite in `fold.test.ts`, and a StrictMode test in
+> `shell.test.tsx`.
+>
+> ✅ **axe-core reports zero WCAG 2.2 A/AA violations** on all five pages, at 1440×900 and at
+> 390×844, and it runs in CI inside `npm run check:all`. The first audit, against the live API,
+> found exactly one: the methodology's contents links were 18px targets stacked line on line
+> (WCAG 2.5.8 wants 24px). They now get 4px of padding on a desktop.
+>
+> 🔴 **The first Tab skipped the skip link and the whole nav.** `RouteFocus` skipped "the
+> first effect run" with a boolean. React's StrictMode (`main.tsx`) runs every effect twice
+> on mount: the first run cleared the flag, and the second focused `<main>` on load. It now
+> moves focus only when the path differs from the last one seen, which is StrictMode-safe
+> and identical in production. Planting the old version back turned the suite red.
+>
+> ✅ **Keyboard and focus**, measured in Chromium: the first Tab reaches the skip link, which
+> is visible while focused. Enter moves focus to `<main>`. Every element among the first 14
+> Tab stops shows the 2px `--focus` ring. Sort controls are real buttons, and the technical
+> drawer is a native `<details>`.
+>
+> ✅ **Reduced motion:** the web sources contain no animation or transition at all. With
+> `prefers-reduced-motion: reduce`, the measured count of elements with a non-zero duration
+> is 0.
+>
+> **Why the new dependency:** axe-core is the standard engine behind the criterion's own
+> wording. It is dev-only, injected into the test browser, and never bundled. Writing WCAG
+> rules by hand would be a second, unverified accessibility checker.
+>
+> ⚠ **Carried from `UX-005` and not settled by axe:** stacked phone tables use `display:
+> block`, which some mobile screen readers announce as plain text rather than a table. axe
+> does not test that. A manual check with VoiceOver or TalkBack belongs in the `G4` review.
 
 **API-009** · `/api/predictions` returns the FULL history, paginated · `SONNET` · deps: API-006 · `DONE` 2026-09-11
 Decided by the owner 2026-09-11: "kalau bisa lengkap". Today the route returns the newest
