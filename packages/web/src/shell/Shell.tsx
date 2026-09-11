@@ -50,15 +50,22 @@ export function Shell({ meta }: ShellProps): React.JSX.Element {
         */}
         <div className="mx-auto flex max-w-full flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3">
           <span className="font-num text-md tracking-tight text-text-primary">sahamz</span>
-          <nav aria-label="Utama" className="flex gap-4">
+          {/*
+            A LIST, so it is announced as "four items" and, with CSS off, the four words do
+            not run together into one (`G4` #10).
+          */}
+          <nav aria-label="Utama">
+            <ul className="flex gap-4">
             {NAV_ROUTES.map((route) => (
+              <li key={route.path}>
               <NavLink
-                key={route.path}
                 to={route.path}
                 end={route.path === '/'}
                 className={({ isActive }) =>
                   // 44px tall and wide on a phone (`UX-005`), as before from 768px up.
-                  `border-b-2 px-2 py-3 text-sm md:px-0 md:pb-1 md:pt-0 ${
+                  // `block`: inside an `<li>` the link is no longer a flex item, and an inline
+                  // box does not count its vertical padding — it measured 40px, not 44.
+                  `block border-b-2 px-2 py-3 text-sm md:px-0 md:pb-1 md:pt-0 ${
                     isActive
                       ? 'border-accent text-text-primary'
                       : 'border-transparent text-text-secondary'
@@ -67,7 +74,9 @@ export function Shell({ meta }: ShellProps): React.JSX.Element {
               >
                 {route.label}
               </NavLink>
+              </li>
             ))}
+            </ul>
           </nav>
           {meta === undefined ? null : (
             <span className="ml-auto font-num text-xs text-text-muted">

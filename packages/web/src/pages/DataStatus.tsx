@@ -181,7 +181,7 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
         <h2 id="cakupan-h" className={H2}>Cakupan per saham · {count(tickers.length)}</h2>
         <p className={NOTE}>
           Hari bursa yang diharapkan adalah gabungan tanggal dari semua saham: bila saham lain
-          diperdagangkan dan saham ini tidak punya bar, itu hari yang hilang. Di bawah 99,5% saham
+          diperdagangkan dan saham ini tidak punya bar, itu hari yang hilang. Di bawah <span className="font-num">99,5%</span> saham
           ditandai tidak lengkap dan tidak dianalisis. Bar tidak pernah dikarang untuk menutup celah.
         </p>
         <div className="mt-2 overflow-x-auto">
@@ -233,8 +233,8 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
         <p className={NOTE}>
           Harga dari Tiingo dibandingkan dengan sumber independen pada setiap hari bursa dua
           tahun terakhir ditambah contoh hari lama yang tetap. Saham gagal bila harga
-          penutupannya berbeda terlalu sering — di data terbaru lebih dari 0,5% hari, di data
-          lama lebih dari 10%. Kegagalan diperiksa dulu sebelum mengubah status saham: selisih
+          penutupannya berbeda terlalu sering — di data terbaru lebih dari <span className="font-num">0,5%</span> hari, di data
+          lama lebih dari <span className="font-num">10%</span>. Kegagalan diperiksa dulu sebelum mengubah status saham: selisih
           yang sudah diselidiki dan diterima dengan alasan tercatat, misalnya perbedaan cara dua
           sumber menyesuaikan harga lama, membuat status tetap OK. Kegagalannya tetap
           ditampilkan di sini dan di samping nama saham.

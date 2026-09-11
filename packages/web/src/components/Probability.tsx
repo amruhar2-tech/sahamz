@@ -77,9 +77,13 @@ const UNIT_TOTAL: Record<NEffUnit, string> = {
 export function Probability(props: ProbabilityProps): React.JSX.Element {
   const { target, metric, horizonDays, sampleSize, effectiveSampleSize, nEffUnit, evidence } = props
   const heading = `${METRIC_LABEL[metric]} ${formatTarget(target)}`
-  const sample =
-    `${count(sampleSize)} ${UNIT_TOTAL[nEffUnit]} · ` +
-    `${count(effectiveSampleSize)} ${UNIT_LABEL[nEffUnit]}`
+  // Counts in the number font, their words in the UI font (`DESIGN_SYSTEM.md §3`, `G4`).
+  const sample = (
+    <>
+      <span className="font-num tabular-nums">{count(sampleSize)}</span> {UNIT_TOTAL[nEffUnit]} ·{' '}
+      <span className="font-num tabular-nums">{count(effectiveSampleSize)}</span> {UNIT_LABEL[nEffUnit]}
+    </>
+  )
 
   if (evidence === 'INSUFFICIENT') {
     // The suppressed branch is BUILT WITHOUT the number, not built with it and hidden.
@@ -99,10 +103,13 @@ export function Probability(props: ProbabilityProps): React.JSX.Element {
     <div className="font-ui">
       <p className="text-xs uppercase tracking-wide text-text-muted">{heading}</p>
       <p className="font-num text-lg tabular-nums text-text-primary">{percent(props.value)}</p>
-      <p className="text-sm text-text-secondary">dalam {count(horizonDays)} hari bursa</p>
+      <p className="text-sm text-text-secondary">
+        dalam <span className="font-num tabular-nums">{count(horizonDays)}</span> hari bursa
+      </p>
       <IntervalBand value={props.value} ci={props.ci} />
       <p className="text-xs text-text-muted">
-        Rentang 95%: {percent(props.ci.low)} – {percent(props.ci.high)}
+        Rentang <span className="font-num">95%</span>:{' '}
+        <span className="font-num tabular-nums">{percent(props.ci.low)} – {percent(props.ci.high)}</span>
       </p>
       <p className="text-xs text-text-muted">
         {sample} · <EvidenceBadge evidence={evidence} />

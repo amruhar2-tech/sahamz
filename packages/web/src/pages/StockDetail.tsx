@@ -5,6 +5,7 @@ import { ConditionalDisclosure, type MeasuredSkill } from '../components/Conditi
 import { PriceChart, type ChartBar } from '../components/PriceChart.js'
 import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
 import { TOUCH_BLOCK } from '../components/touch.js'
+import { Prose } from '../components/Prose.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { count, percent, price, signedPercent } from '../format.js'
 
@@ -184,10 +185,11 @@ export function StockDetail(
         <p className="mt-1 flex items-baseline gap-3">
           <span className="font-num text-xl tabular-nums text-text-primary">
             {header.quote === undefined ? '—' : price(header.quote.price)}
-          </span>
+          </span>{' '}
+          {/* Spaces between the three, so with CSS off they do not run together (`G4` #10). */}
           {header.quote === undefined ? null : (
             <Delta value={header.quote.changePercent} label={`Perubahan ${header.ticker}`} />
-          )}
+          )}{' '}
           <span className="font-num text-xs text-text-muted">{header.currency}</span>
         </p>
         {/*
@@ -238,7 +240,7 @@ export function StockDetail(
               <p className="font-num text-md tabular-nums text-text-primary">
                 {(bucket.probability * 100).toFixed(1).replace('.', ',')}%
               </p>
-              <p className="text-xs text-text-secondary">{BUCKET_LABEL[bucket.key] ?? bucket.key}</p>
+              <p className="text-xs text-text-secondary"><Prose>{BUCKET_LABEL[bucket.key] ?? bucket.key}</Prose></p>
               <p className="font-num text-xs text-text-muted">{count(bucket.count)} jendela</p>
             </li>
           ))}
@@ -260,11 +262,13 @@ export function StockDetail(
         <div className="mt-2 flex flex-wrap gap-8">
           {analysis.conditional === undefined ? (
             <p className="text-xs text-text-muted">
-              Angka kondisional ditahan: buktinya di bawah ambang (METHODOLOGY.md §7).
+              <Prose>Angka kondisional ditahan: buktinya di bawah ambang (METHODOLOGY.md §7).</Prose>
             </p>
           ) : (
             <ConditionalDisclosure
               probability={analysis.conditional.probability}
+              // The cell the analysis was asked about; `API.md §4`'s metric default is touch.
+              target={target} metric="touch" horizonDays={horizonDays}
               edge={analysis.conditional.edge}
               measuredSkill={analysis.conditional.measuredSkill}
             />

@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1225 tests harus lulus)
+Verifikasi state: npm run check:all   (1238 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -959,14 +959,31 @@ because a StrictMode double effect focused `<main>` on load. Every Tab stop show
 keyboard. It runs Vite in development, so it runs under StrictMode. Keep it that way; that is
 how the focus bug was reproducible.
 
-**Next: the `G4` review.** Answer `DESIGN_SYSTEM.md §10` honestly. `plans/current-plan.md` adds
-one question: *can a reader tell in five seconds which number is the claim?* The review should
-also include:
-- a manual screen-reader check of the stacked phone tables;
-- a decision on whether dated figures in prose must be mono (`UX-001`).
+## ✅ **`G4` REVIEWED 2026-09-11 — passed on everything measurable**
 
-**Then Phase 8 (deploy)**, where `DEPLOY-001`, `002` and `004` are the owner's actions in
-Cloudflare. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+**1238 tests pass.** The twelve `DESIGN_SYSTEM.md §10` answers and their evidence are under
+the gate in `TASKS.md`. The review found three real defects, all fixed:
+- data values in the UI font (#4), now handled by `components/Prose.tsx`;
+- a conditional figure without its own horizon (#7);
+- a nav that ran together with CSS off (#10).
+
+Every measurable question is now a test in `fold.test.ts`.
+
+⚠ **Two checks are open, and only a person can close them:** the five-second beginner test
+(`PRD.md §8`) and a phone screen reader on the stacked tables. They are written as plain
+instructions under the gate. Neither blocks deploying a personal dashboard.
+
+⚠ **`components/Prose.tsx` is the rule for numbers in sentences.** Wrap prose in `<Prose>`, or
+call `monoDigits()` on it, rather than hand-wrapping each figure. Test `#4` fails on a data
+value in the UI font.
+
+⚠ **The SSH tunnel dropped silently during this session** (no `ssh` process, API 503). Probe
+before any live check.
+
+**Next: Phase 8 (deploy).** `DEPLOY-001`, `002` and `004` are the owner's actions in
+Cloudflare. Guide them step by step in plain Indonesian; the owner is not a programmer.
+`DEPLOY-003`, `005`, `006` and `007` are ours, on the shared host vps5. Read `DEPLOYMENT.md`
+and the vps5 warnings above first. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

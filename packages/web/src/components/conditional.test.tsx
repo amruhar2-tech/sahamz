@@ -13,6 +13,7 @@ import { ConditionalDisclosure, type ConditionalDisclosureProps } from './Condit
 
 const NVDA: ConditionalDisclosureProps = {
   probability: { value: 0.6874281609195404, sampleSize: 250, effectiveSampleSize: 28 },
+  target: 0.05, metric: 'touch', horizonDays: 30,
   edge: { value: -0.09568184219669518, vsBaseRate: 0.7831100031162356 },
   measuredSkill: { brierSkillScore: -0.04234404373539613, n: 11227, verdict: 'no_skill' },
 }
@@ -115,5 +116,14 @@ describe('the block is quieter than the headline (DESIGN_SYSTEM.md §5)', () => 
 
   it('labels itself as conditional, so it cannot be read as the answer', () => {
     expect(text().toLowerCase()).toContain('jika dikondisikan')
+  })
+
+  it('names its own target and horizon — a probability never appears without them (G4)', () => {
+    // `PRD.md §6` rule 1. The first version leaned on the answer above it for these.
+    const out = text().toLowerCase()
+    expect(out).toContain('pernah menyentuh +5%')
+    expect(out).toContain('30 hari bursa')
+    expect(text({ ...NVDA, metric: 'end_above', target: -0.1, horizonDays: 60 }).toLowerCase())
+      .toContain('pernah ditutup di −10% dalam 60 hari bursa')
   })
 })

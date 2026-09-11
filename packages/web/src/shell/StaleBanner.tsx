@@ -30,7 +30,7 @@ export function StaleBanner({ stale, dataAsOf }: StaleBannerProps): React.JSX.El
       role="status"
       className="border-b border-warning bg-surface-raised px-4 py-2 text-sm text-warning"
     >
-      Data terakhir {dataAsOf}. Belum ada bar baru sejak itu — angka di bawah benar untuk
+      Data terakhir <span className="font-num">{dataAsOf}</span>. Belum ada bar baru sejak itu — angka di bawah benar untuk
       tanggal tersebut, bukan untuk hari ini.
     </div>
   )

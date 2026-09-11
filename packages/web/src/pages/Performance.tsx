@@ -197,7 +197,7 @@ export function Performance({ data }: PerformanceProps): React.JSX.Element {
                 ? 'Rentang tidak dihitung: kurang dari sepuluh blok waktu.'
                 : (
                   <>
-                    rentang 95%{' '}
+                    rentang <span className="font-num">95%</span>{' '}
                     <span className="font-num tabular-nums">
                       {signedPoints(overall.edgeCi.low)} hingga {signedPoints(overall.edgeCi.high)} poin
                     </span>{' '}
@@ -275,7 +275,8 @@ export function Performance({ data }: PerformanceProps): React.JSX.Element {
         </h2>
         <p className="mt-1 max-w-prose text-xs text-text-secondary">
           ECE gabungan <span className="font-num tabular-nums">{decimal(overall.ece, 4)}</span> lebih
-          rendah daripada {count(pooledEceBeats)} dari {count(data.cells.length)} sel. Menggabungkan
+          rendah daripada <span className="font-num tabular-nums">{count(pooledEceBeats)}</span> dari{' '}
+          <span className="font-num tabular-nums">{count(data.cells.length)}</span> sel. Menggabungkan
           sel yang angka dasarnya berbeda membuat kalibrasi tampak lebih rapi daripada di sel mana
           pun, jadi angka gabungan tidak dikutip sendirian.
         </p>
@@ -373,7 +374,7 @@ function PartitionTable(
               <td data-label={`Rentang 95% selisih — ${LOWER_BOUND}`} className={`${TD_NUM} text-text-secondary`}>
                 {row.edgeCi === undefined
                   // Absent, not zero and not a dash standing in for a number (`API.md §7`).
-                  ? <span className="font-ui text-xs text-text-muted">tidak dihitung: kurang dari 10 blok</span>
+                  ? <span className="font-ui text-xs text-text-muted">tidak dihitung: kurang dari <span className="font-num">10</span> blok</span>
                   : `${signedPoints(row.edgeCi.low)} hingga ${signedPoints(row.edgeCi.high)}`}
               </td>
               <td data-label="Brier" className={`${TD_NUM} text-text-secondary`}>{decimal(row.brier, 4)}</td>

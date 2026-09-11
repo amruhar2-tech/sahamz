@@ -12,8 +12,9 @@ than shipped anyway. [ADR-018](docs/DECISIONS.md).*
 
 Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
 
-**Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
-G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
+**Status: Phases 0–7 complete — the API and all five pages are built.** G1, G2 and G3
+passed, G3 with a pivot ([ADR-018](docs/DECISIONS.md)). G4 was reviewed 2026-09-11 and passed
+on everything measurable, with two human checks open. Phase 8, putting it online, is next.
 70 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
@@ -42,8 +43,9 @@ direction score is retired rather than rebuilt ([ADR-019](docs/DECISIONS.md)), a
 base rate now has one definition and a publishable interval
 ([ADR-020](docs/DECISIONS.md)). **`PROD-002` closed the same day**: the base rate now
 carries `n_eff = ⌊N/H⌋` and a Wilson interval, verified against the stored predictions at
-**0 mismatches**. There is **no API and no UI yet** — all of Phase 6 is `BACKLOG`, and all
-of it is now unblocked.
+**0 mismatches**. *(Since then: Phase 6 built the API and the pages, and Phase 7 finished them —
+methodology, data status, every loading and error state, the phone layout, and an
+accessibility pass with zero axe-core violations.)*
 
 Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
 (1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo, and
@@ -123,7 +125,7 @@ tunnel included.
 
 ```bash
 npm install
-npm run check:all                                    # typecheck, lint, 3 guards, 1225 tests
+npm run check:all                                    # typecheck, lint, 3 guards, 1238 tests
 ssh -f -N -L 5433:127.0.0.1:5433 vps5                # nothing below works without this
 npm run analogues -- --ticker=NVDA --date=2026-09-04 # analogues + outcome frequency
 npm run levels                                       # historical levels, all OK tickers

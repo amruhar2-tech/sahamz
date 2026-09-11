@@ -1,4 +1,4 @@
-import { count, percent, points, signedPercent } from '../format.js'
+import { count, percent, points, signedPercent, target as formatTarget } from '../format.js'
 
 /**
  * `<ConditionalDisclosure>` — the demoted engine (`UI-005`). `DESIGN_SYSTEM.md §5`,
@@ -14,6 +14,11 @@ import { count, percent, points, signedPercent } from '../format.js'
  * other way: it is now the conditional engine being measured against what ships, and this
  * is where that measurement is shown.
  *
+ * IT NAMES ITS OWN TARGET AND HORIZON (`G4`). `PRD.md §6` rule 1: a probability never
+ * appears without its horizon. The first version leaned on the answer above it to say "touch
+ * +5% within 30 days", which a reader scrolling to this block does not see. `target`,
+ * `metric` and `horizonDays` are required props, so the block cannot be rendered without them.
+ *
  * `<Delta>` IS NOT USED FOR THE EDGE, and this is the one place in the product a signed
  * number does not go through it. `<Delta>` owns `--up` / `--down` because they mean *the
  * price moved that way*. A negative edge is not a price falling — it means this
@@ -21,7 +26,7 @@ import { count, percent, points, signedPercent } from '../format.js'
  * the stock. The edge renders in `--text-secondary` with an explicit sign.
  *
  * SKILL RENDERS BESIDE EDGE, NEVER EDGE ALONE (`METHODOLOGY.md §10`). Edge is a first
- * moment and skill is a second: they disagree in sign on 9 of 15 eras, and skill is the
+ * moment and skill a second: they disagree in sign on 9 of 15 eras, and skill is the
  * honest one. The engine deviates from the base rate in both directions, averaging to
  * nearly nothing, while the deviations carry no information about the outcome — so an
  * edge of about zero shown alone reads as "no effect" when the measured answer is worse
@@ -45,18 +50,27 @@ export interface ConditionalDisclosureProps {
     readonly sampleSize: number
     readonly effectiveSampleSize: number
   }
+  /** The cell the figure is about — required, see the header. */
+  readonly target: number
+  readonly metric: 'touch' | 'end_above'
+  readonly horizonDays: number
   readonly edge: { readonly value: number; readonly vsBaseRate: number }
   /** Absent when the backtest has no row for this cell. Never invented (`PRD.md` rule 1). */
   readonly measuredSkill?: MeasuredSkill | undefined
 }
 
+/** Past tense, as `<Probability>` says it. */
+const METRIC_LABEL = { touch: 'pernah menyentuh', end_above: 'pernah ditutup di' } as const
+
 export function ConditionalDisclosure(
-  { probability, edge, measuredSkill }: ConditionalDisclosureProps,
+  { probability, target, metric, horizonDays, edge, measuredSkill }: ConditionalDisclosureProps,
 ): React.JSX.Element {
   return (
     <div className="font-ui">
       <p className="text-xs uppercase tracking-wide text-text-muted">
-        Jika dikondisikan pada hari ini
+        Jika dikondisikan pada hari ini · {METRIC_LABEL[metric]}{' '}
+        <span className="font-num">{formatTarget(target)}</span> dalam{' '}
+        <span className="font-num">{count(horizonDays)}</span> hari bursa
       </p>
 
       {/* --text-base, not --text-lg: quieter than the answer above it. */}
@@ -74,7 +88,8 @@ export function ConditionalDisclosure(
       </p>
 
       <p className="text-xs text-text-muted">
-        {count(probability.sampleSize)} hari serupa · {count(probability.effectiveSampleSize)} episode
+        <span className="font-num tabular-nums">{count(probability.sampleSize)}</span> hari serupa ·{' '}
+        <span className="font-num tabular-nums">{count(probability.effectiveSampleSize)}</span> episode
       </p>
 
       {measuredSkill === undefined ? (
@@ -93,7 +108,7 @@ export function ConditionalDisclosure(
             `-14,3 poin`. Printing skill as "poin" would invite reading it as a
             fourteen-versus-five comparison of the same thing.
           */}
-          Diuji pada {count(measuredSkill.n)} prediksi: skor{' '}
+          Diuji pada <span className="font-num tabular-nums">{count(measuredSkill.n)}</span> prediksi: skor{' '}
           <span className="font-num tabular-nums">
             {signedPercent(measuredSkill.brierSkillScore, 1)}
           </span>{' '}

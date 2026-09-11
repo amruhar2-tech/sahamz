@@ -19,7 +19,7 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **8** | **G4** |
+| 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
 | **Total** | **83** | **70** | |
@@ -3217,6 +3217,60 @@ DESCRIBES and never instructs (`ADR-011`), and it does not suppress the base rat
 
 > **G4 review** — answer `DESIGN_SYSTEM.md §10` honestly. If #1 reads "AI product
 > launch", redesign before shipping.
+
+### G4 — reviewed 2026-09-11: passed on everything measurable, two human checks open
+
+All five pages were reviewed against production data at 1440×900 and 390×844. Every question
+that can be measured now has a test in `fold.test.ts` (Chromium). **1238 tests pass.**
+
+| # | Question | Answer | Evidence |
+|---|---|---|---|
+| 1 | Trading terminal or AI launch? | **Terminal.** Dense tables, one type scale, no hero, no marketing copy. | Screenshots of all five pages; the shell bans are grepped (`shell.test.tsx`) |
+| 2 | A card wrapper around a single number? | **No.** Sections are separated by 1px borders, never boxed. | Review |
+| 3 | More than four semantic hues on screen? | **No.** At most four, on the watchlist: up, down, warning, accent. | Test `#3`, every page |
+| 4 | Every number monospaced and tabular? | **Now yes. The review found it was not**, see below. Uppercase labels are exempt (`§3` label typography). Identifiers such as `ADR-016` are not numbers. | Test `#4`, every page |
+| 5 | Anything purely decorative? | **No.** The interval band carries the interval's width, and the chart answers "how did the price move". | Review |
+| 6 | Information carried by colour alone? | **No.** Deltas carry a sign and a glyph. Badges and warnings carry words. | `components.test.tsx`, the reconciliation badge |
+| 7 | Every probability with its horizon and n_eff? | **Now yes. The conditional block was missing its own**, see below. | Test `#7`, `conditional.test.tsx` |
+| 8 | Beginner states the headline in 5 s? | **Not measurable by a test.** It is open for the owner, below. The layout supports it: one large number, its sentence, its interval. | Screenshot |
+| 9 | Raw analogue dates in two clicks? | **Yes.** Watchlist row, then the stock page, where the episodes are listed openly. | `detail-sections.test.tsx` |
+| 10 | Does it make sense with CSS disabled? | **Now yes. The nav ran together**, see below. It reads: identity, answer, distribution, honesty, in order. | Test `#10`, a screenshot with CSS removed |
+| 11 | Which number is the claim, in 5 s? | **The base rate.** 78,3% is the only large figure. The conditional 68,7% is smaller, below it, under *"Baris kejujuran"*, and labelled *"Jika dikondisikan"*. | Screenshot; `conditional.test.tsx` checks the sizes |
+| 12 | Every label in the past tense? | **Yes.** *"Pernah menyentuh"*, *"Pernah ditutup di"*, *"Ditutup +5% atau lebih"*. | `methodology.test.tsx`, `performance.test.tsx` |
+
+**What the review found and fixed:**
+- 🔴 **#4: data values were printed in the UI font.** This covered the date in the staleness
+  banner, the interval bounds and counts in the answer block, the counts in the conditional
+  block, and the figures in the performance, data and methodology prose.
+  - A new `components/Prose.tsx` puts every number in a sentence into the number font, so the
+    rule no longer depends on wrapping each one by hand.
+  - It leaves identifiers alone.
+  - The methodology uses it throughout, which settles `UX-001`'s open question: dated figures
+    in prose are mono too.
+- 🔴 **#7: the conditional block did not name its own horizon or target.** It leaned on the
+  answer above it, which a reader scrolling to it does not see. It now reads *"Jika
+  dikondisikan pada hari ini · pernah menyentuh +5% dalam 30 hari bursa"*. The target, metric
+  and horizon are required props, so it cannot render without them (`PRD.md §6` rule 1).
+- ⚠ **#10: with CSS off, the nav read "WatchlistPerformaMetodologiData"**, and the price line
+  read "+0,84%USD". The nav is now a list, which is also announced as four items, and the price
+  line has real spaces.
+
+**Two regressions from these fixes were caught by `UX-005`'s and `UX-006`'s own tests before
+landing.** Inside an `<li>`, the nav links shrank to 40px on a phone. And the mono digits
+widened a methodology table until it scrolled, which made it a scroll region a keyboard could
+not reach. Both are fixed: the links are `block`, and the region is focusable and labelled.
+
+**Open, and only a person can close them:**
+1. **The five-second test** (`PRD.md §8`). Show `/stocks/NVDA` to someone who does not know what
+   RSI is, for five seconds, and ask what the page says. Pass: something like "it has reached +5%
+   within 30 trading days about 78% of the time". Fail: they quote 68,7%, or say "it will go up".
+2. **A phone screen reader** on the watchlist and the stock page: VoiceOver on iPhone or
+   TalkBack on Android. `UX-005`'s stacked tables use `display: block`, which some mobile
+   screen readers read as plain text, and axe cannot test that. Pass: each value is read with
+   its label.
+
+Neither blocks deployment of a personal dashboard. Both should be done before the site is
+shown to anyone else.
 
 ---
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { count, decimal, percent, signedPercent, target as targetOf } from '../format.js'
 import { TOUCH_BLOCK } from '../components/touch.js'
+import { monoDigits } from '../components/Prose.js'
 
 /**
  * `/methodology` (`UX-001`). `PRD.md §5.3`, `METHODOLOGY.md`.
@@ -148,7 +149,7 @@ export function Methodology({ data, finding, findingError }: MethodologyProps): 
         <p className="text-xs uppercase tracking-wide text-text-muted">Daftar isi</p>
         <ol className="mt-1 text-sm">
           {METHODOLOGY_SECTIONS.map((s) => (
-            <li key={s.id}><a href={`#${s.id}`} className={`${TOUCH_BLOCK} text-text-secondary underline`}>{s.title}</a></li>
+            <li key={s.id}><a href={`#${s.id}`} className={`${TOUCH_BLOCK} text-text-secondary underline`}>{monoDigits(s.title)}</a></li>
           ))}
         </ol>
       </nav>
@@ -531,8 +532,9 @@ function Section({ id, children }: { id: string; children: React.ReactNode }): R
   const title = METHODOLOGY_SECTIONS.find((s) => s.id === id)?.title ?? id
   return (
     <section id={id} aria-labelledby={`${id}-h`} className="mt-8 border-t border-border pt-4">
-      <h2 id={`${id}-h`} className={H2}>{title}</h2>
-      {children}
+      {/* Every figure in the prose in the number font (`Prose`, `G4` #4). */}
+      <h2 id={`${id}-h`} className={H2}>{monoDigits(title)}</h2>
+      {monoDigits(children)}
     </section>
   )
 }
@@ -548,7 +550,10 @@ function Table(
   },
 ): React.JSX.Element {
   return (
-    <div className="mt-3 overflow-x-auto">
+    // A scroll container a keyboard can reach (WCAG 2.1.1, axe `scrollable-region-focusable`):
+    // a definitions table can outgrow the prose measure, and a region that scrolls only for a
+    // mouse or a finger locks a keyboard reader out of its right-hand column.
+    <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label={caption}>
       <table className="stack-md w-full max-w-prose border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -563,7 +568,7 @@ function Table(
             <tr key={row[0]} className="border-b border-border">
               {row.map((cell, i) => i === 0
                 ? <th key={i} scope="row" className="px-3 py-1 text-left align-top font-num text-sm text-text-primary">{cell}</th>
-                : <td key={i} data-label={head[i]} className={`${TD} ${numericLast && i === row.length - 1 ? 'text-right font-num tabular-nums' : ''}`}>{cell}</td>)}
+                : <td key={i} data-label={head[i]} className={`${TD} ${numericLast && i === row.length - 1 ? 'text-right font-num tabular-nums' : ''}`}>{monoDigits(cell)}</td>)}
             </tr>
           ))}
         </tbody>

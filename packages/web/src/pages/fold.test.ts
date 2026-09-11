@@ -587,7 +587,7 @@ describe('accessibility: axe-core, keyboard, focus and motion (UX-006)', () => {
     return page
   }
 
-  it.each(CASES)('%s at %ipx: zero WCAG 2.2 A/AA violations', async (path, ready, width, height) => {
+  it.each(CASES)('%s (ready on %s) at %ipx: zero WCAG 2.2 A/AA violations', async (path, ready, width, height) => {
     const page = await open(path, ready, { width, height })
     await page.addScriptTag({ path: axePath })
     const violations = await page.evaluate(async () => {
@@ -644,6 +644,94 @@ describe('accessibility: axe-core, keyboard, focus and motion (UX-006)', () => {
       return parseFloat(cs.animationDuration) > 0.00001 || parseFloat(cs.transitionDuration) > 0.00001
     }).length)
     expect(moving).toBe(0)
+    await page.close()
+  }, 60_000)
+})
+
+/**
+ * `G4`: `DESIGN_SYSTEM.md §10`, answered by measurement wherever a question can be measured.
+ * The rest is written up in `TASKS.md` under the gate.
+ */
+describe('G4, measured where it can be (DESIGN_SYSTEM.md §10)', () => {
+  const PAGES: readonly [string, string][] = [
+    ['/', 'tbody tr'], ['/stocks/NVDA', '#chart canvas'], ['/performance', '#finding'],
+    ['/methodology', '#batasan'], ['/data', '#penanda'],
+  ]
+  const open = async (path: string, ready: string) => {
+    const page = await browser.newPage({ viewport: VIEWPORT })
+    await page.goto(performanceUrl.replace('/performance', path), { waitUntil: 'networkidle' })
+    await page.waitForSelector(ready)
+    return page
+  }
+
+  /**
+   * #4 — "Is every number monospaced and tabular?" A digit that follows a letter, a hyphen,
+   * an underscore or a decimal mark is part of a name (`ADR-016`, `ATR14`, `model-v1`) and
+   * not a number. Uppercase LABELS are exempt, a stated decision of this review: "RENTANG
+   * 95%", "PERNAH +5% / 30H" and section headings are label typography (`§3`: "Labels:
+   * --text-xs, --text-muted, uppercase"), not measured values.
+   */
+  it.each(PAGES)('#4: every number on %s is in the number font', async (path, ready) => {
+    const page = await open(path, ready)
+    const offenders = await page.evaluate(() => {
+      const NUMBER = /(?<![A-Za-z_\-.,\d])\d/
+      const out: string[] = []
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const el = node.parentElement
+        if (el === null || el.closest('.sr-only, svg, #chart, figcaption') !== null) continue
+        const text = (node.textContent ?? '').trim()
+        if (!NUMBER.test(text) || el.getBoundingClientRect().width === 0) continue
+        const cs = getComputedStyle(el)
+        if (/Mono|monospace/.test(cs.fontFamily) || cs.textTransform === 'uppercase') continue
+        out.push(text.slice(0, 60))
+      }
+      return out
+    })
+    expect(offenders).toEqual([])
+    await page.close()
+  }, 60_000)
+
+  it.each(PAGES)('#3: %s shows at most four semantic hues', async (path, ready) => {
+    const page = await open(path, ready)
+    const hues = await page.evaluate(() => {
+      // The five semantic tokens, as the browser resolves them.
+      const TOKENS: Record<string, string> = {
+        'rgb(63, 185, 80)': 'up', 'rgb(248, 81, 73)': 'down', 'rgb(216, 162, 39)': 'warning',
+        'rgb(91, 155, 213)': 'accent', 'rgb(88, 166, 255)': 'focus',
+      }
+      const seen = new Set<string>()
+      for (const el of document.querySelectorAll('body *')) {
+        const box = el.getBoundingClientRect()
+        if (box.width === 0 || box.top >= window.innerHeight) continue
+        const cs = getComputedStyle(el)
+        for (const colour of [cs.color, parseFloat(cs.borderBottomWidth) > 0 ? cs.borderBottomColor : '']) {
+          const token = TOKENS[colour]
+          if (token !== undefined) seen.add(token)
+        }
+      }
+      return [...seen]
+    })
+    expect(hues.length, hues.join(', ')).toBeLessThanOrEqual(4)
+    await page.close()
+  }, 60_000)
+
+  it('#7: the conditional figure names its own target and horizon', async () => {
+    const page = await open('/stocks/NVDA', '#honesty')
+    const text = (await page.evaluate(() => document.getElementById('honesty')!.textContent ?? '')).toLowerCase()
+    expect(text).toContain('pernah menyentuh +5% dalam 30 hari bursa')
+    await page.close()
+  }, 60_000)
+
+  it('#10: with CSS off, the nav is a list and the page reads in order', async () => {
+    const page = await open('/stocks/NVDA', '#answer')
+    await page.evaluate(() => { for (const el of document.querySelectorAll('style, link[rel="stylesheet"]')) el.remove() })
+    const read = await page.evaluate(() => ({
+      navItems: document.querySelectorAll('nav li').length,
+      order: ['identity', 'answer', 'distribution', 'honesty'].map((id) => document.getElementById(id)!.getBoundingClientRect().top),
+    }))
+    expect(read.navItems).toBe(4)
+    for (let i = 1; i < read.order.length; i++) expect(read.order[i]!).toBeGreaterThan(read.order[i - 1]!)
     await page.close()
   }, 60_000)
 })
