@@ -3,6 +3,7 @@ import { EvidenceBadge } from '../components/EvidenceBadge.js'
 import { Probability } from '../components/Probability.js'
 import { ConditionalDisclosure, type MeasuredSkill } from '../components/ConditionalDisclosure.js'
 import { PriceChart, type ChartBar } from '../components/PriceChart.js'
+import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { count, percent, price, signedPercent } from '../format.js'
 
@@ -38,6 +39,8 @@ export interface StockHeader {
   readonly name: string
   readonly currency: string
   readonly status: string
+  /** The latest reconciliation (`UI-008`). Absent if the stock was never reconciled. */
+  readonly reconciliation?: Reconciliation
   readonly quote?: {
     readonly price: number
     readonly changePercent: number
@@ -192,6 +195,8 @@ export function StockDetail(
         */}
         <p className="mt-1 font-num text-xs text-text-muted">
           Penutupan {header.quote?.asOf ?? header.lastBar ?? '—'} · bukan harga langsung
+          {/* On the existing line, so the identity block keeps its height above the fold. */}
+          <ReconciliationBadge reconciliation={header.reconciliation} />
         </p>
       </section>
 

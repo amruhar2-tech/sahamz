@@ -67,6 +67,7 @@ Dashboard table. One request renders the whole page.
 { "data": [{
     "ticker": "NVDA", "name": "NVIDIA Corporation",
     "exchange": "US", "currency": "USD", "status": "OK",
+    "reconciliation": { "status": "PASSED", "runAt": "2026-09-08T18:38:39Z" },  // latest; absent if never run
     "quote": { "price": 184.52, "change": 4.34, "changePercent": 0.0241,
                "asOf": "2026-09-05",                    // the bar's date, not an instant
                "marketState": "CLOSED", "source": "eod_close" },
@@ -83,6 +84,14 @@ Dashboard table. One request renders the whole page.
     "sparkline": [178.2, 179.4, 181.0, 183.6, 184.52]   // 30 sa_close
 }] }
 ```
+
+**`reconciliation` is the latest reconciliation against the reference source**, `{ status,
+runAt }` and nothing more (`UI-008`). It is absent when the stock has never been reconciled.
+It is **reported, not acted on**: a `FAILED` run does not touch `signal`, because `status` is
+what gates analysis and `ADR-014` requires a failure to be confirmed first. "Latest" is
+defined once (`reconciliation.ts`) and shared with `/api/data-status`, which carries the
+divergence detail and is the authoritative, uncached view. Here the summary rides a cached
+route, so it can trail a new run by up to the LRU's five-minute TTL; `runAt` says when it is from.
 
 **`directionScore` and `headline` are gone** (`ADR-019`). There is no 0–100 score and no
 label key. A client that still sends one is running against `API.md` v1.
@@ -126,7 +135,8 @@ structural, not a CSS class).
 
 ## 3. `GET /api/stocks/:ticker`
 
-Identity, quote, latest indicators, data status. Cheap; feeds the header.
+Identity, quote, latest indicators, data status. Cheap; feeds the header. Carries the same
+`reconciliation` summary as §2 (`UI-008`), so the detail header can badge a failed run.
 
 ---
 

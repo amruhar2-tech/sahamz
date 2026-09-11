@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dashboard, DASHBOARD_HORIZON, STOCKS_SCHEMA } from './stocks.js'
+import { readFileSync } from 'node:fs'
+import { dashboard, stockHeader, DASHBOARD_HORIZON, STOCKS_SCHEMA, STOCK_HEADER_SCHEMA } from './stocks.js'
 import { publishableBaseRates, type BaseRateCandidate } from '@sahamz/core'
 import type pg from 'pg'
 
@@ -27,12 +28,15 @@ function pool(days: number, hitEvery: number): BaseRateCandidate[] {
   }))
 }
 
-interface FakeRows { stocks: unknown[]; bars: unknown[]; outcomes: unknown[] }
+interface FakeRows { stocks: unknown[]; bars: unknown[]; outcomes: unknown[]; recon?: unknown[] }
 
 function fakePool(rows: FakeRows): pg.Pool {
   let call = 0
   return {
-    query: async () => {
+    query: async (sql: string) => {
+      // Dispatched by content, not by position: the reconciliation lookup (`UI-008`) is
+      // its own query and must not shift the others.
+      if (sql.includes('reconciliation_runs')) return { rows: rows.recon ?? [] }
       call++
       if (call === 1) return { rows: rows.stocks }
       if (call === 2) return { rows: rows.bars }
@@ -237,5 +241,60 @@ describe('the whole dashboard comes back in one call', () => {
 
   it('returns an empty list rather than failing when there are no stocks', async () => {
     expect(await dashboard(fakePool({ stocks: [], bars: [], outcomes: [] }), TODAY)).toEqual([])
+  })
+})
+
+describe('the latest reconciliation travels with the stock (UI-008, ADR-014)', () => {
+  const FAILED = { stockId: 1, status: 'FAILED', runAt: '2026-09-08T18:38:35Z' }
+  const withRecon = (recon: unknown[], stock = STOCK) => dashboard(fakePool({
+    stocks: [stock], bars: BARS, outcomes: outcomeRows(pool(900, 4)), recon,
+  }), TODAY)
+
+  it('carries { status, runAt } — and nothing more', async () => {
+    const [row] = await withRecon([FAILED])
+    expect(row!.reconciliation).toEqual({ status: 'FAILED', runAt: '2026-09-08T18:38:35Z' })
+  })
+
+  it('is absent — not null — when the stock has never been reconciled', async () => {
+    const [row] = await withRecon([])
+    expect('reconciliation' in row!).toBe(false)
+  })
+
+  it('does NOT suppress the base rate: status OK still gates analysis (ADR-014)', async () => {
+    // GOOGL on production: latest reconciliation FAILED, status OK. The failure has to be
+    // confirmed before it is acted on, so it is reported beside the number, not instead of it.
+    const [row] = await withRecon([FAILED])
+    expect(row!.status).toBe('OK')
+    expect(row!.signal!.probability).toBeDefined()
+  })
+
+  it('the schemas allow exactly status and runAt, on both routes', () => {
+    for (const schema of [STOCKS_SCHEMA.items.properties.reconciliation, STOCK_HEADER_SCHEMA.properties.reconciliation]) {
+      expect(schema.additionalProperties).toBe(false)
+      expect(Object.keys(schema.properties).sort()).toEqual(['runAt', 'status'])
+    }
+  })
+
+  it('the header endpoint carries the same summary', async () => {
+    const header = await stockHeader({
+      query: async (sql: string) => {
+        if (sql.includes('reconciliation_runs')) return { rows: [FAILED] }
+        if (sql.includes('FROM stocks')) return { rows: [{ ...STOCK, firstBar: '1999-01-22', lastBar: '2026-09-11' }] }
+        if (sql.includes('count(*)')) return { rows: [{ barCount: 2 }] }
+        return { rows: BARS }
+      },
+    } as unknown as pg.Pool, 'NVDA')
+    expect(header.reconciliation).toEqual({ status: 'FAILED', runAt: '2026-09-08T18:38:35Z' })
+  })
+
+  it('"latest" has ONE definition, shared with /api/data-status', () => {
+    // If each route spelled the ordering, the badge and the page it links to could name
+    // two different runs.
+    for (const file of ['packages/api/src/stocks.ts', 'packages/api/src/datastatus.ts']) {
+      const source = readFileSync(file, 'utf8')
+      expect(source, file).toMatch(/LATEST_RECONCILIATION|latestReconciliations/)
+      expect(source, file).not.toContain('DISTINCT ON')
+    }
+    expect(readFileSync('packages/api/src/reconciliation.ts', 'utf8')).toContain('run_at DESC, id DESC')
   })
 })

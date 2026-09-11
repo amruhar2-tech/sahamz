@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1130 tests harus lulus)
+Verifikasi state: npm run check:all   (1145 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -889,7 +889,29 @@ would serve page one for every page. **Any new query parameter on any route must
 
 ⚠ **`truncated` is gone from the payload.** No client consumed it.
 
-**Next: `UI-008`** (the reconciliation badge), then Phase 7 (`UX-*`) and Phase 8 (deploy). `UX-002` is mostly built
+## ✅ **`UI-008` CLOSED 2026-09-11 — a failed reconciliation is visible on the stock**
+
+**1145 tests pass.** `/api/stocks` and `/api/stocks/:ticker` carry `reconciliation:
+{ status, runAt }`. A `--warning` badge, *"Rekonsiliasi gagal"*, sits beside the ticker and
+in the detail header, and links to `/data`. It suppresses nothing: GOOGL's base rate is still
+published beside it (`ADR-014`).
+
+✅ **"Latest reconciliation" is defined once, in `packages/api/src/reconciliation.ts`**, and
+`/data-status` uses it too. Do not re-spell the ordering in a route; a test fails if you do.
+
+⚠ **Kill a background API by its PORT, not by the `npx` pid.** `kill $!` on `npx tsx …`
+kills the wrapper and leaves node listening. During this session a stale API survived that
+way, and the next start failed with `EADDRINUSE` while curl was silently answered by the OLD
+code. Use `lsof -t -iTCP:<port> -sTCP:LISTEN`, and check the listener's start time before
+trusting a live check.
+
+⚠ **Seen, not fixed:** the watchlist and detail header format prices with `count()`, which
+drops trailing zeros (`357,9`, not `357,90`). `price()` is the right formatter. This is logged
+for the planner under `UI-008`.
+
+**Next: Phase 7 (`UX-*`)**, then Phase 8 (deploy). `UX-002` is mostly built by `PERF-003`;
+the planner decides whether to close or narrow it. `PROD-003` (the quote) is still a planner
+decision. `G4` follows Phase 7. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

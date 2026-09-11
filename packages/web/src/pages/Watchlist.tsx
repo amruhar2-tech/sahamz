@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Delta } from '../components/Delta.js'
 import { ProbabilityCells } from '../components/Probability.js'
+import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { count } from '../format.js'
 
@@ -27,6 +28,8 @@ export interface WatchlistRow {
   readonly ticker: string
   readonly name: string
   readonly status: string
+  /** The latest reconciliation (`UI-008`). Absent if the stock was never reconciled. */
+  readonly reconciliation?: Reconciliation
   readonly quote?: {
     readonly price: number
     readonly changePercent: number
@@ -149,6 +152,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
               <tr key={row.ticker} className="border-b border-border hover:bg-surface-raised">
                 <th scope="row" className="px-3 py-2 text-left font-num text-text-primary">
                   <Link to={`/stocks/${row.ticker}`}>{row.ticker}</Link>
+                  <ReconciliationBadge reconciliation={row.reconciliation} />
                 </th>
                 <td className="px-3 py-2 text-text-secondary">{row.name}</td>
                 <td className="px-3 py-2 text-right font-num tabular-nums text-text-primary">

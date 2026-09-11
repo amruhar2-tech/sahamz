@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **1** | **G4** |
+| 7 UX | 8 | **2** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **63** | |
+| **Total** | **83** | **64** | |
 
 ---
 
@@ -3014,7 +3014,7 @@ mid-walk · `API.md §5` updated.
 > - `>=` instead of `>`: 1 failure, and only the assertion on the SQL text caught it. The fake
 >   table cannot see Postgres's comparison, so the production walk is what proves the real
 >   behaviour.
-**UI-008** · A failed reconciliation is visible where the stock is shown · `SONNET` · deps: API-006, UI-004 · `BACKLOG`
+**UI-008** · A failed reconciliation is visible where the stock is shown · `SONNET` · deps: API-006, UI-004 · `DONE` 2026-09-11
 Decided by the owner 2026-09-11. On production, GOOGL's latest reconciliation against Yahoo
 is `FAILED` while its status is `OK`, and today only `/api/data-status` says so.
 ✔ `/api/stocks` rows and `/api/stocks/:ticker` carry the latest reconciliation
@@ -3023,6 +3023,45 @@ and in the detail header when the status is not `PASSED`, linking to `/data-stat
 DESCRIBES and never instructs (`ADR-011`), and it does not suppress the base rate — status
 `OK` is still what gates analysis (`ADR-014`: a failure is confirmed before it is acted on) ·
 `DESIGN_SYSTEM.md` tokens only, and the design guards pass.
+
+> **Closed 2026-09-11.** The changes are in `packages/api/src/reconciliation.ts` (new),
+> `stocks.ts`, `datastatus.ts`, `packages/web/src/components/ReconciliationBadge.tsx` (new), and
+> the watchlist and detail header. There are 15 new tests (1145 in total).
+>
+> ✅ **Verified live against production**, in Chromium through Vite's proxy.
+> - `/api/stocks` reports GOOGL `FAILED` and the other eleven `PASSED`.
+> - The header's `runAt` is identical to `/api/data-status`'s (`2026-09-08T18:38:35Z`).
+> - Exactly one badge renders, beside GOOGL. It links to `/data`, and a click lands there.
+> - GOOGL's base rate is still published: 65,7%, with its interval and `n_eff` 167.
+> - On the GOOGL detail page, sections 1–3 end at 195 / 342 / 461px.
+> - No overflow at 390px and no page errors.
+>
+> ✅ **"Latest" has one definition.** The `DISTINCT ON … run_at DESC, id DESC` query lived
+> inline in `datastatus.ts`. It moved to `reconciliation.ts`, and all three routes use it, so the
+> badge and the page it links to cannot name different runs. A test fails if either route
+> re-spells it.
+>
+> ✅ **It describes and suppresses nothing.** The text is *"Rekonsiliasi gagal"*, with the date
+> and a pointer to the status page for a screen reader. It is styled as `<EvidenceBadge>` is,
+> with a border and no fill, in `--warning`. `PASSED` and never-reconciled render nothing. Any
+> other status is named as stored.
+>
+> ⚠ **The link goes to `/data`, the web route.** The criterion said `/data-status`, which is the
+> API path; the page that shows it is `/data`.
+>
+> ⚠ **The summary rides a cached route.** A new reconciliation run can therefore take up to the
+> LRU's five-minute TTL to reach the badge. `runAt` travels with it, and `/api/data-status`
+> stays the uncached, authoritative view. This is documented in `API.md §2`.
+>
+> **Three regressions were planted, and each turned the suite red:**
+> - field dropped from the dashboard row: 1 failure;
+> - badge shown for `PASSED`: 2 failures;
+> - "latest" re-spelled inline in `/data-status`: 1 failure.
+>
+> **For the planner, seen in the live screenshot and outside this task:** the watchlist prints
+> prices through `count()`, so `357,90` renders as `357,9` and `95,80` as `95,8`, and the digits
+> in a tabular column no longer align. The detail header does the same. `price()` exists for
+> this (`UI-006`). It is a small `UX-*` fix and it was left alone here.
 
 > **G4 review** — answer `DESIGN_SYSTEM.md §10` honestly. If #1 reads "AI product
 > launch", redesign before shipping.

@@ -6,6 +6,9 @@ import {
   type TouchFlags,
 } from '@sahamz/core'
 import { SELECT_OUTCOME_FLAGS } from '@sahamz/db'
+import {
+  latestReconciliations, RECONCILIATION_SUMMARY_SCHEMA, type ReconciliationSummary,
+} from './reconciliation.js'
 
 /**
  * `GET /api/stocks` (API-003). `API.md §2`, `PRD.md §5.1`.
@@ -76,6 +79,12 @@ export interface DashboardRow {
   readonly exchange: string
   readonly currency: string
   readonly status: string
+  /**
+   * The latest reconciliation, `{ status, runAt }` (`UI-008`). Absent when the stock has
+   * never been reconciled. Reported, not acted on: a `FAILED` run does not touch `signal`,
+   * because `status` is what gates analysis (`ADR-014`).
+   */
+  readonly reconciliation?: ReconciliationSummary
   /** Absent when there is no bar yet. */
   readonly quote?: DashboardQuote
   /** Absent when the stock is not analysable — `status` says why. */
@@ -170,6 +179,7 @@ export async function dashboard(pool: pg.Pool, today: string): Promise<Dashboard
        FROM features WHERE stock_id = ANY($1::int[]) AND feature_version = $2
       GROUP BY stock_id`, [ids, FEATURE_VERSION])
   const asOfById = new Map(asOfRows.map((r) => [r.stockId, r.asOf]))
+  const reconById = await latestReconciliations(pool, ids)
 
   const barsById = groupBy(bars, (b) => b.stockId)
   const outcomesById = groupBy(outcomes, (o) => o.stockId)
@@ -178,12 +188,14 @@ export async function dashboard(pool: pg.Pool, today: string): Promise<Dashboard
     const own = barsById.get(stock.id) ?? []
     const quote = quoteOf(own)
     const sparkline = own.slice(-30).map((b) => b.saClose)
+    const reconciliation = reconById.get(stock.id)
     return {
       ticker: stock.ticker,
       name: stock.name,
       exchange: stock.exchange,
       currency: stock.currency.trim(),
       status: stock.status,
+      ...(reconciliation === undefined ? {} : { reconciliation }),
       ...(quote === null ? {} : { quote }),
       ...(signalOf(
         stock,
@@ -325,6 +337,8 @@ export interface StockHeader {
   readonly exchange: string
   readonly currency: string
   readonly status: string
+  /** The same summary as the dashboard row (`UI-008`). Absent if never reconciled. */
+  readonly reconciliation?: ReconciliationSummary
   readonly quote?: DashboardQuote
   readonly sparkline: readonly number[]
   /** The newest bar for THIS stock. `PRD.md §6` rule 4 reports staleness against it. */
@@ -354,6 +368,7 @@ export async function stockHeader(pool: pg.Pool, ticker: string): Promise<StockH
   const { rows: [counted] } = await pool.query<{ barCount: number }>(
     `SELECT count(*)::int AS "barCount" FROM price_bars WHERE stock_id = $1`, [stock.id])
   const barCount = counted?.barCount ?? 0
+  const reconciliation = (await latestReconciliations(pool, [stock.id])).get(stock.id)
 
   const quote = quoteOf(bars)
   return {
@@ -363,6 +378,7 @@ export async function stockHeader(pool: pg.Pool, ticker: string): Promise<StockH
     // `character(3)` is space-padded in Postgres.
     currency: stock.currency.trim(),
     status: stock.status,
+    ...(reconciliation === undefined ? {} : { reconciliation }),
     ...(quote === null ? {} : { quote }),
     sparkline: bars.slice(-30).map((b) => b.saClose),
     ...(stock.lastBar === null ? {} : { lastBar: stock.lastBar }),
@@ -379,6 +395,7 @@ export const STOCK_HEADER_SCHEMA = {
     ticker: { type: 'string' }, name: { type: 'string' },
     exchange: { type: 'string' }, currency: { type: 'string' },
     status: { type: 'string' },
+    reconciliation: RECONCILIATION_SUMMARY_SCHEMA,
     quote: {
       type: 'object', additionalProperties: false,
       required: ['price', 'change', 'changePercent', 'asOf', 'marketState', 'source'],
@@ -422,6 +439,7 @@ export const STOCKS_SCHEMA = {
       exchange: { type: 'string' },
       currency: { type: 'string' },
       status: { type: 'string' },
+      reconciliation: RECONCILIATION_SUMMARY_SCHEMA,
       quote: {
         type: 'object',
         additionalProperties: false,

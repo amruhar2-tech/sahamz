@@ -1,5 +1,6 @@
 import type pg from 'pg'
 import { computeCoverage, deriveTradingDays, freshness } from '@sahamz/core'
+import { LATEST_RECONCILIATION } from './reconciliation.js'
 
 /**
  * `GET /api/data-status` (API-006). `API.md §5`, `DATA_INTEGRITY.md`.
@@ -91,15 +92,17 @@ export async function dataStatus(pool: pg.Pool, today: string): Promise<DataStat
       `SELECT b.stock_id AS "stockId", array_agg(to_char(b.date, 'YYYY-MM-DD') ORDER BY b.date) AS dates
          FROM price_bars b JOIN stocks s ON s.id = b.stock_id
         WHERE s.active GROUP BY b.stock_id`),
+    // "Latest" is defined once, in `reconciliation.ts`, so this page and the badge that
+    // links to it name the same run (`UI-008`).
     pool.query<ReconRow>(
-      `SELECT DISTINCT ON (stock_id) stock_id AS "stockId", status,
-              reference_provider AS "referenceProvider", sample_size AS "sampleSize",
-              close_divergences AS "closeDivergences", volume_divergences AS "volumeDivergences",
-              max_divergence_pct::float8 AS "maxDivergencePct",
-              to_char(max_divergence_date, 'YYYY-MM-DD') AS "maxDivergenceDate",
-              to_char(run_at AT TIME ZONE 'UTC', ${ISO}) AS "runAt"
-         FROM reconciliation_runs
-        ORDER BY stock_id, run_at DESC, id DESC`),
+      `SELECT r.stock_id AS "stockId", r.status,
+              r.reference_provider AS "referenceProvider", r.sample_size AS "sampleSize",
+              r.close_divergences AS "closeDivergences", r.volume_divergences AS "volumeDivergences",
+              r.max_divergence_pct::float8 AS "maxDivergencePct",
+              to_char(r.max_divergence_date, 'YYYY-MM-DD') AS "maxDivergenceDate",
+              to_char(r.run_at AT TIME ZONE 'UTC', ${ISO}) AS "runAt"
+         FROM ${LATEST_RECONCILIATION} r
+        ORDER BY r.stock_id`),
     pool.query<{ stockId: number; severity: string; rule: string; date: string }>(
       `SELECT stock_id AS "stockId", severity, rule, to_char(date, 'YYYY-MM-DD') AS date
          FROM data_quality_events

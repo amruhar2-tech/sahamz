@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { StockDetail, SECTIONS, type Analysis, type StockHeader } from './StockDetail.js'
 
 /**
@@ -52,8 +53,9 @@ const ANALYSIS: Analysis = {
   },
 }
 
+// In a router since `UI-008`: the header's reconciliation badge is a link to `/data`.
 const page = () => render(
-  <StockDetail header={HEADER} analysis={ANALYSIS} target={0.05} horizonDays={30} />)
+  <MemoryRouter><StockDetail header={HEADER} analysis={ANALYSIS} target={0.05} horizonDays={30} /></MemoryRouter>)
 
 describe('episodes are grouped by episode, never by day (API.md §4)', () => {
   it('renders one row per episode with its span and rate', () => {
