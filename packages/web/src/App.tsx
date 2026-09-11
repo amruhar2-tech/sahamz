@@ -5,6 +5,7 @@ import { NAV_ROUTES, STOCK_ROUTE } from './shell/routes.js'
 import { Placeholder } from './pages/Placeholder.js'
 import { WatchlistPage } from './pages/WatchlistPage.js'
 import { StockDetailPage } from './pages/StockDetailPage.js'
+import { PerformancePage } from './pages/PerformancePage.js'
 import { Gallery } from './Gallery.js'
 import type { Meta } from './api/client.js'
 
@@ -12,8 +13,8 @@ import type { Meta } from './api/client.js'
  * Routing (`UI-002`). `PRD.md §5.1` and `§5.3`.
  *
  * Every page is a `Placeholder` until its own task lands — `UI-003` the watchlist,
- * `UI-004` the stock detail, `UX-001`–`UX-003` the three explanation pages. They render
- * no data rather than plausible-looking data; see `Placeholder`.
+ * `UI-004` the stock detail, `PERF-003` the performance page, `UX-001` and `UX-003` the
+ * remaining two. They render no data rather than plausible-looking data; see `Placeholder`.
  *
  * `/components` is the `UI-001` gallery, kept reachable because it renders the three
  * reference components against real production values and is the fastest way to see a
@@ -32,11 +33,7 @@ export function App(): React.JSX.Element {
       <Route element={<Shell meta={meta} />}>
         <Route index element={<WatchlistPage onMeta={setMeta} />} />
         <Route path={STOCK_ROUTE} element={<StockDetailPage onMeta={setMeta} />} />
-        <Route
-          path="/performance"
-          element={<Placeholder title="Performa model" task="UX-002"
-            describes="Hasil backtest, termasuk saat kami kalah — skor terhadap angka dasar, kurva kalibrasi, dan rincian per saham dan per era." />}
-        />
+        <Route path="/performance" element={<PerformancePage onMeta={setMeta} />} />
         <Route
           path="/methodology"
           element={<Placeholder title="Metodologi" task="UX-001"

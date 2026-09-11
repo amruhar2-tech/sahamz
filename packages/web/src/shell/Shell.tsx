@@ -43,7 +43,12 @@ export function Shell({ meta }: ShellProps): React.JSX.Element {
       {meta === undefined ? null : <StaleBanner stale={meta.stale} dataAsOf={meta.dataAsOf} />}
 
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-full items-baseline gap-6 px-4 py-3">
+        {/*
+          `flex-wrap`: at 390px the four links plus the dataset version do not fit on one
+          line, and without wrapping the version pushed the BODY 38px sideways on every page
+          that has `meta` (`DESIGN_SYSTEM.md §9`). Found by `PERF-003`'s phone measurement.
+        */}
+        <div className="mx-auto flex max-w-full flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3">
           <span className="font-num text-md tracking-tight text-text-primary">sahamz</span>
           <nav aria-label="Utama" className="flex gap-4">
             {NAV_ROUTES.map((route) => (

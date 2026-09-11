@@ -165,8 +165,14 @@ describe('nothing on screen is invented (PRD.md rule 1)', () => {
     expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/)
   })
 
+  it('the performance route loads real data rather than a placeholder (PERF-003)', () => {
+    at('/performance')
+    expect(screen.getByRole('status').textContent).toContain('Memuat')
+    expect(screen.queryByText(/Belum dibangun/)).toBeNull()
+  })
+
   it('a placeholder page shows no numbers at all', () => {
-    const { container } = at('/performance')
+    const { container } = at('/methodology')
     expect(container.textContent).toContain('Belum dibangun')
     // No table, no chart, no plausible figure.
     expect(container.querySelector('table')).toBeNull()

@@ -21,8 +21,8 @@ at any time, and should rather than guess.
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
-| Ongoing | 4 | 0 | — |
-| **Total** | **83** | **61** | |
+| Ongoing | 4 | **1** | — |
+| **Total** | **83** | **62** | |
 
 ---
 
@@ -2960,6 +2960,7 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 
 **UX-001** Methodology page (translation of `METHODOLOGY.md`, **including §11 limitations**) · `SONNET`
 **UX-002** Performance page — calibration curve, edge, baselines. **Bad results as prominent as good.** · `SONNET`
+> *Substantially built by `PERF-003` (2026-09-11): finding, partitions, benchmarks and curve all ship. Planner to close or narrow.*
 **UX-003** Data status page · `SONNET`
 **UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET`
 **UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
@@ -3007,7 +3008,7 @@ DESCRIBES and never instructs (`ADR-011`), and it does not suppress the base rat
 **PERF-001** Bundle < 250 KB gzipped · **PERF-002** Dashboard and detail < 2s on cached data
 
 **PERF-003** · **PROMOTED by `PROD-001` — the negative finding is a named feature** ·
-**`OPUS`** · deps: UI-005, API-006 · `BACKLOG`
+**`OPUS`** · deps: UI-005, API-006 · `DONE` 2026-09-11
 ✔ Edge vs base rate visible on every stock page and on `/performance` · **`/performance`
 opens with the finding, above the fold**: conditioning was tested and does not work,
 skill **−5.09%**, 0 of 12 tickers, 0 of 15 eras, with links to `ADR-016`, `ADR-017`,
@@ -3019,3 +3020,72 @@ breakdowns shown in full, including the partitions with few predictions, with th
 > defensible claim.** Most tools in this category never compute this number, which is why
 > they can always look useful. This one computed it, lost, and says so on the page.
 > Burying it at the bottom of `/performance` fails the task.
+
+> **Closed 2026-09-11.** `packages/web/src/pages/Performance.tsx`, `PerformancePage.tsx`,
+> `components/CalibrationCurve.tsx`, and `test-fixtures/performance.ts`, which holds production's
+> `/api/performance` exactly as the running API served it. There are 32 new tests (1116 in total).
+> Verified in Chromium against the live API through Vite's proxy.
+>
+> ✅ **The finding opens the page, and that was measured, not judged.** At 1440×900 the whole
+> finding block ends at **532px**. It holds the verdict, skill −5,09%, the edge with its
+> lower-bound interval, 0 of 12 / 0 of 15 / 2 of 36, and the ADR links. On a 390×844 phone the
+> skill ends at 512px and the edge at 604px. `fold.test.ts` asserts both viewports, and also
+> asserts that the page runs far past the fold, so the check is not vacuous.
+>
+> ✅ **Skill is beside edge, never alone.** The page shows 64 edges (pooled + 12 + 15 + 36).
+> A DOM walk asserts that each one has a skill in the same block or row, and that the skill
+> comes first. `<Delta>` is not used, and no `--up`/`--down` class reaches the page.
+>
+> ✅ **The edge interval is labelled `batas bawah ketidakpastian`** in the finding and in every
+> table header, and it links `ADR-022`. Era 2025–2027 says *"tidak dihitung: kurang dari 10
+> blok"* and prints no number. The page computes no interval of its own, and a test fails on
+> `1.96`, `Math.sqrt` or `wilson` in its source.
+>
+> ✅ **Every partition is shown in full, with its `n`**: 12 tickers (PLTR's 333 included),
+> 15 eras and 36 cells, each row checked against the payload. The pooled ECE is put in its
+> place (*"lebih rendah daripada 34 dari 36 sel"*).
+>
+> ✅ **No figure is written in the source.** A test fails on any decimal literal in
+> `Performance.tsx`. The verdict sentence renders from `verdict`, and a positive-skill fixture
+> flips it.
+>
+> ⚠ **The ADR links land on this page, not on GitHub.** The repository is private, so a link
+> to `docs/DECISIONS.md` would be dead for every reader. `#decisions` summarises `ADR-016`,
+> `017` and `018`, plus `ADR-022`, which the lower-bound label cites. The Chromium test clicks
+> one link and checks that it lands. `UX-001`'s `/methodology` may be a better home for the full
+> records later.
+>
+> 🔴 **Two defects outside this page, both found by measuring it.** They had shipped since
+> `UI-001`/`UI-002`:
+> 1. The shell header had no `flex-wrap`. At 390px the dataset version pushed the body **38px
+>    sideways** on every page that has `meta`. Only 768px had ever been measured.
+> 2. Tailwind's preflight does not reset `<th>`. **Every table header in the product rendered at
+>    700**, which `DESIGN_SYSTEM.md §3` bans.
+>
+> Both are fixed, with one class and one base rule, and `fold.test.ts` now measures both.
+>
+> ⚠ **The calibration curve has one series and no legend, and uses text tokens only.** The
+> table beside it carries every point. The SVG is `aria-hidden` and has a `<figcaption>`. The
+> text says the rising shape is not evidence of skill.
+>
+> ⚠ **Buy & hold is a return, shown outside the Brier table** and not through `<Delta>`. It is a
+> benchmark average, not a price move, and colouring it green would read as good news.
+>
+> ⚠ **`PerformancePage` lifts `meta` in an effect.** The watchlist and detail pages still call
+> `onMeta` during render. This is flagged, not refactored (`AI_DEVELOPMENT.md §4.4`).
+>
+> **`DESIGN_SYSTEM.md §10`, honestly answered.**
+> - #1: terminal, not a launch page.
+> - #2: no card wrappers.
+> - #3: hues on screen are `--warning` (skill and the stale banner), `--accent` (active nav) and
+>   `--focus`.
+> - #4: every number is mono and tabular.
+> - #6: every sign is explicit.
+> - #11: there is one claim on this page, and it is the finding.
+> - #12: cell labels are past tense.
+>
+> Bundle **147.1 KB** gzipped, against `PERF-001`'s 250 KB.
+>
+> **For the planner:** `UX-002` ("calibration curve, edge, baselines") is now substantially built
+> by this task. What remains is the loading and error states (`UX-004`), the responsive work
+> (`UX-005`) and the axe pass (`UX-006`). Consider closing or narrowing `UX-002`.

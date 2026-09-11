@@ -3,6 +3,7 @@ import { chromium, type Browser } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
+import { PERFORMANCE } from '../test-fixtures/performance.js'
 
 /**
  * UI-004 acceptance: **sections 1-3 above the fold at 1440x900 — measured in a test, not
@@ -110,6 +111,7 @@ const META = {
 let server: ViteDevServer
 let browser: Browser
 let url: string
+let performanceUrl: string
 
 beforeAll(async () => {
   server = await createServer({
@@ -128,6 +130,7 @@ beforeAll(async () => {
           // Order matters: the specific paths first. Answering `/bars` with the header
           // payload gave the chart a wrong-shaped object and blanked the whole page —
           // which is how this stub was wrong the first time.
+          if (path.startsWith('/api/performance')) return send(PERFORMANCE)
           if (path.endsWith('/analysis')) return send(ANALYSIS)
           if (path.includes('/bars')) return send(BARS)
           if (path.startsWith('/api/stocks/')) return send(HEADER)
@@ -142,6 +145,7 @@ beforeAll(async () => {
     throw new Error('vite did not bind a port')
   }
   url = `http://127.0.0.1:${address.port}/stocks/NVDA`
+  performanceUrl = `http://127.0.0.1:${address.port}/performance`
   browser = await chromium.launch()
 }, 120_000)
 
@@ -278,4 +282,118 @@ describe('the fold at 1440x900 (PRD.md §5.2)', () => {
     expect(overflow).toBeLessThanOrEqual(0)
     await page.close()
   }, 60_000)
+})
+
+/**
+ * PERF-003 acceptance: **`/performance` opens with the finding, ABOVE THE FOLD** —
+ * `PRD.md §8` lists it as an MVP criterion. Burying the finding under a calibration curve is
+ * the failure this task exists to prevent, and "above the fold" is geometry, so it is
+ * measured here in Chromium against production's real run-2 payload rather than asserted
+ * in jsdom, where every element measures zero.
+ */
+describe('/performance opens with the finding, above the fold (PERF-003)', () => {
+  const PHONE = { width: 390, height: 844 }
+
+  const open = async (viewport: { width: number; height: number }) => {
+    const page = await browser.newPage({ viewport })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(performanceUrl, { waitUntil: 'networkidle' })
+    await page.waitForSelector('#finding')
+    return { page, errors }
+  }
+
+  it('is measuring a STYLED page, with no errors', async () => {
+    const { page, errors } = await open(VIEWPORT)
+    const applied = await page.evaluate(() => ({
+      background: getComputedStyle(document.body).backgroundColor,
+      headingSize: getComputedStyle(document.querySelector('h1')!).fontSize,
+      weights: [...document.querySelectorAll('th, h1, h2, dt')]
+        .map((el) => Number(getComputedStyle(el).fontWeight)),
+    }))
+    expect(errors, errors.join(' | ')).toEqual([])
+    expect(applied.background).toBe('rgb(11, 13, 15)')
+    expect(applied.headingSize).toBe('15px')
+    // `DESIGN_SYSTEM.md §3`: no 700. A `<th>` inherits the browser's bold unless reset.
+    expect(applied.weights.length).toBeGreaterThan(0)
+    expect(Math.max(...applied.weights)).toBeLessThanOrEqual(600)
+    await page.close()
+  }, 60_000)
+
+  it('puts the whole finding — verdict, skill, edge, counts and ADR links — above 900px', async () => {
+    const { page } = await open(VIEWPORT)
+    const measured = await page.evaluate(() => {
+      const finding = document.getElementById('finding')!
+      const bottom = (el: Element | null): number => el?.getBoundingClientRect().bottom ?? Number.NaN
+      return {
+        top: finding.getBoundingClientRect().top,
+        bottom: bottom(finding),
+        skill: bottom(finding.querySelector('[data-q="skill"]')),
+        edge: bottom(finding.querySelector('[data-q="edge"]')),
+        links: [...finding.querySelectorAll('a[href^="#adr-0"]')].map(bottom),
+        later: [...document.querySelectorAll('article > section')].slice(1)
+          .map((s) => s.getBoundingClientRect().top),
+        text: finding.textContent ?? '',
+      }
+    })
+    expect(measured.bottom, `finding ends at ${measured.bottom}px`).toBeLessThanOrEqual(VIEWPORT.height)
+    expect(measured.skill).toBeLessThanOrEqual(VIEWPORT.height)
+    expect(measured.edge).toBeLessThanOrEqual(VIEWPORT.height)
+    // Three from the finding (016/017/018) and the lower-bound link (022).
+    expect(measured.links.length).toBeGreaterThanOrEqual(4)
+    for (const link of measured.links) expect(link).toBeLessThanOrEqual(VIEWPORT.height)
+    for (const top of measured.later) expect(top).toBeGreaterThan(measured.top)
+    expect(measured.text).toContain('−5,09%')
+    expect(measured.text).toContain('0 dari 12')
+    expect(measured.text).toContain('0 dari 15')
+    await page.close()
+  }, 60_000)
+
+  it('and the measurement is not vacuous — the breakdowns run far past the fold', async () => {
+    const { page } = await open(VIEWPORT)
+    const measured = await page.evaluate(() => ({
+      height: document.documentElement.scrollHeight,
+      decisions: document.getElementById('decisions')!.getBoundingClientRect().top,
+    }))
+    expect(measured.height).toBeGreaterThan(VIEWPORT.height)
+    expect(measured.decisions).toBeGreaterThan(VIEWPORT.height)
+    await page.close()
+  }, 60_000)
+
+  it('the ADR links land on their decision in a real browser', async () => {
+    const { page } = await open(VIEWPORT)
+    await page.click('#finding a[href="#adr-016"]')
+    const landed = await page.evaluate(() => ({
+      scrolled: window.scrollY,
+      top: document.getElementById('adr-016')!.getBoundingClientRect().top,
+    }))
+    expect(landed.scrolled).toBeGreaterThan(0)
+    expect(landed.top).toBeGreaterThanOrEqual(0)
+    expect(landed.top).toBeLessThan(VIEWPORT.height)
+    await page.close()
+  }, 60_000)
+
+  it('still opens with the verdict and the skill on a phone', async () => {
+    // `DESIGN_SYSTEM.md §9`: mobile is recomposed, not shrunk — and a phone reader must meet
+    // the finding first too, not a table they have to scroll past.
+    const { page } = await open(PHONE)
+    const measured = await page.evaluate(() => ({
+      verdict: document.getElementById('finding-h')!.getBoundingClientRect().bottom,
+      skill: document.querySelector('#finding [data-q="skill"]')!.getBoundingClientRect().bottom,
+      edge: document.querySelector('#finding [data-q="edge"]')!.getBoundingClientRect().bottom,
+    }))
+    expect(measured.verdict).toBeLessThanOrEqual(PHONE.height)
+    expect(measured.skill).toBeLessThanOrEqual(PHONE.height)
+    expect(measured.edge, `edge ends at ${measured.edge}px`).toBeLessThanOrEqual(PHONE.height)
+    await page.close()
+  }, 60_000)
+
+  it.each([[1440, 900], [768, 1024], [390, 844]])(
+    'never scrolls the body sideways at %ipx (DESIGN_SYSTEM.md §9)', async (width, height) => {
+      const { page } = await open({ width, height })
+      const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+      await page.close()
+    }, 60_000)
 })

@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1084 tests harus lulus)
+Verifikasi state: npm run check:all   (1116 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -850,10 +850,34 @@ backups had touched `core` after the last build. **Rebuild after restoring a pla
 3. The downside-tail caveat is added → **`METHODOLOGY.md §11` item 8**. Done; it has to reach
    `/methodology` verbatim through `UX-001`.
 
-**Next: `PERF-003`** (`OPUS`), the `/performance` page, which opens with the negative
-finding. `/api/performance` already puts `finding` first (`API-006`). Then `API-009`,
-`UI-008`, Phase 7 (`UX-*`) and Phase 8 (deploy). `PROD-003` (the quote) is still a planner
-decision. `G4` follows Phase 7.
+## ✅ **`PERF-003` CLOSED 2026-09-11 — `/performance` opens with the finding**
+
+**1116 tests pass**, up from 1084. Verified in Chromium against the live API.
+
+✅ **Measured above the fold.** At 1440×900 the finding block ends at **532px**. It holds the
+verdict, skill −5,09%, the edge with its lower-bound interval, 0/12, 0/15, 2/36 and the
+ADR links. On a 390×844 phone the skill ends at 512px and the edge at 604px.
+
+✅ **Skill is beside every edge**: 64 of them, checked by a DOM walk. The edge interval is
+labelled `batas bawah ketidakpastian` everywhere it appears. Every partition is shown with
+its `n`, and there is no numeric literal in the page source.
+
+⚠ **The repository is PRIVATE, so the ADR links point inside the page.** They land on
+`#decisions`, which summarises ADR-016/017/018/022. A link to GitHub would be dead for every
+reader.
+
+🔴 **Measuring the page found two shipped defects, both now fixed.** The shell header pushed
+the body 38px sideways at 390px on every data page. Every `<th>` in the product rendered at
+weight 700, which `§3` bans. **If you add a page, measure it at 390px too** — only 768px had
+been checked before.
+
+⚠ **`test-fixtures/performance.ts` is production's real run-2 payload.** Regenerate it from
+the API if run 2 is ever superseded. Do not hand-edit it.
+
+**Next: `API-009`** (keyset pagination for `/predictions`), then **`UI-008`** (the
+reconciliation badge), then Phase 7 (`UX-*`) and Phase 8 (deploy). `UX-002` is mostly built
+by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
+still a planner decision. `G4` follows Phase 7.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

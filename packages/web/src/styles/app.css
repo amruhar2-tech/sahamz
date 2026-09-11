@@ -20,6 +20,13 @@
     line-height: var(--text-base-lh);
   }
 
+  /*
+   * `DESIGN_SYSTEM.md §3`: 400 / 500 / 600, "no 700, no 800". Preflight resets headings but
+   * not `<th>`, so every table header in the product rendered at the browser's bold 700.
+   * Found by `PERF-003`'s screenshot review; `fold.test.ts` measures it.
+   */
+  th { font-weight: 500; }
+
   /* Never `outline: none` (`DESIGN_SYSTEM.md §8`). */
   :focus-visible {
     outline: 2px solid var(--focus);
