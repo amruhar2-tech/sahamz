@@ -4,7 +4,7 @@ import { Delta } from '../components/Delta.js'
 import { ProbabilityCells } from '../components/Probability.js'
 import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
-import { count } from '../format.js'
+import { price } from '../format.js'
 
 /**
  * The watchlist table (`UI-003`). `PRD.md §5.1`, `DESIGN_SYSTEM.md §5`.
@@ -156,7 +156,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
                 </th>
                 <td className="px-3 py-2 text-text-secondary">{row.name}</td>
                 <td className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
-                  {row.quote === undefined ? '—' : count(Math.round(row.quote.price * 100) / 100)}
+                  {row.quote === undefined ? '—' : price(row.quote.price)}
                 </td>
                 <td className="px-3 py-2 text-right">
                   {row.quote === undefined

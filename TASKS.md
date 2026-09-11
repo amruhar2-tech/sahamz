@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **2** | **G4** |
+| 7 UX | 8 | **3** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **64** | |
+| **Total** | **83** | **65** | |
 
 ---
 
@@ -2959,8 +2959,8 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 ## Phase 7 — UX · Gate **G4**
 
 **UX-001** Methodology page (translation of `METHODOLOGY.md`, **including §11 limitations**) · `SONNET`
-**UX-002** Performance page — calibration curve, edge, baselines. **Bad results as prominent as good.** · `SONNET`
-> *Substantially built by `PERF-003` (2026-09-11): finding, partitions, benchmarks and curve all ship. Planner to close or narrow.*
+**UX-002** Performance page — calibration curve, edge, baselines. **Bad results as prominent as good.** · `SONNET` · `DONE` 2026-09-11
+> *Closed as delivered by `PERF-003`, which built this exact page: the finding, the per-ticker, per-era and per-cell tables, the benchmarks and the calibration curve, with bad results first. What was left over is already owned elsewhere: loading and error states by `UX-004`, the phone layout by `UX-005`, and the accessibility pass by `UX-006`. Keeping a second task for the same page would only invite building it twice.*
 **UX-003** Data status page · `SONNET`
 **UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET`
 **UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
@@ -3058,10 +3058,10 @@ DESCRIBES and never instructs (`ADR-011`), and it does not suppress the base rat
 > - badge shown for `PASSED`: 2 failures;
 > - "latest" re-spelled inline in `/data-status`: 1 failure.
 >
-> **For the planner, seen in the live screenshot and outside this task:** the watchlist prints
-> prices through `count()`, so `357,90` renders as `357,9` and `95,80` as `95,8`, and the digits
-> in a tabular column no longer align. The detail header does the same. `price()` exists for
-> this (`UI-006`). It is a small `UX-*` fix and it was left alone here.
+> **Seen in the live screenshot and outside this task:** the watchlist printed prices through
+> `count()`, so `357,90` rendered as `357,9`, and the digits in a tabular column did not align.
+> The detail header did the same. *Fixed 2026-09-11 at the owner's go-ahead:* both now use
+> `price()`, which always prints two decimals.
 
 > **G4 review** — answer `DESIGN_SYSTEM.md §10` honestly. If #1 reads "AI product
 > launch", redesign before shipping.

@@ -180,7 +180,7 @@ export function StockDetail(
         </h1>
         <p className="mt-1 flex items-baseline gap-3">
           <span className="font-num text-xl tabular-nums text-text-primary">
-            {header.quote === undefined ? '—' : count(Math.round(header.quote.price * 100) / 100)}
+            {header.quote === undefined ? '—' : price(header.quote.price)}
           </span>
           {header.quote === undefined ? null : (
             <Delta value={header.quote.changePercent} label={`Perubahan ${header.ticker}`} />
