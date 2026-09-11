@@ -739,7 +739,8 @@ and `/performance` says the interval is not yet computed.** It does not print a 
 The pre-registered check also found that this unit is **too short for edge**. An edge has
 no outcome window, so the reason given above for the unit does not apply to it, and the
 stored interval is a lower bound. That finding concerns edge only. It does not test the
-base rate's `⌊N/H⌋`, and `ADR-022` recommends testing that separately.
+base rate's `⌊N/H⌋`, and `ADR-022` recommends testing that separately. *`BACK-011` then
+tested it, and `⌊N/H⌋` stands at every horizon — see `ADR-023`.*
 
 **What was rejected.**
 - *Publishing the day-weighted base rate with no interval.* Violates `PRD.md §6` rule 1 and
@@ -947,3 +948,79 @@ changed. A second dry run reproduced the stored report byte for byte.
 strengthens it. For Finding 2, a longer grid showing the SE plateaus. The plateau length
 then becomes the unit for edge, in a new entry that amends `ADR-020` for this quantity
 only.
+
+---
+
+### ADR-023 · The base rate's `⌊N/H⌋` stands — tested against its own outcomes
+**Accepted** · 2026-09-11 · *`BACK-011`, pre-registered as `b137598`, run once, read-only.*
+*Confirms `ADR-020` §2 against the measurement that ADR named. A negative result, kept.*
+
+`ADR-020` gave the published base rate `n_eff = ⌊N/H⌋` and named what would change it: a
+measured demonstration that eligible-day outcomes stay dependent beyond `H` bars. `ADR-022`
+recommended running exactly that, because `BACK-010` had just found the same unit too short
+for edge, and the owner accepted.
+
+**The test.** 432 surfaces (12 tickers × 4 horizons × 9 outcome flags), each over the exact
+pool the product publishes from. `p̂`, `n` and `n_eff` were checked identical to
+`publishableBaseRates` before anything was measured. The SE the published Wilson interval
+rests on, `√(p̂(1−p̂)/⌊N/H⌋)`, was compared with a block-bootstrap SE over disjoint blocks of
+`H`, `2H` and `4H` pool days, with B = 10,000 and seed 0. A surface is too narrow when
+`SE(4H)/SE_pub − 1` exceeds the noise of its `4H` estimate. A horizon is declared when a
+majority of its surfaces are too narrow.
+
+**The result: no horizon is declared.**
+
+| | too narrow | median SE(H)/SE_pub | SE(2H)/SE_pub | SE(4H)/SE_pub | largest at 4H |
+|---|---|---|---|---|---|
+| H=7 | 2 of 108 | 0.72 | 0.80 | 0.87 | 1.24 |
+| H=14 | 1 of 108 | 0.70 | 0.79 | 0.86 | 1.17 |
+| H=30 | 0 of 99 | 0.69 | 0.77 | 0.83 | 1.09 |
+| H=60 | 0 of 99 | 0.68 | 0.76 | 0.80 | 1.06 |
+
+Three of 432 surfaces fire. A one-sided two-standard-error rule fires on about one test in
+forty even with no understatement at all, so this is chance level. PLTR at H=30 and H=60
+has fewer than ten `4H` blocks and is reported as unmeasurable.
+
+**Decision.** `⌊N/H⌋` stands for the base rate at every horizon. No published interval
+changes.
+
+**Why it holds — which is not the same as "outcomes are independent beyond `H`".** Two
+findings point in different directions, and both are real.
+1. **Dependence does extend beyond `H`.** The SE keeps rising from `H` to `2H` to `4H` in
+   most surfaces: 90 of 108 at H=7, then 81, 54 and 29 at the longer horizons. Volatility
+   clustering is present in this data.
+2. **`⌊N/H⌋` has slack, and the slack absorbs it.** Blocks of exactly `H` give a bootstrap
+   SE of only about 0.70 of `SE_pub`. The `H` overlapping windows inside one block are not
+   perfectly correlated, so the unit counts as one observation something that carries
+   somewhat more. At `4H` the median is still 0.80–0.87. That conservatism was never
+   designed to cover dependence beyond `H`. Measured, it does, out to four windows.
+
+**Where the margin is thinnest — disclosed, not acted on.** All three surfaces that fire are
+`touchDn10`: AMZN at H=7 (1.24×) and H=14 (1.17×), and NVDA at H=7 (1.11×). Six of the eight
+largest ratios are the −10% touch. The downside tail at short horizons, for the most
+volatile names, is where crashes cluster, which is the mechanism this test was written for.
+Those three intervals understate by at least the ratio shown, because the reported size is
+a lower bound (the fixtures prove it). Short-horizon touch flags have the least slack
+overall, with a median of 0.93 at H=7.
+
+**What this does not establish.** The SE has not plateaued at `4H`, so the test cannot say
+the published interval is adequate for longer blocks. What it does show is that the slack
+covers dependence out to four windows.
+
+**Disclosed.** The first attempt to run was refused by `FOUND-009` before any connection
+was opened. Restoring the planted-regression backups had touched `core` after its last
+build. The fix was `npm run typecheck`, followed by the one run.
+
+**What was rejected.**
+- *Widening only the three surfaces that fired.* That is choosing cells after seeing the
+  results, from a count consistent with chance.
+- *Declaring on the number of surfaces above 1.00* (11 at H=7). That is not the registered
+  rule, which measures each surface against the noise of its own estimate.
+
+**Optional, for the owner.** The downside-tail caveat could be added to `/methodology`'s
+limitations (`METHODOLOGY.md §11`). That would be a documentation change, not an interval
+change, and nothing in the rule requires it.
+
+**What would change the answer.** A new pre-registered measurement over longer blocks,
+showing `SE(L)/SE_pub` above 1 for a majority of one horizon's surfaces. The most plausible
+candidate is the H=7 touch flags.

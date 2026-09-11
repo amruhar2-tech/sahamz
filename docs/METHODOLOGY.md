@@ -241,6 +241,15 @@ estimate over `N` correlated observations with an interval on `n_eff` independen
 the same design-effect correction as everywhere else in this section; it is only written
 differently because the population is contiguous rather than scattered.
 
+**Tested against its own outcomes (`BACK-011`, `ADR-023`).** Over 432 surfaces, a block
+bootstrap over blocks of `H`, `2H` and `4H` days found dependence beyond `H` in most of them,
+so volatility clustering is real here. But the SE at `4H` stays below the one `⌊N/H⌋`
+implies, at a median of 0.80–0.87 of it. The `H` overlapping windows inside a block are
+not perfectly correlated, and the unit's conservatism absorbs the rest. No horizon was
+declared too narrow. Three surfaces were, all `touchDn10` at short horizons on AMZN and
+NVDA. **`⌊N/H⌋` stands.** The margin is thinnest for the downside tail at short horizons, and
+the test says nothing about blocks longer than `4H`.
+
 ### 5.3 Confidence interval
 
 **Wilson score interval** at 95% (`z = 1.96`) on `n_eff` — chosen over the normal

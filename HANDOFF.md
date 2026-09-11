@@ -26,7 +26,8 @@ Baca dulu, berurutan:
   4. plans/current-plan.md
   5. docs/DECISIONS.md  — ADR, jangan buka ulang tanpa alasan baru
                           (ADR-018/019/020 = keputusan G3 dan revisi spesifikasi,
-                           ADR-022 = interval mean edge, batas bawah; keputusannya sudah diambil)
+                           ADR-022 = interval mean edge, batas bawah; keputusannya sudah diambil,
+                           ADR-023 = ⌊N/H⌋ base rate tetap berlaku, margin tertipis di ekor bawah)
 
 Lalu baca dokumen yang relevan untuk task berikutnya saja
 (docs/AI_DEVELOPMENT.md §2 menentukan konteks apa per jenis task).
@@ -34,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1073 tests harus lulus)
+Verifikasi state: npm run check:all   (1084 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -821,8 +822,29 @@ entry could report stale flags for five minutes.
 ⚠ **`verdictOf` (`performance.ts`) and `skillOf` (`analysis.ts`) apply the same rule in
 two places.** This is flagged, not refactored.
 
-Remaining: `BACK-011` (before `G4`), `PERF-003` (`OPUS`), Phase 7 (`UX-*`) and Phase 8
-(deploy). `PROD-003` (the quote) is still a planner decision.
+## ✅ **`BACK-011` CLOSED 2026-09-11 — the base rate's `⌊N/H⌋` stands**
+
+`ADR-023`. Pre-registered as `b137598`, run once, read-only. **1084 tests pass.**
+
+✅ **No horizon is declared.** Surfaces too narrow: 2/108, 1/108, 0/99 and 0/99 at H=7, 14,
+30 and 60, which is chance level. Median SE(4H)/SE_pub is 0.87, 0.86, 0.83 and 0.80. **No
+published interval changes.**
+
+⚠ **That is not "outcomes are independent beyond `H`."** Dependence beyond `H` shows up in
+90, 81, 54 and 29 surfaces, and the SE is still climbing at `4H`. `⌊N/H⌋` survives because
+blocks of exactly `H` give only about 0.70 of the published SE, and the unit's conservatism
+absorbs the rest. Blocks longer than `4H` are untested.
+
+⚠ **The thinnest margin is the downside tail.** All three surfaces that fire are
+`touchDn10`: AMZN at H=7 (1.24×) and H=14 (1.17×), and NVDA at H=7 (1.11×). This is crash
+clustering. It is disclosed in `ADR-023` and not acted on. Adding the caveat to
+`/methodology` is optional and the owner's call.
+
+⚠ **`FOUND-009` caught a stale build before the run.** Restoring the planted-regression
+backups had touched `core` after the last build. **Rebuild after restoring a planted file.**
+
+Remaining: `PERF-003` (`OPUS`), Phase 7 (`UX-*`) and Phase 8 (deploy). `PROD-003` (the quote)
+is still a planner decision. `G4` follows Phase 7.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

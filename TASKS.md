@@ -16,13 +16,13 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 11 | **10** | **G3 ✔** |
+| 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **81** | **60** | |
+| **Total** | **81** | **61** | |
 
 ---
 
@@ -1979,7 +1979,7 @@ and the ratio is reported · published whatever it says.
 > `docs/DECISIONS.md` (`ADR-022`, a pointer in `ADR-020` §3) · `METHODOLOGY.md §10` ·
 > `DATA_MODEL.md §6` · `API.md` · `HANDOFF.md` · `README.md`.
 
-**BACK-011** · Does the base rate's `⌊N/H⌋` hold for its outcomes? · **`OPUS`** · deps: BACK-010 · `IN_PROGRESS`
+**BACK-011** · Does the base rate's `⌊N/H⌋` hold for its outcomes? · **`OPUS`** · deps: BACK-010 · `DONE` 2026-09-11
 Apply `BACK-010`'s dependence check (R3) to the eligible-day outcome flags behind the
 published base rate, which is the product's headline number, **before `G4`**. `ADR-020` names this
 exact measurement as what would change `n_eff = ⌊N/H⌋`; `ADR-022` recommended it and the
@@ -2028,6 +2028,33 @@ extends beyond `H`, the finding goes to an ADR before any published interval cha
 > rather than dropped. (The first draft of that test asserted > 1.3×. It failed before any
 > production run, and the arithmetic above replaced a guessed threshold. No constant or rule
 > changed.)
+
+> ✅ **CLOSED 2026-09-11 — `⌊N/H⌋` STANDS. Run once, read-only, published as `ADR-023`.**
+> 1084 tests pass. R1 held: every surface's `p̂`, `n` and `n_eff` were identical to
+> `publishableBaseRates`.
+>
+> | | too narrow | median SE(H)/SE_pub | SE(2H)/SE_pub | SE(4H)/SE_pub | declared |
+> |---|---|---|---|---|---|
+> | H=7 | 2 of 108 | 0.72 | 0.80 | 0.87 | no |
+> | H=14 | 1 of 108 | 0.70 | 0.79 | 0.86 | no |
+> | H=30 | 0 of 99 | 0.69 | 0.77 | 0.83 | no |
+> | H=60 | 0 of 99 | 0.68 | 0.76 | 0.80 | no |
+>
+> ⚠ **This is not "outcomes are independent beyond `H`."** Dependence beyond `H` is present
+> in 90, 81, 54 and 29 surfaces, and the SE is still climbing at `4H`. `⌊N/H⌋` survives
+> because blocks of exactly `H` give only about 0.70 of the published SE: the unit's
+> conservatism absorbs the rest, out to four windows. Blocks longer than `4H` are untested.
+>
+> ⚠ **The thinnest margin is the downside tail.** All three surfaces that fire are
+> `touchDn10`: AMZN at H=7 (1.24×) and H=14 (1.17×), and NVDA at H=7 (1.11×). Six of the
+> eight largest ratios are the −10% touch, which is crash clustering. This is disclosed and
+> not acted on. Widening those three cells would mean choosing cells after seeing the
+> results, from a count consistent with chance. PLTR at H=30 and H=60 is unmeasurable (fewer
+> than ten `4H` blocks).
+>
+> **Disclosed.** `FOUND-009` refused the first attempt before any connection was opened,
+> because restoring the planted-regression backups had touched `core` after its build. The
+> fix was `npm run typecheck`, then the one run.
 
 ---
 
