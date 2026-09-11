@@ -12,6 +12,7 @@ import { formatEvaluation, runEvaluation, type EvaluateMode } from './evaluate.j
 import { formatMetrics, runMetrics } from './metrics-job.js'
 import { formatWeights, validateWeights } from './weights.js'
 import { formatNeighbourhood, validateNeighbourhood } from './neighbourhood.js'
+import { checkBaseRateDependence, formatBaseRateDependence } from './baserate-dependence.js'
 import { formatReconciliation, runReconciliation } from './reconcile.js'
 import { rederiveStored, runIngestion, type IngestMode } from './ingest.js'
 import { MVP_UNIVERSE } from './universe.js'
@@ -345,6 +346,17 @@ async function main(): Promise<void> {
       return
     }
 
+    if (command === 'base-rate-dependence') {
+      // BACK-011 is pre-registered: the measurement and rules R1–R5 are in
+      // packages/core/src/baserate-dependence.ts, committed before the first run. Read-only:
+      // it writes nothing and changes no published number (R1).
+      console.log('base-rate dependence — pre-registered, read-only, writes nothing\n')
+      const summary = await checkBaseRateDependence(pool, { log: (m) => { console.log(m) } })
+      console.log('')
+      console.log(formatBaseRateDependence(summary))
+      return
+    }
+
     if (command === 'levels') {
       const tickerArg = args.find((a) => a.startsWith('--tickers='))
       const tickers = tickerArg?.slice('--tickers='.length).split(',')
@@ -370,7 +382,7 @@ async function main(): Promise<void> {
       return
     }
 
-    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] [--store] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | weights [--tickers=A,B] [--horizons=30] [--split=YYYY-MM-DD] | neighbourhood [--tickers=A,B] [--horizons=30] | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
+    console.error('usage: cli.ts seed | ingest [--daily] [--tickers=A,B] | rederive [--tickers=A,B] | coverage | reconcile | compute | analogues --ticker=T --date=YYYY-MM-DD [--horizon=7|14|30|60] | levels [--tickers=A,B] [--store] | evaluate --dry-run|--rehearse|--store [--run=N] | metrics --dry-run|--store [--run=N] | weights [--tickers=A,B] [--horizons=30] [--split=YYYY-MM-DD] | neighbourhood [--tickers=A,B] [--horizons=30] | base-rate-dependence | backtest --dry-run|--rehearse|--store [--tickers=A,B] [--horizons=7,30] [--max-dates=N] [--start-bar=N] [--step=N]')
     process.exitCode = 1
   } finally {
     await pool.end()

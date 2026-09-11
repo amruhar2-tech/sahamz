@@ -31,6 +31,7 @@
     "metrics": "tsx packages/jobs/src/cli.ts metrics",
     "weights": "tsx packages/jobs/src/cli.ts weights",
     "neighbourhood": "tsx packages/jobs/src/cli.ts neighbourhood",
+    "base-rate-dependence": "tsx packages/jobs/src/cli.ts base-rate-dependence",
     "levels": "tsx packages/jobs/src/cli.ts levels",
     "api": "tsx packages/api/src/main.ts"
   },

@@ -1979,7 +1979,7 @@ and the ratio is reported · published whatever it says.
 > `docs/DECISIONS.md` (`ADR-022`, a pointer in `ADR-020` §3) · `METHODOLOGY.md §10` ·
 > `DATA_MODEL.md §6` · `API.md` · `HANDOFF.md` · `README.md`.
 
-**BACK-011** · Does the base rate's `⌊N/H⌋` hold for its outcomes? · **`OPUS`** · deps: BACK-010 · `BACKLOG`
+**BACK-011** · Does the base rate's `⌊N/H⌋` hold for its outcomes? · **`OPUS`** · deps: BACK-010 · `IN_PROGRESS`
 Apply `BACK-010`'s dependence check (R3) to the eligible-day outcome flags behind the
 published base rate, which is the product's headline number, **before `G4`**. `ADR-020` names this
 exact measurement as what would change `n_eff = ⌊N/H⌋`; `ADR-022` recommended it and the
@@ -1992,6 +1992,42 @@ extends beyond `H`, the finding goes to an ADR before any published interval cha
 > windows `H` bars apart share no bar, so `ADR-020`'s argument holds for them. The open
 > mechanism is volatility clustering, which can make outcomes dependent beyond `H` even
 > though their windows are disjoint. A null result here is informative and publishable.
+
+> **PRE-REGISTRATION — committed 2026-09-11 before any production outcome was read for
+> this task.** Code: `packages/core/src/baserate-dependence.ts` (constants, R1–R5),
+> `packages/jobs/src/baserate-dependence.ts` (the published pool, read-only),
+> `npm run base-rate-dependence`. **No direction is predicted.**
+>
+> **Surfaces.** 12 tickers × 4 horizons × 9 outcome flags = 432. Each uses the exact
+> eligible pool the product publishes from, anchored at the stock's newest feature date.
+> `p̂`, `n` and `n_eff` are checked identical to `publishableBaseRates` before anything is
+> measured, and the job refuses to continue otherwise (R1).
+>
+> **Measurement.** `SE_pub = √(p̂(1−p̂)/⌊N/H⌋)` — what the published Wilson width rests on
+> — is compared against the block-bootstrap SE of the mean. The bootstrap uses disjoint
+> blocks of `H`, `2H` and `4H` pool days in bar order, B = 10,000, seed 0, and the same
+> `clusterBootstrap` as `BACK-010`. Gate: 10 blocks at `4H`, otherwise the surface is
+> reported as unmeasurable.
+>
+> **Rules.**
+> - **R2** A surface's published interval is too narrow when
+>   `SE(4H)/SE_pub − 1 > 2/√(2(G₄ − 1))`. Dependence extends beyond `H` when
+>   `SE(4H)/SE(H) − 1` exceeds the same noise.
+> - **R3** A horizon is DECLARED when more than half of its measurable surfaces are too
+>   narrow. With 108 surfaces per horizon, about one in forty fires by chance.
+> - **R4** A declared horizon goes to an ADR, and widening is the owner's decision. An
+>   undeclared horizon keeps `⌊N/H⌋`, and that is published as a negative result.
+> - **R5** One pass, with the constants pinned by a test.
+>
+> **What the fixtures prove.** Touch flags built from iid returns have dependence that
+> ends at `H`, which is `ADR-020`'s assumption, and they are NOT called too narrow. Flags
+> driven by regimes eight windows long ARE called too narrow. ⚠ **The size the check reports
+> is a lower bound.** In that fixture the true understatement is about 1.7×, while the check
+> reports about 1.2×, because a `4H` block is half a regime. So a surface that fires is
+> understated by *at least* the reported ratio. A short pool is reported as unmeasurable
+> rather than dropped. (The first draft of that test asserted > 1.3×. It failed before any
+> production run, and the arithmetic above replaced a guessed threshold. No constant or rule
+> changed.)
 
 ---
 
