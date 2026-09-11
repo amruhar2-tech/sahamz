@@ -936,6 +936,13 @@ changed. A second dry run reproduced the stored report byte for byte.
    names exactly this measurement as what would change `⌊N/H⌋`. *Recommendation:* a
    pre-registered task that applies R3's check to eligible-day outcomes before `G4`.
 
+**Decided 2026-09-11 — the owner accepted both recommendations.**
+1. `/performance` serves `edgeCi` as stored and marks it a **lower bound**. It never serves
+   the naive interval, and skill stays the headline. The block count and block length
+   are not stored per row, so `/api/methodology` states the block rule instead
+   (`API-006`).
+2. The base-rate check is **`BACK-011`**: pre-registered, one pass, before `G4`.
+
 **What would change the answer.** For Finding 1, nothing plausible: widening only
 strengthens it. For Finding 2, a longer grid showing the SE plateaus. The plateau length
 then becomes the unit for edge, in a new entry that amends `ADR-020` for this quantity

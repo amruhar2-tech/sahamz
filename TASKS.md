@@ -16,13 +16,13 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 10 | **10** | **G3 ✔** |
-| 6 API + UI | 15 | **14** | — |
+| 5 Backtest | 11 | **10** | **G3 ✔** |
+| 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **80** | **59** | |
+| **Total** | **81** | **60** | |
 
 ---
 
@@ -1979,6 +1979,20 @@ and the ratio is reported · published whatever it says.
 > `docs/DECISIONS.md` (`ADR-022`, a pointer in `ADR-020` §3) · `METHODOLOGY.md §10` ·
 > `DATA_MODEL.md §6` · `API.md` · `HANDOFF.md` · `README.md`.
 
+**BACK-011** · Does the base rate's `⌊N/H⌋` hold for its outcomes? · **`OPUS`** · deps: BACK-010 · `BACKLOG`
+Apply `BACK-010`'s dependence check (R3) to the eligible-day outcome flags behind the
+published base rate, which is the product's headline number, **before `G4`**. `ADR-020` names this
+exact measurement as what would change `n_eff = ⌊N/H⌋`; `ADR-022` recommended it and the
+owner accepted it on 2026-09-11.
+✔ Pre-registered before it is run · one pass · published whatever it says · if dependence
+extends beyond `H`, the finding goes to an ADR before any published interval changes.
+
+> **Why this is not a foregone conclusion after `BACK-010`.** An edge has no outcome window,
+> which is why `ADR-020`'s argument did not apply to it. Outcomes do have one: two
+> windows `H` bars apart share no bar, so `ADR-020`'s argument holds for them. The open
+> mechanism is volatility clustering, which can make outcomes dependent beyond `H` even
+> though their windows are disjoint. A null result here is informative and publishable.
+
 ---
 
 ## Phase 6 — API + Dashboard
@@ -2383,11 +2397,58 @@ indicators stay on their own endpoint (`API-005`), not duplicated here.
 > twelve, which computes **twelve base rates over ~82,000 eligible rows** to render a name
 > and a price. Verified on production: NVDA, 6,948 bars, first 1999-01-22, last 2026-09-04.
 
-**API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005, BACK-010 · `BACKLOG`
+**API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005, BACK-010 · `DONE` 2026-09-11
 ✔ `/methodology` returns **live** engine params, not hardcoded copies, **including the
 `n_eff` unit per basis** · `/performance` leads with **Brier skill vs base rate**, not
 with the calibration curve (`PERF-003`) · `edgeCi` from `backtest_metrics.edge_ci_*`,
 presented per `ADR-022`'s open decision (1): never the naive interval, and absent below the gate · `baseline_always_up` exposed as `alwaysReached`.
+
+> **Closed 2026-09-11.** `packages/api/src/performance.ts`, `methodology.ts`,
+> `datastatus.ts` and `predictions.ts`, all registered through `dataRoute`. There are 42 new
+> tests (1073 in total). Verified against production through the running API.
+>
+> ✅ **`/performance` opens with the finding.** `finding` is the first property of the object
+> AND of the schema, and Fastify serialises in schema order. Live values:
+> - skill **−5.09%**, positive in **2 of 36** cells, **0 of 12** tickers and **0 of 15** eras,
+>   linking `ADR-016`/`017`/`018`;
+> - pooled `edgeCi` [−0.67, +0.08]pp carrying `uncertainty: "lower_bound"`
+>   (`ADR-022`, decided 2026-09-11), absent for the 2025–2027 era, and no naive interval
+>   anywhere;
+> - `alwaysReached`, never the column name; buy & hold kept out of the Brier block; the
+>   calibration curve labelled `conditional`;
+> - 199 ms cold, `max-age=3600`.
+>
+> ✅ **`/methodology` cannot hold a copy of a number.** Every value is imported from
+> `@sahamz/core`. A test strips comments and strings from the source and fails on any
+> numeric literal. The payload carries both `n_eff` units, the edge interval's block rule
+> and its lower-bound label, and lists the direction score as retired (`ADR-019`).
+>
+> ⚠ **`/data-status` reports what is stored, unsmoothed.** Coverage comes from `computeCoverage`,
+> the same function the coverage job uses. Live, it shows:
+> - GOOGL's latest reconciliation `FAILED` while its status is `OK`;
+> - the 6 `BLOCKING` flags (AMZN 1, META 1, WDC 4, all `reconciliation_divergence`);
+> - 6 ingestion runs that never completed;
+> - one missing AAPL day.
+>
+> It is `no-store` and not cached in process, because flags and reconciliations change
+> without a new dataset version. It took 549 ms.
+>
+> ⚠ **`/predictions` is capped, not paginated**, because `API.md §5` specifies no
+> pagination. `ticker` is required, and the newest 2,000 rows come back with `total`,
+> `returned` and `truncated` (NVDA has 32,229 predictions, so its response is truncated).
+> Every probability sits in `conditional` with `basis: "conditional"`, and `outcome` is
+> absent while the horizon is open (90 of 144 NVDA predictions in August 2026). A
+> non-calendar date returns 400 naming the field; an unknown ticker returns 404.
+>
+> **Four regressions were planted, and each turned the suite red:** a field placed ahead of
+> `finding`, a prediction labelled `base_rate`, `k: 250` hardcoded, and acknowledged flags
+> included.
+>
+> **For the planner:**
+> 1. Full prediction history in a UI would need pagination, which is a spec change.
+> 2. Whether GOOGL's `FAILED` reconciliation should surface as a UI badge (`ADR-014`).
+> 3. `verdictOf` (`performance.ts`) and `skillOf` (`analysis.ts`) apply the same rule in two
+>    places. This is flagged, not refactored (`AI_DEVELOPMENT.md §4.4`).
 
 **API-007** · Rate limit + security headers · `SONNET` · deps: API-001 · `DONE` 2026-09-10
 ✔ 60/min per IP · ticker validated against `^[A-Z]{1,6}$` and resolved via DB.
@@ -2828,8 +2889,7 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 > announced as a disclosure, and it works with CSS disabled — none of which a `div` with
 > an `onClick` gives you.
 
-> **Phase 6 is complete except `API-006`**, which `BACK-010` unblocked on 2026-09-11.
-> Settle `ADR-022`'s open decision (1) before building `/performance`.
+> ✅ **Phase 6 is complete.** `API-006` closed 2026-09-11.
 
 ---
 

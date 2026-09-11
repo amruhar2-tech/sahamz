@@ -26,7 +26,7 @@ Baca dulu, berurutan:
   4. plans/current-plan.md
   5. docs/DECISIONS.md  — ADR, jangan buka ulang tanpa alasan baru
                           (ADR-018/019/020 = keputusan G3 dan revisi spesifikasi,
-                           ADR-022 = interval mean edge, dua keputusan terbuka)
+                           ADR-022 = interval mean edge, batas bawah; keputusannya sudah diambil)
 
 Lalu baca dokumen yang relevan untuk task berikutnya saja
 (docs/AI_DEVELOPMENT.md §2 menentukan konteks apa per jenis task).
@@ -34,7 +34,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1031 tests harus lulus)
+Verifikasi state: npm run check:all   (1073 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -790,9 +790,39 @@ any interval is narrower than the naive one or excludes its own mean (R2). All o
 columns were checked against a pre-write snapshot: 0 changed. A second dry run
 reproduced the stored report byte for byte.
 
-**Phase 6 is complete except `API-006`, which `BACK-010` has now unblocked.** Settle
-`ADR-022`'s open decision (1) first. Remaining: `API-006` and `PERF-003`, then Phase 7
-(`UX-*`) and Phase 8 (deploy). `PROD-003` (the quote) is still a planner decision.
+## ✅ **`API-006` CLOSED 2026-09-11 — Phase 6 is complete**
+
+**1073 tests pass**, up from 1031. `/api/performance`, `/api/methodology`,
+`/api/data-status` and `/api/predictions` are all registered through `dataRoute` and verified
+against production.
+
+✅ **The owner took both of `ADR-022`'s decisions, on its recommendations.** `edgeCi` is
+served as `{low, high, uncertainty: "lower_bound"}`. The base-rate dependence check is
+**`BACK-011`** (`OPUS`, pre-registered, before `G4`).
+
+✅ **`/performance` opens with the finding.** `finding` is the first property of the object
+AND of the schema, and Fastify serialises in schema order. Live values: skill −5.09%, 2 of 36
+cells, 0 of 12 tickers, 0 of 15 eras. Planting a field ahead of it turns a test red.
+`PERF-003` builds the page on this.
+
+✅ **`/methodology` cannot hold a copy of a number.** A test strips comments and strings
+from the source and fails on any numeric literal. Planting `k: 250` turned it red.
+
+⚠ **`/data-status` reports what is stored.** That includes GOOGL's `FAILED` reconciliation
+next to `status: OK`, and the 6 `BLOCKING` flags. It is `no-store` and `cacheable: false`.
+Flags and reconciliations change without a new dataset version, so a dataset-keyed cache
+entry could report stale flags for five minutes.
+
+⚠ **`/predictions` is capped, not paginated**, because `API.md §5` specifies no pagination.
+`ticker` is required, and the newest 2,000 rows come back with
+`total`/`returned`/`truncated`. Every probability sits in `conditional` with
+`basis: "conditional"`. A UI that needs the full history needs a spec change first.
+
+⚠ **`verdictOf` (`performance.ts`) and `skillOf` (`analysis.ts`) apply the same rule in
+two places.** This is flagged, not refactored.
+
+Remaining: `BACK-011` (before `G4`), `PERF-003` (`OPUS`), Phase 7 (`UX-*`) and Phase 8
+(deploy). `PROD-003` (the quote) is still a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

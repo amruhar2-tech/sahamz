@@ -17,6 +17,12 @@ import {
   INDICATORS_SCHEMA, INDICATORS_REQUEST_SCHEMA,
   type Basis, type Timeframe,
 } from './bars.js'
+import { performance, PERFORMANCE_SCHEMA } from './performance.js'
+import { methodology, METHODOLOGY_SCHEMA } from './methodology.js'
+import { dataStatus, DATA_STATUS_SCHEMA } from './datastatus.js'
+import {
+  predictions, predictionsQueryOf, PREDICTIONS_REQUEST_SCHEMA, PREDICTIONS_SCHEMA,
+} from './predictions.js'
 
 /**
  * The process (API-001). The ONLY place the real world is wired in: config from the
@@ -186,6 +192,42 @@ const app = buildServer({
         ...(q.date === undefined ? {} : { date: q.date }),
       })
     })
+
+    // API-006. `API.md §6`: an hour for the two that change only with a new run or a
+    // new engine; `no-store` and no in-process cache for data status, whose flags and
+    // reconciliations change without a new dataset version.
+    dataRoute(app_, deps, {
+      url: '/api/performance',
+      cacheControl: 'public, max-age=3600',
+      dataSchema: PERFORMANCE_SCHEMA,
+      keyParams: () => ({}),
+    }, () => performance(pool))
+
+    dataRoute(app_, deps, {
+      url: '/api/methodology',
+      cacheControl: 'public, max-age=3600',
+      dataSchema: METHODOLOGY_SCHEMA,
+      keyParams: () => ({}),
+    }, () => methodology())
+
+    dataRoute(app_, deps, {
+      url: '/api/data-status',
+      cacheControl: 'no-store',
+      dataSchema: DATA_STATUS_SCHEMA,
+      keyParams: () => ({}),
+      cacheable: false,
+    }, () => dataStatus(pool, today()))
+
+    dataRoute(app_, deps, {
+      url: '/api/predictions',
+      cacheControl: 'public, max-age=300',
+      schema: { schema: PREDICTIONS_REQUEST_SCHEMA },
+      dataSchema: PREDICTIONS_SCHEMA,
+      keyParams: (req) => {
+        const q = predictionsQueryOf(req.query)
+        return { ticker: q.ticker, from: q.from ?? '', to: q.to ?? '' }
+      },
+    }, (req) => predictions(pool, predictionsQueryOf(req.query)))
   },
 })
 
