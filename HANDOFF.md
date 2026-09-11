@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1197 tests harus lulus)
+Verifikasi state: npm run check:all   (1211 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -941,8 +941,15 @@ failed chart states its reason. Every page shares `PageLoading` and `PageError`,
 the reason, the code and a *"Muat ulang"* button. **Use `PageState` for any new page**, and
 never hand-write a loading or error block.
 
-**Next:** `UX-005` (phone layout), `UX-006` (accessibility), the `G4` review, then Phase 8
-(deploy). `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+## ✅ **`UX-005` CLOSED 2026-09-11 — the phone layout is recomposed**
+
+**1211 tests pass.** Below 768px every table stacks into label/value rows (`.stack-md` plus a
+`data-label` on every cell). The chart is 240px, and standalone controls are 44px. All five
+pages are measured at 390×844 in `fold.test.ts`. **A new table needs `stack-md` and a
+`data-label` on each `<td>`**; `responsive.test.tsx` fails otherwise.
+
+**Next:** `UX-006` (accessibility, axe-core), the `G4` review, then Phase 8 (deploy).
+`PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

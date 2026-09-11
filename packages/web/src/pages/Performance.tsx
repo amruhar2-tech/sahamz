@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CalibrationCurve, type CalibrationBin } from '../components/CalibrationCurve.js'
+import { TOUCH_INLINE } from '../components/touch.js'
 import { count, decimal, signedPercent, signedPoints } from '../format.js'
 
 /**
@@ -245,14 +246,14 @@ export function Performance({ data }: PerformanceProps): React.JSX.Element {
         </h2>
         <p className="mt-1 max-w-prose text-xs text-text-secondary">
           Rentang selisih yang tidak mencakup nol berarti angka kondisional bergeser dari angka
-          dasar di bagian itu — bukan bahwa ia membawa informasi. Itu pertanyaan skor, yang ada
-          di kolom sebelahnya.
+          dasar di bagian itu — bukan bahwa ia membawa informasi. Itu pertanyaan skor, yang
+          tampil di sampingnya.
         </p>
         <PartitionTable
           rows={data.byTicker}
           head="Saham"
           caption="Skor dan selisih mesin kemiripan per saham, dengan jumlah prediksinya."
-          label={(row) => <Link to={`/stocks/${row.key ?? ''}`} className="underline">{row.key}</Link>}
+          label={(row) => <Link to={`/stocks/${row.key ?? ''}`} className={`${TOUCH_INLINE} underline`}>{row.key}</Link>}
         />
       </section>
 
@@ -347,7 +348,7 @@ function PartitionTable(
 ): React.JSX.Element {
   return (
     <div className="mt-2 overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+      <table className="stack-md w-full border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-border-strong">
@@ -364,19 +365,19 @@ function PartitionTable(
           {rows.map((row, i) => (
             <tr key={row.key ?? i} className="border-b border-border hover:bg-surface-raised">
               <th scope="row" className="px-3 py-1 text-left font-num text-text-primary">{label(row)}</th>
-              <td className={`${TD_NUM} text-text-secondary`}>{count(row.n)}</td>
-              <td data-q="skill" className={`${TD_NUM} text-text-primary`}>
+              <td data-label="Prediksi" className={`${TD_NUM} text-text-secondary`}>{count(row.n)}</td>
+              <td data-label="Skor vs angka dasar" data-q="skill" className={`${TD_NUM} text-text-primary`}>
                 {row.brierSkillScore === undefined ? 'tidak terukur' : signedPercent(row.brierSkillScore, 2)}
               </td>
-              <td data-q="edge" className={`${TD_NUM} text-text-secondary`}>{signedPoints(row.meanEdge)}</td>
-              <td className={`${TD_NUM} text-text-secondary`}>
+              <td data-label="Selisih rata-rata, poin" data-q="edge" className={`${TD_NUM} text-text-secondary`}>{signedPoints(row.meanEdge)}</td>
+              <td data-label={`Rentang 95% selisih — ${LOWER_BOUND}`} className={`${TD_NUM} text-text-secondary`}>
                 {row.edgeCi === undefined
                   // Absent, not zero and not a dash standing in for a number (`API.md §7`).
                   ? <span className="font-ui text-xs text-text-muted">tidak dihitung: kurang dari 10 blok</span>
                   : `${signedPoints(row.edgeCi.low)} hingga ${signedPoints(row.edgeCi.high)}`}
               </td>
-              <td className={`${TD_NUM} text-text-secondary`}>{decimal(row.brier, 4)}</td>
-              <td className={`${TD_NUM} text-text-secondary`}>{decimal(row.ece, 4)}</td>
+              <td data-label="Brier" className={`${TD_NUM} text-text-secondary`}>{decimal(row.brier, 4)}</td>
+              <td data-label="ECE" className={`${TD_NUM} text-text-secondary`}>{decimal(row.ece, 4)}</td>
             </tr>
           ))}
         </tbody>
@@ -407,7 +408,7 @@ function Benchmarks({ overall }: { overall: PerformanceRow }): React.JSX.Element
   return (
     <>
       <div className="mt-2 overflow-x-auto">
-        <table className="border-collapse text-sm">
+        <table className="stack-md border-collapse text-sm">
           <caption className="sr-only">
             Skor Brier mesin kemiripan dan tiga pembanding pada prediksi yang sama.
           </caption>
@@ -422,8 +423,8 @@ function Benchmarks({ overall }: { overall: PerformanceRow }): React.JSX.Element
             {rows.map((row) => (
               <tr key={row.label} className="border-b border-border">
                 <th scope="row" className="px-3 py-1 text-left text-text-primary">{row.label}</th>
-                <td className={`${TD_NUM} text-text-primary`}>{decimal(row.value, 4)}</td>
-                <td className="px-3 py-1 text-xs text-text-secondary">{row.note}</td>
+                <td data-label="Brier" className={`${TD_NUM} text-text-primary`}>{decimal(row.value, 4)}</td>
+                <td data-label="Peran" className="px-3 py-1 text-xs text-text-secondary">{row.note}</td>
               </tr>
             ))}
           </tbody>

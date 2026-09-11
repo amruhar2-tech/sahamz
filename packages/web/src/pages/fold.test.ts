@@ -104,6 +104,26 @@ const BARS = {
   overlays: { sma20: [225, 226, 227], sma50: [210, 211, 212], sma200: [196, 196.5, 196.7] },
 }
 
+/** Three watchlist rows as `/api/stocks` serves them, GOOGL with its FAILED reconciliation. */
+const row = (ticker: string, name: string, price: number, value: number, low: number, high: number, n: number, nEff: number) => ({
+  ticker, name, exchange: 'US', currency: 'USD', status: 'OK',
+  ...(ticker === 'GOOGL' ? { reconciliation: { status: 'FAILED', runAt: '2026-09-08T18:38:35Z' } } : {}),
+  quote: { price, change: 1, changePercent: 0.0084, asOf: '2026-09-04', marketState: 'CLOSED', source: 'eod_close' },
+  signal: {
+    evidence: 'STRONG',
+    probability: {
+      value, target: 0.05, horizonDays: 30, metric: 'touch', sampleSize: n, effectiveSampleSize: nEff,
+      nEffUnit: 'disjoint_window', ci: { low, high }, basis: 'base_rate',
+    },
+  },
+  sparkline: [],
+})
+const STOCKS = [
+  row('AMD', 'Advanced Micro Devices', 477.57, 0.7707, 0.724, 0.812, 10423, 347),
+  row('GOOGL', 'Alphabet Inc. Class A', 338.46, 0.6572, 0.582, 0.725, 5018, 167),
+  row('NVDA', 'NVIDIA Corporation', 230.36, 0.7831, 0.723, 0.8332, 6418, 213),
+]
+
 const META = {
   datasetVersion: 'rederive-2026-09-08', modelVersion: 'model-v1',
   featureVersion: 'features-v1', computedAt: '2026-09-11T00:00:00.000Z',
@@ -135,6 +155,7 @@ beforeAll(async () => {
           if (path.startsWith('/api/performance')) return send(PERFORMANCE)
           if (path.startsWith('/api/methodology')) return send(METHODOLOGY)
           if (path.startsWith('/api/data-status')) return send(DATA_STATUS)
+          if (path === '/api/stocks' || path.startsWith('/api/stocks?')) return send(STOCKS)
           if (path.endsWith('/analysis')) return send(ANALYSIS)
           if (path.includes('/bars')) return send(BARS)
           if (path.startsWith('/api/stocks/')) return send(HEADER)
@@ -446,6 +467,98 @@ describe('/methodology reads as a document (UX-001)', () => {
     const overflow = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(0)
+    await page.close()
+  }, 60_000)
+})
+
+/**
+ * UX-005: `DESIGN_SYSTEM.md §9` — "Mobile (<768px): recomposed, not shrunk. The chart drops
+ * to 240px; tables become stacked label/value rows. Nothing is removed" — and `§8`'s 44×44
+ * touch targets. Measured on all five pages at 390×844, because the first measurement found
+ * two things no test had seen: the stock page scrolled 67px sideways, and the watchlist
+ * pushed the base rate, its interval and n_eff off the right edge of a phone.
+ *
+ * Links inside a sentence are exempt from the 44px rule, as WCAG 2.5.8 exempts them, and so
+ * is the chart library's own attribution link, which is not ours to resize.
+ */
+describe('the phone layout is recomposed, not shrunk (UX-005)', () => {
+  const PHONE = { width: 390, height: 844 }
+  const PAGES: readonly [string, string][] = [
+    ['/', 'tbody tr'], ['/stocks/NVDA', '#chart canvas'], ['/performance', '#finding'],
+    ['/methodology', '#batasan'], ['/data', '#penanda'],
+  ]
+  const open = async (path: string, ready: string, viewport = PHONE) => {
+    const page = await browser.newPage({ viewport })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(performanceUrl.replace('/performance', path), { waitUntil: 'networkidle' })
+    await page.waitForSelector(ready)
+    return { page, errors }
+  }
+
+  it.each(PAGES)('%s: no sideways scroll, and no control under 44px', async (path, ready) => {
+    const { page, errors } = await open(path, ready)
+    const measured = await page.evaluate(() => {
+      const inProse = (el: Element): boolean => {
+        const block = el.closest('p, li, dd')
+        return block !== null && (block.textContent ?? '').trim().length > (el.textContent ?? '').trim().length + 10
+      }
+      const small = [...document.querySelectorAll('a, button, summary')]
+        .filter((el) => !el.classList.contains('sr-only') && el.closest('#chart') === null && !inProse(el))
+        .map((el) => {
+          const box = el.getBoundingClientRect()
+          // A `touch-target` keeps its look and grows its hit area through `::after`.
+          const after = el.classList.contains('touch-target') ? getComputedStyle(el, '::after') : null
+          const w = Math.max(box.width, after === null ? 0 : parseFloat(after.width) || 0)
+          const h = Math.max(box.height, after === null ? 0 : parseFloat(after.height) || 0)
+          return { text: (el.textContent ?? '').trim().slice(0, 30), w: Math.round(w), h: Math.round(h) }
+        })
+        .filter((x) => x.w > 0 && (x.w < 44 || x.h < 44))
+      return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, small }
+    })
+    expect(errors, errors.join(' | ')).toEqual([])
+    expect(measured.overflow).toBeLessThanOrEqual(0)
+    expect(measured.small, JSON.stringify(measured.small)).toEqual([])
+    await page.close()
+  }, 60_000)
+
+  it('the watchlist answer is on screen, labelled, and sorting survives', async () => {
+    const { page } = await open('/', 'tbody tr')
+    const m = await page.evaluate(() => {
+      const nvda = [...document.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('NVDA'))!
+      const cell = nvda.querySelector('td[data-label^="Pernah"]')!
+      const buttons = [...document.querySelectorAll('thead button')]
+      return {
+        right: cell.getBoundingClientRect().right,
+        text: cell.textContent ?? '',
+        label: getComputedStyle(cell, '::before').content,
+        sortButtons: buttons.length,
+        visibleSort: buttons.filter((b) => b.getBoundingClientRect().width > 1).length,
+      }
+    })
+    expect(m.right).toBeLessThanOrEqual(PHONE.width)
+    expect(m.text).toContain('78,3%')
+    expect(m.label).toContain('Pernah menyentuh +5%')
+    expect(m.sortButtons).toBeGreaterThan(0)
+    expect(m.visibleSort).toBe(m.sortButtons)
+    await page.close()
+  }, 60_000)
+
+  it('the chart drops to 240px on a phone and stays larger on a desktop', async () => {
+    const height = async (viewport: { width: number; height: number }) => {
+      const { page } = await open('/stocks/NVDA', '#chart canvas', viewport)
+      const h = await page.evaluate(() => document.querySelector('[data-testid="chart"]')!.getBoundingClientRect().height)
+      await page.close()
+      return h
+    }
+    expect(await height(PHONE)).toBeLessThanOrEqual(240)
+    expect(await height(VIEWPORT)).toBeGreaterThan(240)
+  }, 60_000)
+
+  it('a desktop table is still a table', async () => {
+    const { page } = await open('/', 'tbody tr', VIEWPORT)
+    const display = await page.evaluate(() => getComputedStyle(document.querySelector('thead')!).display)
+    expect(display).toBe('table-header-group')
     await page.close()
   }, 60_000)
 })

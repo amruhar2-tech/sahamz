@@ -54,4 +54,48 @@
   }
   /* Numbers align in columns or they are not comparable (`DESIGN_SYSTEM.md §3`). */
   .tabular-nums { font-variant-numeric: tabular-nums; }
+
+  /*
+   * `DESIGN_SYSTEM.md §9`, `UX-005`: below 768px a table is RECOMPOSED, not shrunk. Each row
+   * becomes a block of label/value lines, the label taken from the cell's `data-label`.
+   * Nothing is removed. On a phone the watchlist used to push the base rate, the interval
+   * and n_eff off the right edge, and those columns are the answer.
+   *
+   * Headers that are controls (a sortable column carries `aria-sort`) stay visible as a
+   * row of buttons, so a phone reader can still sort. Plain headers are hidden visually
+   * and stay in the tree.
+   *
+   * From 768px up none of this applies and the table is a table.
+   */
+  @media (max-width: 767px) {
+    .stack-md, .stack-md thead, .stack-md tbody, .stack-md tr, .stack-md th, .stack-md td { display: block; }
+    .stack-md thead tr { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
+    .stack-md thead th:not([aria-sort]) {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0, 0, 0, 0); white-space: nowrap;
+    }
+    .stack-md tbody tr { padding-block: var(--space-2); }
+    .stack-md th[scope="row"] { text-align: left; }
+    .stack-md td {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: var(--space-4); text-align: right; padding-block: var(--space-1);
+    }
+    .stack-md td[data-label]::before {
+      content: attr(data-label);
+      flex: none; max-width: 50%; text-align: left;
+      color: var(--text-muted); font-family: var(--font-ui);
+      font-size: var(--text-xs); line-height: var(--text-xs-lh);
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+
+    /*
+     * A small visible control whose HIT AREA reaches 44×44 without changing how it looks —
+     * for a bordered badge, where padding would redraw the badge (`DESIGN_SYSTEM.md §8`).
+     */
+    .touch-target { position: relative; }
+    .touch-target::after {
+      content: ''; position: absolute; left: 50%; top: 50%;
+      width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+    }
+  }
 }

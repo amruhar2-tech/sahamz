@@ -57,7 +57,8 @@ export function Shell({ meta }: ShellProps): React.JSX.Element {
                 to={route.path}
                 end={route.path === '/'}
                 className={({ isActive }) =>
-                  `border-b-2 pb-1 text-sm ${
+                  // 44px tall and wide on a phone (`UX-005`), as before from 768px up.
+                  `border-b-2 px-2 py-3 text-sm md:px-0 md:pb-1 md:pt-0 ${
                     isActive
                       ? 'border-accent text-text-primary'
                       : 'border-transparent text-text-secondary'

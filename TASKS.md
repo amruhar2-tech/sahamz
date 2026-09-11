@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **6** | **G4** |
+| 7 UX | 8 | **7** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **68** | |
+| **Total** | **83** | **69** | |
 
 ---
 
@@ -3050,7 +3050,39 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 >
 > **A regression was planted:** the timeout race was removed from the fetch, and the suite
 > turned red.
-**UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
+**UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET` · `DONE` 2026-09-11
+
+> **Closed 2026-09-11.** The changes are in `styles/app.css` (`.stack-md` and `.touch-target`),
+> a new `components/touch.ts`, and every page and table. There are 14 new tests (1211 in total):
+> `responsive.test.tsx`, plus a phone suite in `fold.test.ts` that runs all five pages in
+> Chromium at 390×844.
+>
+> 🔴 **On a phone the watchlist hid the answer.** The eight-column table squeezed into 390px and
+> pushed the base rate, its interval and n_eff off the right edge. What was left on screen was
+> ticker, name, price and Δ%. Tables now become stacked label/value rows below 768px
+> (`DESIGN_SYSTEM.md §9`). One CSS rule does it, and every value carries a `data-label`. The
+> watchlist's label is the whole claim, *"Pernah menyentuh +5% · 30 hari"*, because there is no
+> column header above it. Sort controls stay visible as a row of buttons, so sorting is not lost.
+>
+> 🔴 **The stock page scrolled 67px sideways on a phone.** Its why, episodes and levels tables
+> had no scroll container, unlike every other table. They have one now.
+>
+> ✅ **The chart is 240px on a phone** and 320px from 768px up.
+>
+> ✅ **44×44 touch targets on a phone** (`§8`) for the nav, the sort buttons, table ticker links,
+> the contents links and the technical drawer. Desktop spacing is unchanged. The
+> reconciliation badge grows its hit area through `::after` without redrawing it.
+>
+> ⚠ **Two exemptions, both stated in the test:**
+> - Links inside a sentence, as WCAG 2.5.8 exempts them.
+> - The chart library's attribution link. It is third-party, and its licence asks for it.
+>
+> ⚠ **For `UX-006`:** `display: block` on table elements can drop table semantics in some
+> screen readers on a phone. The label is in the pseudo-element and the values keep their
+> order, but the axe pass should check it.
+>
+> **Two regressions were planted, and each turned the suite red:** the watchlist table
+> unstacked, and the nav without its phone padding.
 **UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`
 
 **API-009** · `/api/predictions` returns the FULL history, paginated · `SONNET` · deps: API-006 · `DONE` 2026-09-11

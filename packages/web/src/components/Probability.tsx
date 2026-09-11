@@ -130,34 +130,39 @@ export function Probability(props: ProbabilityProps): React.JSX.Element {
  * because §7 says to show the count and stop.
  */
 export function ProbabilityCells(props: ProbabilityProps): React.JSX.Element {
-  const { effectiveSampleSize, nEffUnit, evidence } = props
+  const { target, metric, horizonDays, effectiveSampleSize, nEffUnit, evidence } = props
+  // The labels a stacked phone row shows beside each value (`UX-005`). The first one says
+  // the whole claim — what, how far, how long — because on a phone there is no column
+  // header above it to say so.
+  const claim = `${METRIC_LABEL[metric]} ${formatTarget(target)} · ${count(horizonDays)} hari`
   if (evidence === 'INSUFFICIENT') {
     return (
       <>
-        <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
-        <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
-        <td className="px-3 py-2 text-right font-num tabular-nums text-text-secondary">
+        <td data-label={claim} className="px-3 py-2 text-right font-num text-text-muted">—</td>
+        <td data-label="Rentang 95%" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+        <td data-label={UNIT_LABEL[nEffUnit]} className="px-3 py-2 text-right font-num tabular-nums text-text-secondary">
           {count(effectiveSampleSize)}
         </td>
-        <td className="px-3 py-2"><EvidenceBadge evidence={evidence} /></td>
+        <td data-label="Bukti" className="px-3 py-2"><EvidenceBadge evidence={evidence} /></td>
       </>
     )
   }
   return (
     <>
-      <td className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
+      <td data-label={claim} className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
         {percent(props.value)}
       </td>
-      <td className="px-3 py-2 text-right font-num tabular-nums text-text-muted">
+      <td data-label="Rentang 95%" className="px-3 py-2 text-right font-num tabular-nums text-text-muted">
         {percent(props.ci.low)}–{percent(props.ci.high)}
       </td>
       <td
+        data-label={UNIT_LABEL[nEffUnit]}
         className="px-3 py-2 text-right font-num tabular-nums text-text-secondary"
         title={UNIT_LABEL[nEffUnit]}
       >
         {count(effectiveSampleSize)}
       </td>
-      <td className="px-3 py-2"><EvidenceBadge evidence={evidence} /></td>
+      <td data-label="Bukti" className="px-3 py-2"><EvidenceBadge evidence={evidence} /></td>
     </>
   )
 }

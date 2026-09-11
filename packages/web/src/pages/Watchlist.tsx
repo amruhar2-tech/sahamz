@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Delta } from '../components/Delta.js'
 import { ProbabilityCells } from '../components/Probability.js'
 import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
+import { TOUCH_INLINE } from '../components/touch.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { price } from '../format.js'
 
@@ -118,7 +119,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
     <>
       <h1 className="mb-4 text-md text-text-primary">Watchlist</h1>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
+        <table className="stack-md w-full border-collapse text-sm">
           <caption className="sr-only">
             Dua belas saham dengan angka dasar historis, rentang kepercayaan 95%, jumlah
             jendela independen, dan tingkat bukti.
@@ -144,7 +145,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
                     <button
                       type="button"
                       onClick={() => { toggle(column.key as SortKey) }}
-                      className="text-xs uppercase tracking-wide text-text-muted"
+                      className={`${TOUCH_INLINE} text-xs uppercase tracking-wide text-text-muted`}
                     >
                       {column.label}
                       <span aria-hidden="true">
@@ -162,14 +163,14 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
               // a hover surface is enough, and stripes fight the numbers for attention.
               <tr key={row.ticker} className="border-b border-border hover:bg-surface-raised">
                 <th scope="row" className="px-3 py-2 text-left font-num text-text-primary">
-                  <Link to={`/stocks/${row.ticker}`}>{row.ticker}</Link>
+                  <Link to={`/stocks/${row.ticker}`} className={TOUCH_INLINE}>{row.ticker}</Link>
                   <ReconciliationBadge reconciliation={row.reconciliation} />
                 </th>
-                <td className="px-3 py-2 text-text-secondary">{row.name}</td>
-                <td className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
+                <td data-label="Nama" className="px-3 py-2 text-text-secondary">{row.name}</td>
+                <td data-label="Harga" className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
                   {row.quote === undefined ? '—' : price(row.quote.price)}
                 </td>
-                <td className="px-3 py-2 text-right">
+                <td data-label="Δ%" className="px-3 py-2 text-right">
                   {row.quote === undefined
                     ? <span className="font-num text-text-muted">—</span>
                     : <Delta value={row.quote.changePercent} label={`Perubahan ${row.ticker}`} />}
@@ -200,10 +201,10 @@ function UnavailableCells(
   const reason = evidence === 'INSUFFICIENT' ? 'Bukti tidak cukup' : `Status ${status}`
   return (
     <>
-      <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
-      <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
-      <td className="px-3 py-2 text-right font-num text-text-muted">—</td>
-      <td className="px-3 py-2 text-xs text-text-muted">{reason}</td>
+      <td data-label="Angka dasar" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+      <td data-label="Rentang 95%" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+      <td data-label="Independen" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+      <td data-label="Bukti" className="px-3 py-2 text-xs text-text-muted">{reason}</td>
     </>
   )
 }

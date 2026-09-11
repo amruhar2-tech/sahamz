@@ -4,6 +4,7 @@ import { Probability } from '../components/Probability.js'
 import { ConditionalDisclosure, type MeasuredSkill } from '../components/ConditionalDisclosure.js'
 import { PriceChart, type ChartBar } from '../components/PriceChart.js'
 import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
+import { TOUCH_BLOCK } from '../components/touch.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { count, percent, price, signedPercent } from '../format.js'
 
@@ -303,7 +304,9 @@ export function StockDetail(
             Tidak ada analog terpilih, jadi tidak ada yang cocok untuk dijelaskan.
           </p>
         ) : (
-          <table className="mt-2 w-full border-collapse text-sm">
+          // In its own scroll container, like every other table: without one, the levels
+          // table pushed the whole page 67px sideways on a phone (`UX-005`).
+          <div className="mt-2 overflow-x-auto"><table className="stack-md w-full border-collapse text-sm">
             <caption className="sr-only">
               Sepuluh fitur, nilainya pada tanggal ini, dan seberapa dekat rata-rata
               analog terhadap nilai itu.
@@ -322,10 +325,10 @@ export function StockDetail(
                   <th scope="row" className="px-3 py-1 text-left font-num text-text-secondary">
                     {feature.key}
                   </th>
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                  <td data-label="Nilai" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
                     {percent(feature.value)}
                   </td>
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                  <td data-label="Kecocokan" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
                     {percent(feature.matchQuality)}
                   </td>
                   {/*
@@ -333,13 +336,13 @@ export function StockDetail(
                     `fMomentum` is RSI/100 and `fPos52w` / `fBbPos` are positions within a
                     range. Saying which is which stops a scaled reading being read as a rank.
                   */}
-                  <td className="px-3 py-1 text-xs text-text-muted">
+                  <td data-label="Jenis" className="px-3 py-1 text-xs text-text-muted">
                     {feature.ranked ? 'peringkat historis' : 'skala langsung'}
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
@@ -387,7 +390,9 @@ export function StockDetail(
             Tidak ada episode yang dipublikasikan untuk sel ini.
           </p>
         ) : (
-          <table className="mt-2 w-full border-collapse text-sm">
+          // In its own scroll container, like every other table: without one, the levels
+          // table pushed the whole page 67px sideways on a phone (`UX-005`).
+          <div className="mt-2 overflow-x-auto"><table className="stack-md w-full border-collapse text-sm">
             <caption className="sr-only">
               Setiap episode: rentang tanggalnya, berapa hari serupa di dalamnya, dan
               seberapa sering hasilnya terjadi.
@@ -406,17 +411,17 @@ export function StockDetail(
                   <th scope="row" className="px-3 py-1 text-left font-num text-text-primary">
                     {episode.startDate}
                   </th>
-                  <td className="px-3 py-1 font-num text-text-secondary">{episode.endDate}</td>
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
+                  <td data-label="Selesai" className="px-3 py-1 font-num text-text-secondary">{episode.endDate}</td>
+                  <td data-label="Hari" className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
                     {count(episode.days)}
                   </td>
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
+                  <td data-label="Tercapai" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
                     {percent(episode.successRate)}
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
@@ -433,7 +438,9 @@ export function StockDetail(
         {analysis.levels === undefined || analysis.levels.length === 0 ? (
           <p className="mt-1 text-xs text-text-muted">Belum ada level tersimpan.</p>
         ) : (
-          <table className="mt-2 w-full border-collapse text-sm">
+          // In its own scroll container, like every other table: without one, the levels
+          // table pushed the whole page 67px sideways on a phone (`UX-005`).
+          <div className="mt-2 overflow-x-auto"><table className="stack-md w-full border-collapse text-sm">
             <caption className="sr-only">
               Harga tempat saham ini pernah berhenti, jumlah sentuhan, dan jaraknya dari
               harga sekarang. Ini pengamatan, bukan saran.
@@ -454,21 +461,21 @@ export function StockDetail(
                   <th scope="row" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">
                     {price(level.price)}
                   </th>
-                  <td className="px-3 py-1 text-xs text-text-secondary">
+                  <td data-label="Posisi" className="px-3 py-1 text-xs text-text-secondary">
                     {level.kind === 'support' ? 'di bawah harga' : 'di atas harga'}
                   </td>
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
+                  <td data-label="Sentuhan" className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
                     {count(level.touchCount)}
                   </td>
-                  <td className="px-3 py-1 font-num text-xs text-text-muted">{level.firstTouch}</td>
-                  <td className="px-3 py-1 font-num text-xs text-text-muted">{level.lastTouch}</td>
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
+                  <td data-label="Pertama" className="px-3 py-1 font-num text-xs text-text-muted">{level.firstTouch}</td>
+                  <td data-label="Terakhir" className="px-3 py-1 font-num text-xs text-text-muted">{level.lastTouch}</td>
+                  <td data-label="Jarak" className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">
                     {signedPercent(level.distancePercent, 1)}
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
@@ -480,7 +487,7 @@ export function StockDetail(
       <section id="technical" aria-labelledby="technical-h" className="mt-6 border-t border-border pt-4">
         <h2 id="technical-h" className="sr-only">Teknis</h2>
         <details>
-          <summary className="cursor-pointer text-xs uppercase tracking-wide text-text-muted">
+          <summary className={`${TOUCH_BLOCK} cursor-pointer text-xs uppercase tracking-wide text-text-muted`}>
             Teknis · versi model, parameter, dan angka mentah
           </summary>
           <dl className="mt-2 grid grid-cols-2 gap-1 text-xs">

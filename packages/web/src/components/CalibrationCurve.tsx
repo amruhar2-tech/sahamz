@@ -100,7 +100,7 @@ export function CalibrationCurve({ bins }: { bins: readonly CalibrationBin[] }):
         </figure>
 
         <div className="overflow-x-auto">
-          <table className="border-collapse text-sm">
+          <table className="stack-md border-collapse text-sm">
             <caption className="sr-only">
               Setiap pita kalibrasi: yang dikatakan mesin, yang terjadi, selisihnya, dan jumlah prediksi.
             </caption>
@@ -122,15 +122,15 @@ export function CalibrationCurve({ bins }: { bins: readonly CalibrationBin[] }):
                   </th>
                   {b.pred === null || b.obs === null ? (
                     // A decile the engine never used. Said in words, never a 0.
-                    <td colSpan={3} className="px-3 py-1 text-right text-xs text-text-muted">tidak dipakai</td>
+                    <td data-label="Kata mesin" colSpan={3} className="px-3 py-1 text-right text-xs text-text-muted">tidak dipakai</td>
                   ) : (
                     <>
-                      <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">{percent(b.pred)}</td>
-                      <td className="px-3 py-1 text-right font-num tabular-nums text-text-primary">{percent(b.obs)}</td>
-                      <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">{points(b.obs - b.pred)}</td>
+                      <td data-label="Kata mesin" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">{percent(b.pred)}</td>
+                      <td data-label="Yang terjadi" className="px-3 py-1 text-right font-num tabular-nums text-text-primary">{percent(b.obs)}</td>
+                      <td data-label="Selisih" className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">{points(b.obs - b.pred)}</td>
                     </>
                   )}
-                  <td className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">{count(b.n)}</td>
+                  <td data-label="Prediksi" className="px-3 py-1 text-right font-num tabular-nums text-text-secondary">{count(b.n)}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { count, decimal, percent, signedPercent, target as targetOf } from '../format.js'
+import { TOUCH_BLOCK } from '../components/touch.js'
 
 /**
  * `/methodology` (`UX-001`). `PRD.md §5.3`, `METHODOLOGY.md`.
@@ -147,7 +148,7 @@ export function Methodology({ data, finding, findingError }: MethodologyProps): 
         <p className="text-xs uppercase tracking-wide text-text-muted">Daftar isi</p>
         <ol className="mt-1 text-sm">
           {METHODOLOGY_SECTIONS.map((s) => (
-            <li key={s.id}><a href={`#${s.id}`} className="text-text-secondary underline">{s.title}</a></li>
+            <li key={s.id}><a href={`#${s.id}`} className={`${TOUCH_BLOCK} text-text-secondary underline`}>{s.title}</a></li>
           ))}
         </ol>
       </nav>
@@ -548,7 +549,7 @@ function Table(
 ): React.JSX.Element {
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full max-w-prose border-collapse text-sm">
+      <table className="stack-md w-full max-w-prose border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-border-strong">
@@ -562,7 +563,7 @@ function Table(
             <tr key={row[0]} className="border-b border-border">
               {row.map((cell, i) => i === 0
                 ? <th key={i} scope="row" className="px-3 py-1 text-left align-top font-num text-sm text-text-primary">{cell}</th>
-                : <td key={i} className={`${TD} ${numericLast && i === row.length - 1 ? 'text-right font-num tabular-nums' : ''}`}>{cell}</td>)}
+                : <td key={i} data-label={head[i]} className={`${TD} ${numericLast && i === row.length - 1 ? 'text-right font-num tabular-nums' : ''}`}>{cell}</td>)}
             </tr>
           ))}
         </tbody>

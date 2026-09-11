@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { count, percent } from '../format.js'
+import { TOUCH_INLINE } from '../components/touch.js'
 
 /**
  * `/data` (`UX-003`). `DATA_INTEGRITY.md §7`, `PRD.md §5.3`.
@@ -184,7 +185,7 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
           ditandai tidak lengkap dan tidak dianalisis. Bar tidak pernah dikarang untuk menutup celah.
         </p>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
+          <table className="stack-md w-full border-collapse text-sm">
             <caption className="sr-only">Cakupan data setiap saham: status, jumlah bar, rentang tanggal, dan hari yang hilang.</caption>
             <thead>
               <tr className="border-b border-border-strong">
@@ -201,18 +202,18 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
               {tickers.map((t) => (
                 <tr key={t.ticker} className="border-b border-border hover:bg-surface-raised">
                   <th scope="row" className="px-3 py-1 text-left font-num text-text-primary">
-                    <Link to={`/stocks/${t.ticker}`} className="underline">{t.ticker}</Link>
+                    <Link to={`/stocks/${t.ticker}`} className={`${TOUCH_INLINE} underline`}>{t.ticker}</Link>
                   </th>
-                  <td className={`px-3 py-1 text-xs ${t.status === 'OK' ? 'text-text-secondary' : 'text-warning'}`}>
+                  <td data-label="Status" className={`px-3 py-1 text-xs ${t.status === 'OK' ? 'text-text-secondary' : 'text-warning'}`}>
                     {STATUS_LABEL[t.status] ?? t.status}{t.stale === true ? ' · tertinggal' : ''}
                   </td>
-                  <td className={`${NUM} text-text-secondary`}>{count(t.barCount)}</td>
-                  <td className="px-3 py-1 font-num text-xs text-text-secondary">{t.firstBar ?? 'belum ada'}</td>
-                  <td className="px-3 py-1 font-num text-xs text-text-secondary">{t.lastBar ?? 'belum ada'}</td>
-                  <td className={`${NUM} text-text-primary`}>
+                  <td data-label="Bar" className={`${NUM} text-text-secondary`}>{count(t.barCount)}</td>
+                  <td data-label="Pertama" className="px-3 py-1 font-num text-xs text-text-secondary">{t.firstBar ?? 'belum ada'}</td>
+                  <td data-label="Terakhir" className="px-3 py-1 font-num text-xs text-text-secondary">{t.lastBar ?? 'belum ada'}</td>
+                  <td data-label="Cakupan" className={`${NUM} text-text-primary`}>
                     {t.coverageRatio === undefined ? <span className="font-ui text-xs text-text-muted">tidak dihitung</span> : percent(t.coverageRatio, 2)}
                   </td>
-                  <td className="px-3 py-1 text-xs text-text-secondary">
+                  <td data-label="Hari hilang" className="px-3 py-1 text-xs text-text-secondary">
                     {t.missing.length === 0 ? <span className="font-num">0</span> : (
                       <>
                         <span className="font-num tabular-nums text-text-primary">{count(t.missing.length)}</span>
@@ -247,7 +248,7 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
           </p>
         )}
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
+          <table className="stack-md w-full border-collapse text-sm">
             <caption className="sr-only">Hasil cek silang terakhir setiap saham terhadap sumber pembanding.</caption>
             <thead>
               <tr className="border-b border-border-strong">
@@ -268,21 +269,21 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
                   <tr key={t.ticker} className="border-b border-border hover:bg-surface-raised">
                     <th scope="row" className="px-3 py-1 text-left font-num text-text-primary">{t.ticker}</th>
                     {r === undefined ? (
-                      <td colSpan={7} className="px-3 py-1 text-xs text-text-muted">belum pernah dicek silang</td>
+                      <td data-label="Hasil" colSpan={7} className="px-3 py-1 text-xs text-text-muted">belum pernah dicek silang</td>
                     ) : (
                       <>
-                        <td data-reconciliation={r.status} className={`px-3 py-1 text-xs ${r.status === 'PASSED' ? 'text-text-secondary' : 'text-warning'}`}>
+                        <td data-label="Hasil" data-reconciliation={r.status} className={`px-3 py-1 text-xs ${r.status === 'PASSED' ? 'text-text-secondary' : 'text-warning'}`}>
                           {RECON_LABEL[r.status] ?? r.status}
                           <span className="text-text-muted"> · {r.referenceProvider}</span>
                         </td>
-                        <td className="px-3 py-1 font-num text-xs text-text-secondary">{instant(r.runAt)}</td>
-                        <td className={`${NUM} text-text-secondary`}>{count(r.sampleSize)}</td>
-                        <td className={`${NUM} ${r.closeDivergences > 0 ? 'text-text-primary' : 'text-text-secondary'}`}>{count(r.closeDivergences)}</td>
-                        <td className={`${NUM} text-text-secondary`}>{count(r.volumeDivergences)}</td>
-                        <td className={`${NUM} text-text-secondary`}>
+                        <td data-label="Dijalankan" className="px-3 py-1 font-num text-xs text-text-secondary">{instant(r.runAt)}</td>
+                        <td data-label="Hari dibandingkan" className={`${NUM} text-text-secondary`}>{count(r.sampleSize)}</td>
+                        <td data-label="Penutupan berbeda" className={`${NUM} ${r.closeDivergences > 0 ? 'text-text-primary' : 'text-text-secondary'}`}>{count(r.closeDivergences)}</td>
+                        <td data-label="Volume berbeda" className={`${NUM} text-text-secondary`}>{count(r.volumeDivergences)}</td>
+                        <td data-label="Selisih terbesar, harga atau volume" className={`${NUM} text-text-secondary`}>
                           {r.maxDivergencePct === undefined ? <span className="font-ui text-xs text-text-muted">tidak ada</span> : percent(r.maxDivergencePct)}
                         </td>
-                        <td className="px-3 py-1 font-num text-xs text-text-secondary">{r.maxDivergenceDate ?? ''}</td>
+                        <td data-label="Tanggalnya" className="px-3 py-1 font-num text-xs text-text-secondary">{r.maxDivergenceDate ?? ''}</td>
                       </>
                     )}
                   </tr>
@@ -309,7 +310,7 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
           <p className="mt-2 text-xs text-text-muted">Tidak ada penanda memblokir yang terbuka.</p>
         ) : (
           <div className="mt-2 overflow-x-auto">
-            <table className="border-collapse text-sm">
+            <table className="stack-md border-collapse text-sm">
               <caption className="sr-only">Setiap penanda memblokir yang masih terbuka: saham, tanggal, dan aturannya.</caption>
               <thead>
                 <tr className="border-b border-border-strong">
@@ -322,8 +323,8 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
                 {blocking.map((b) => (
                   <tr key={`${b.ticker}-${b.date}-${b.rule}`} className="border-b border-border">
                     <th scope="row" className="px-3 py-1 text-left font-num text-text-primary">{b.ticker}</th>
-                    <td className="px-3 py-1 font-num text-text-secondary">{b.date}</td>
-                    <td className="px-3 py-1 text-xs text-text-secondary">{RULE_LABEL[b.rule] ?? b.rule}</td>
+                    <td data-label="Tanggal" className="px-3 py-1 font-num text-text-secondary">{b.date}</td>
+                    <td data-label="Aturan" className="px-3 py-1 text-xs text-text-secondary">{RULE_LABEL[b.rule] ?? b.rule}</td>
                   </tr>
                 ))}
               </tbody>

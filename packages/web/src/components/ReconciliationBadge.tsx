@@ -41,7 +41,8 @@ export function ReconciliationBadge(
     <Link
       to="/data"
       data-reconciliation={reconciliation.status}
-      className="ml-2 inline-block border border-warning px-1 align-middle font-ui text-xs uppercase tracking-wide text-warning"
+      // `touch-target`: a 44px hit area on a phone without redrawing the badge (`UX-005`).
+      className="touch-target ml-2 inline-block border border-warning px-1 align-middle font-ui text-xs uppercase tracking-wide text-warning"
     >
       {label}
       <span className="sr-only">

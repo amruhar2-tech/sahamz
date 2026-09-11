@@ -61,18 +61,28 @@ const toTime = (date: string): UTCTimestamp =>
 const token = (name: string): string =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
+/**
+ * `DESIGN_SYSTEM.md §9`: "the chart drops to 240px" on a phone (`UX-005`). Read once at
+ * mount, at the same breakpoint the stacked tables use. jsdom has no `matchMedia`, so its
+ * absence means desktop.
+ */
+const defaultHeight = (): number =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(max-width: 767px)').matches ? 240 : 320
+
 export function PriceChart({
-  ticker, bars, basis, overlays, analogueDates = [], height = 320,
+  ticker, bars, basis, overlays, analogueDates = [], height,
 }: PriceChartProps): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
+  const chartHeight = height ?? defaultHeight()
 
   useEffect(() => {
     const element = host.current
     if (element === null || bars.length === 0) return
 
     const api = createChart(element, {
-      height,
+      height: chartHeight,
       layout: {
         background: { type: ColorType.Solid, color: token('--bg') },
         textColor: token('--text-muted'),
@@ -160,7 +170,7 @@ export function PriceChart({
 
     api.timeScale().fitContent()
     return () => { api.remove(); chart.current = null }
-  }, [bars, basis, overlays, analogueDates, height])
+  }, [bars, basis, overlays, analogueDates, chartHeight])
 
   const first = bars[0]
   const last = bars[bars.length - 1]
