@@ -527,6 +527,13 @@ These appear verbatim on `/methodology`.
    This is pattern frequency, and nothing here identifies a mechanism.
 7. **Adjustment dependency.** Everything rests on Tiingo's corporate action data being
    right. `DATA_INTEGRITY.md` specifies the independent reconciliation that checks it.
+8. **Big falls come in bunches, so the downside-tail intervals have the least margin.**
+   The published intervals treat outcome windows more than one horizon apart as
+   independent. Tested over 432 surfaces (`ADR-023`), that holds with room to spare almost
+   everywhere. But crashes cluster. For the −10% touch at short horizons on the most
+   volatile names — AMZN and NVDA at 7 and 14 trading days — the true uncertainty is at
+   least 11–24% wider than the interval shown. Read those intervals as narrower than the
+   truth. Added 2026-09-11 at the owner's request.
 
 ---
 

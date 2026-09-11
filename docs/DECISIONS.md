@@ -1019,7 +1019,8 @@ build. The fix was `npm run typecheck`, followed by the one run.
 
 **Optional, for the owner.** The downside-tail caveat could be added to `/methodology`'s
 limitations (`METHODOLOGY.md §11`). That would be a documentation change, not an interval
-change, and nothing in the rule requires it.
+change, and nothing in the rule requires it. *Decided 2026-09-11: the owner asked for it, and
+it is `METHODOLOGY.md §11` item 8.*
 
 **What would change the answer.** A new pre-registered measurement over longer blocks,
 showing `SE(L)/SE_pub` above 1 for a majority of one horizon's surfaces. The most plausible

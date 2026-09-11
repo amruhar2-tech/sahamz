@@ -14,7 +14,7 @@ Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is unt
 
 **Status: Phases 0–5 complete, and the post-`G3` specification revision with them.**
 G1, G2 and G3 all passed — G3 with a pivot ([ADR-018](docs/DECISIONS.md)).
-61 of 81 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+61 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 

@@ -843,8 +843,17 @@ clustering. It is disclosed in `ADR-023` and not acted on. Adding the caveat to
 ⚠ **`FOUND-009` caught a stale build before the run.** Restoring the planted-regression
 backups had touched `core` after the last build. **Rebuild after restoring a planted file.**
 
-Remaining: `PERF-003` (`OPUS`), Phase 7 (`UX-*`) and Phase 8 (deploy). `PROD-003` (the quote)
-is still a planner decision. `G4` follows Phase 7.
+**Owner decisions, 2026-09-11** (after `BACK-011`):
+1. `/api/predictions` must return the full history → **`API-009`** (keyset pagination).
+2. A failed reconciliation must be visible on the stock → **`UI-008`** (GOOGL is `FAILED`
+   while `OK` today).
+3. The downside-tail caveat is added → **`METHODOLOGY.md §11` item 8**. Done; it has to reach
+   `/methodology` verbatim through `UX-001`.
+
+**Next: `PERF-003`** (`OPUS`), the `/performance` page, which opens with the negative
+finding. `/api/performance` already puts `finding` first (`API-006`). Then `API-009`,
+`UI-008`, Phase 7 (`UX-*`) and Phase 8 (deploy). `PROD-003` (the quote) is still a planner
+decision. `G4` follows Phase 7.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

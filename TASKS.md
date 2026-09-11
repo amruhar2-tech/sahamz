@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 6 | 0 | **G4** |
+| 7 UX | 8 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **81** | **61** | |
+| **Total** | **83** | **61** | |
 
 ---
 
@@ -2964,6 +2964,26 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 **UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET`
 **UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
 **UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`
+
+**API-009** · `/api/predictions` returns the FULL history, paginated · `SONNET` · deps: API-006 · `BACKLOG`
+Decided by the owner 2026-09-11: "kalau bisa lengkap". Today the route returns the newest
+2,000 rows with `truncated` (NVDA has 32,229).
+✔ Keyset (cursor) pagination on the unique order `(prediction_date DESC, horizon, metric,
+target)`. An opaque `cursor` parameter, and `limit` ≤ 2,000 · `nextCursor` present while more
+rows remain and ABSENT on the last page · `total` kept · walking every page of NVDA on
+production returns exactly `total` rows, with no duplicates and no gaps · never `OFFSET`,
+because it gets slower with every page and can skip or repeat a row if one is written
+mid-walk · `API.md §5` updated.
+
+**UI-008** · A failed reconciliation is visible where the stock is shown · `SONNET` · deps: API-006, UI-004 · `BACKLOG`
+Decided by the owner 2026-09-11. On production, GOOGL's latest reconciliation against Yahoo
+is `FAILED` while its status is `OK`, and today only `/api/data-status` says so.
+✔ `/api/stocks` rows and `/api/stocks/:ticker` carry the latest reconciliation
+`{ status, runAt }`, absent when there is none · a badge beside the ticker on the watchlist
+and in the detail header when the status is not `PASSED`, linking to `/data-status` · it
+DESCRIBES and never instructs (`ADR-011`), and it does not suppress the base rate — status
+`OK` is still what gates analysis (`ADR-014`: a failure is confirmed before it is acted on) ·
+`DESIGN_SYSTEM.md` tokens only, and the design guards pass.
 
 > **G4 review** — answer `DESIGN_SYSTEM.md §10` honestly. If #1 reads "AI product
 > launch", redesign before shipping.
