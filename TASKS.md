@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **5** | **G4** |
+| 7 UX | 8 | **6** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **67** | |
+| **Total** | **83** | **68** | |
 
 ---
 
@@ -3016,7 +3016,40 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 >
 > ✅ **No placeholder route remains.** `Placeholder.tsx` is deleted, and a shell test fails
 > if `App.tsx` names it again.
-**UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET`
+**UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET` · `DONE` 2026-09-11
+
+> **Closed 2026-09-11.** The changes are in `api/client.ts`, `api/useApi.ts`, a new
+> `components/PageState.tsx`, and all five data pages. There are 16 new tests in
+> `states.test.tsx` (1197 in total).
+>
+> 🔴 **Every page could show "Memuat…" forever.** No request had a time limit, so a server that
+> accepted the connection and then said nothing left the page loading for good. That is the
+> "spinner that never resolves" `PRD.md §6` rule 5 bans. `apiGet` now fails with `TIMEOUT`
+> after 20 s. The limit is raced against both the response and its body, so a fetcher that
+> ignores the abort signal still cannot hold the page.
+>
+> 🔴 **A failed chart said "Memuat grafik…" forever.** `StockDetailPage` dropped the chart's
+> failure on purpose, and the section was left saying it was loading. It now states the reason.
+> The answer above it is unaffected.
+>
+> ✅ **Every page fails the same way.** `PageLoading` and `PageError` are shared. A failure
+> shows *"<page> — data tidak tersedia"*, the reason in words, the code, and a *"Muat
+> ulang"* button that re-runs the request (`useApi.retry`), with no figure standing in for
+> the data. Before this, only two of five error headings named their page. Empty lists are
+> said in words instead of drawn as tables of headers.
+>
+> ⚠ **A server that is down now reads as one.** The live check, with the API stopped, showed
+> *"Respons bukan JSON (HTTP 500)"*, which is accurate and means nothing to a reader. A non-JSON
+> 5xx is the proxy answering for a dead server, whether nginx's 502 page or the dev proxy's 500.
+> It is now `SERVER_UNAVAILABLE`, *"Server data tidak dapat dihubungi (HTTP 502)"*, and the
+> status is kept.
+>
+> ✅ **Stale and insufficient evidence were already covered** by the banner
+> (`shell.test.tsx`) and by suppression in `<Probability>` and the watchlist. They are not
+> duplicated here.
+>
+> **A regression was planted:** the timeout race was removed from the fetch, and the suite
+> turned red.
 **UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
 **UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`
 

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useApi } from '../api/useApi.js'
 import type { Meta } from '../api/client.js'
+import { PageError, PageLoading } from '../components/PageState.js'
 import { Methodology, type MethodologyData } from './Methodology.js'
 import type { PerformanceData } from './Performance.js'
 
@@ -27,23 +28,8 @@ export function MethodologyPage({ onMeta }: MethodologyPageProps): React.JSX.Ele
   // Lifted after render, not during it (see `PerformancePage`).
   useEffect(() => { if (meta !== undefined) onMeta?.(meta) }, [meta, onMeta])
 
-  if (state.status === 'loading' || performance.status === 'loading') {
-    return (
-      <>
-        <h1 className="mb-4 text-md text-text-primary">Metodologi</h1>
-        <p role="status" className="text-sm text-text-secondary">Memuat…</p>
-      </>
-    )
-  }
-  if (!state.result.ok) {
-    return (
-      <div role="alert">
-        <h1 className="mb-2 text-md text-text-primary">Metodologi — data tidak tersedia</h1>
-        <p className="text-sm text-text-secondary">{state.result.error.message}</p>
-        <p className="mt-2 font-num text-xs text-text-muted">{state.result.error.code}</p>
-      </div>
-    )
-  }
+  if (state.status === 'loading' || performance.status === 'loading') return <PageLoading title="Metodologi" />
+  if (!state.result.ok) return <PageError title="Metodologi" error={state.result.error} onRetry={state.retry} />
 
   const perf = performance.result
   return (

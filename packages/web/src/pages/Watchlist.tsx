@@ -96,6 +96,17 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
 
   const sorted = useMemo(() => sortRows(rows, sort.key, sort.direction), [rows, sort])
 
+  // An empty list is said in words, not drawn as a table of headers with nothing under
+  // them, which reads as a page that failed to load (`UX-004`).
+  if (rows.length === 0) {
+    return (
+      <>
+        <h1 className="mb-4 text-md text-text-primary">Watchlist</h1>
+        <p className="text-sm text-text-secondary">Belum ada saham aktif di daftar ini.</p>
+      </>
+    )
+  }
+
   const toggle = (key: SortKey): void => {
     setSort((current) =>
       current.key === key

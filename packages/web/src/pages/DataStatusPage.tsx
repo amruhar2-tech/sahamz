@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useApi } from '../api/useApi.js'
 import type { Meta } from '../api/client.js'
+import { PageError, PageLoading } from '../components/PageState.js'
 import { DataStatus, type DataStatusData } from './DataStatus.js'
 
 /**
@@ -19,22 +20,7 @@ export function DataStatusPage({ onMeta }: DataStatusPageProps): React.JSX.Eleme
   // Lifted after render, not during it (see `PerformancePage`).
   useEffect(() => { if (meta !== undefined) onMeta?.(meta) }, [meta, onMeta])
 
-  if (state.status === 'loading') {
-    return (
-      <>
-        <h1 className="mb-4 text-md text-text-primary">Status data</h1>
-        <p role="status" className="text-sm text-text-secondary">Memuat…</p>
-      </>
-    )
-  }
-  if (!state.result.ok) {
-    return (
-      <div role="alert">
-        <h1 className="mb-2 text-md text-text-primary">Status data — data tidak tersedia</h1>
-        <p className="text-sm text-text-secondary">{state.result.error.message}</p>
-        <p className="mt-2 font-num text-xs text-text-muted">{state.result.error.code}</p>
-      </div>
-    )
-  }
+  if (state.status === 'loading') return <PageLoading title="Status data" />
+  if (!state.result.ok) return <PageError title="Status data" error={state.result.error} onRetry={state.retry} />
   return <DataStatus data={state.result.data} datasetVersion={state.result.meta.datasetVersion} />
 }

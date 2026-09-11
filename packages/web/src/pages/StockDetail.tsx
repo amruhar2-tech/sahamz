@@ -144,6 +144,8 @@ export interface StockDetailProps {
   readonly analysis: Analysis
   /** Absent while the chart request is still in flight; the section says so. */
   readonly bars?: Bars | undefined
+  /** The chart request's failure, in words. The section states it instead of "loading". */
+  readonly barsError?: string | undefined
   /** Episode start dates, marked as ticks on the time axis (`DESIGN_SYSTEM.md §6`). */
   readonly analogueDates?: readonly string[]
   /** The cell being asked about. `API.md §4`'s defaults unless the reader changes them. */
@@ -166,7 +168,7 @@ export const SECTIONS: readonly { id: string; heading: string; task: string | nu
   ])
 
 export function StockDetail(
-  { header, analysis, bars, analogueDates = [], target, horizonDays }: StockDetailProps,
+  { header, analysis, bars, barsError, analogueDates = [], target, horizonDays }: StockDetailProps,
 ): React.JSX.Element {
   const { touch, endAbove } = analysis.signal.probabilities
 
@@ -348,12 +350,14 @@ export function StockDetail(
       */}
       <section id="chart" aria-labelledby="chart-h" className="mt-6 border-t border-border pt-4">
         <h2 id="chart-h" className="text-xs uppercase tracking-wide text-text-muted">
-          Grafik · {bars === undefined ? 'memuat' : `${count(bars.sourceBars)} bar`}
+          Grafik · {bars !== undefined ? `${count(bars.sourceBars)} bar` : barsError !== undefined ? 'tidak tersedia' : 'memuat'}
           {bars !== undefined && bars.barsPerPoint > 1
             ? ` · ${count(bars.barsPerPoint)} hari per titik`
             : ''}
         </h2>
-        {bars === undefined
+        {bars === undefined && barsError !== undefined
+          ? <p className="mt-1 text-xs text-text-muted">Grafik tidak dapat dimuat: {barsError}</p>
+          : bars === undefined
           ? <p role="status" className="mt-1 text-xs text-text-muted">Memuat grafik…</p>
           : (
             <div className="mt-2">

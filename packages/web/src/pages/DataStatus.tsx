@@ -109,6 +109,17 @@ export function DataStatus({ data, datasetVersion }: DataStatusProps): React.JSX
   const blocking = tickers.flatMap((t) => t.blocking.map((b) => ({ ticker: t.ticker, ...b })))
   const failed = tickers.filter((t) => t.reconciliation !== undefined && t.reconciliation.status !== 'PASSED')
 
+  // No active stock: said in words rather than as two tables of headers with nothing under
+  // them, which would read as a page that failed to load (`UX-004`).
+  if (tickers.length === 0) {
+    return (
+      <article>
+        <h1 className="text-md text-text-primary">Status data</h1>
+        <p className="mt-1 text-sm text-text-secondary">Belum ada saham aktif, jadi belum ada data untuk dilaporkan.</p>
+      </article>
+    )
+  }
+
   return (
     <article>
       <h1 className="text-md text-text-primary">Status data</h1>

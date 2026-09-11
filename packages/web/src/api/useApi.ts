@@ -1,19 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiGet, type ApiResult, type Fetcher } from './client.js'
 
 /**
- * One GET, with its three honest states (`UI-003`).
+ * One GET, with its three honest states (`UI-003`, `UX-004`).
  *
- * `UX-004` owns the full state design; this is the minimum `PRD.md §6` rule 5 requires
- * now — loading is loading, a failure states its reason, and there is no fourth state
- * where a component renders a zero because the data has not arrived.
+ * Loading is loading, a failure states its reason, and there is no fourth state where a
+ * component renders a zero because the data has not arrived. `apiGet` bounds the wait, so
+ * "loading" always ends — in data or in a stated failure (`PRD.md §6` rule 5).
+ *
+ * `retry` runs the same request again. A failure a reader can do nothing about except
+ * reload the whole app is a worse failure than it needs to be.
  */
 export type Async<T> =
   | { readonly status: 'loading' }
   | { readonly status: 'done'; readonly result: ApiResult<T> }
 
-export function useApi<T>(path: string, fetcher?: Fetcher): Async<T> {
+export type Retryable<T> = Async<T> & { readonly retry: () => void }
+
+export function useApi<T>(path: string, fetcher?: Fetcher): Retryable<T> {
   const [state, setState] = useState<Async<T>>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -24,7 +30,8 @@ export function useApi<T>(path: string, fetcher?: Fetcher): Async<T> {
       if (live) setState({ status: 'done', result })
     })
     return () => { live = false }
-  }, [path, fetcher])
+  }, [path, fetcher, attempt])
 
-  return state
+  const retry = useCallback(() => { setAttempt((n) => n + 1) }, [])
+  return { ...state, retry }
 }

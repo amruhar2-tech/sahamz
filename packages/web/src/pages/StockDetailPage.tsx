@@ -1,6 +1,7 @@
 import { useParams } from 'react-router-dom'
 import { useApi } from '../api/useApi.js'
 import type { Meta } from '../api/client.js'
+import { PageError, PageLoading } from '../components/PageState.js'
 import { StockDetail, type Analysis, type Bars, type StockHeader } from './StockDetail.js'
 
 /**
@@ -27,41 +28,33 @@ export function StockDetailPage({ onMeta }: StockDetailPageProps): React.JSX.Ele
   // wait on it would invert the page's whole argument.
   const bars = useApi<Bars>(`/api/stocks/${ticker}/bars?timeframe=5Y`)
 
-  if (header.status === 'loading' || analysis.status === 'loading') {
-    return (
-      <>
-        <h1 className="text-md text-text-primary">{ticker}</h1>
-        <p role="status" className="text-sm text-text-secondary">Memuat…</p>
-      </>
-    )
-  }
+  if (header.status === 'loading' || analysis.status === 'loading') return <PageLoading title={ticker} />
 
   // Either failure is reported with ITS OWN reason. A page that collapsed both into one
   // message would tell a reader the analysis failed when the ticker simply does not exist.
   const failed = !header.result.ok ? header.result : !analysis.result.ok ? analysis.result : null
   if (failed !== null && !failed.ok) {
     return (
-      <div role="alert">
-        <h1 className="mb-2 text-md text-text-primary">Data tidak tersedia</h1>
-        <p className="text-sm text-text-secondary">{failed.error.message}</p>
-        <p className="mt-2 font-num text-xs text-text-muted">{failed.error.code}</p>
-      </div>
+      <PageError title={ticker} error={failed.error}
+        onRetry={() => { header.retry(); analysis.retry() }} />
     )
   }
 
   if (!header.result.ok || !analysis.result.ok) throw new Error('unreachable')
   onMeta?.(analysis.result.meta)
 
-  // Only a SUCCESSFUL chart response is passed down. A failed one leaves the section
-  // saying it is loading rather than rendering an empty chart, and it never blocks the
-  // sections above it.
+  // Only a SUCCESSFUL chart response is drawn, and a failed one never blocks the sections
+  // above it. It is not left saying "loading" either — that was a spinner that never
+  // resolved (`PRD.md §6` rule 5), found by `UX-004`. The section states the reason.
   const chart = bars.status === 'done' && bars.result.ok ? bars.result.data : undefined
+  const chartError = bars.status === 'done' && !bars.result.ok ? bars.result.error.message : undefined
 
   return (
     <StockDetail
       header={header.result.data}
       analysis={analysis.result.data}
       bars={chart}
+      barsError={chartError}
       // Episode START dates: the axis marks where an analogue begins, and an episode is
       // already a span rather than a day (`METHODOLOGY.md §5.2`).
       analogueDates={analysis.result.data.episodes?.map((e) => e.startDate) ?? []}

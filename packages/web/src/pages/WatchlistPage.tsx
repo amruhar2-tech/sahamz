@@ -1,5 +1,6 @@
 import { useApi } from '../api/useApi.js'
 import type { Meta } from '../api/client.js'
+import { PageError, PageLoading } from '../components/PageState.js'
 import { Watchlist, type WatchlistRow } from './Watchlist.js'
 
 /**
@@ -21,26 +22,11 @@ export interface WatchlistPageProps {
 export function WatchlistPage({ onMeta }: WatchlistPageProps): React.JSX.Element {
   const state = useApi<WatchlistRow[]>('/api/stocks')
 
-  // Every state carries the page's `<h1>`. A loading state with no heading leaves the
-  // document without one for as long as the request takes, which a screen-reader user
-  // navigating by heading experiences as an empty page rather than as a slow one.
-  if (state.status === 'loading') {
-    return (
-      <>
-        <h1 className="mb-4 text-md text-text-primary">Watchlist</h1>
-        <p role="status" className="text-sm text-text-secondary">Memuat…</p>
-      </>
-    )
-  }
+  // Every state carries the page's `<h1>` (`PageState`).
+  if (state.status === 'loading') return <PageLoading title="Watchlist" />
   if (!state.result.ok) {
     // `PRD.md §6` rule 5: the reason, not a generic failure and never a substituted value.
-    return (
-      <div role="alert">
-        <h1 className="mb-2 text-md text-text-primary">Data tidak tersedia</h1>
-        <p className="text-sm text-text-secondary">{state.result.error.message}</p>
-        <p className="mt-2 font-num text-xs text-text-muted">{state.result.error.code}</p>
-      </div>
-    )
+    return <PageError title="Watchlist" error={state.result.error} onRetry={state.retry} />
   }
 
   onMeta?.(state.result.meta)
