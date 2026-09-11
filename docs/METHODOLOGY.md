@@ -462,15 +462,31 @@ PLTR — the youngest ticker, a third of whose history precedes the bar-500 elig
 floor. Using the view inside the backtest remains a look-ahead leak and remains forbidden
 three ways (`BACK-004`: no connection, a runtime guard, and `test/base-rates.test.ts`).
 
-#### The interval on a backtest mean is still open (`BACK-010`)
+#### The interval on a backtest mean (`BACK-010`, `ADR-022`)
 
-`backtest_metrics.edge_ci_low` and `edge_ci_high` are `NULL`, on purpose. 423,657
-overlapping predictions are not 423,657 independent observations, and treating them as such
-would be the `n` vs `n_eff` error of §5.2 committed one level up. **The unit of independence
-is settled** — the disjoint `H`-bar window within a ticker, per `ADR-020` — but the
-computation is not a Wilson interval; a mean over predictions needs a block or clustered
-resample. Deferred to `BACK-010`. **Until it lands the columns stay `NULL` and
-`/performance` states that the interval is not yet computed. It does not print a number.**
+421,659 overlapping predictions are not 421,659 independent observations. Treating them as
+such would be the `n` vs `n_eff` error of §5.2 committed one level up. `backtest_metrics.
+edge_ci_low` / `edge_ci_high` therefore hold a **percentile cluster bootstrap** over
+disjoint blocks of `L` trading days. That is `ADR-020`'s unit, with `L` = the longest
+horizon in the row, and blocks shared across tickers because of §11.3. It was
+pre-registered before it was run, and no interval is stored on fewer than 10 blocks (§7).
+
+| pooled | mean edge | 95% interval |
+|---|---|---|
+| cluster bootstrap, 176 blocks of 60 days | **−0.30pp** | **−0.67 to +0.08pp** |
+| naive, every row independent | −0.30pp | −0.34 to −0.27pp — 11.4× narrower |
+
+**The mean edge is indistinguishable from zero.** The naive interval would have reported a
+significant negative edge. The error would have changed the conclusion, not just the width.
+
+⚠ **The stored interval is a LOWER BOUND on the uncertainty.** An edge has no outcome
+window: `p̂ − base rate` is computed from data before `t`, so its dependence comes from how
+slowly the features move, and nothing bounds that at `H`. The pre-registered check found
+the bootstrap SE still rising at `2L` and `4L`: 1.61× at `4L` on the pooled row, and above
+its noise in all 36 cells. So the `H`-bar unit is too short for edge. `/performance` presents
+the interval as a lower bound and never prints the naive one. Sizing it properly is
+`ADR-022`'s open decision. An interval excluding zero is an offset from the base rate, not
+information; skill is that statistic.
 
 ---
 

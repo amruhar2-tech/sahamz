@@ -16,13 +16,13 @@ at any time, and should rather than guess.
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
-| 5 Backtest | 10 | **9** | **G3 ✔** |
+| 5 Backtest | 10 | **10** | **G3 ✔** |
 | 6 API + UI | 15 | **14** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 6 | 0 | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | 0 | — |
-| **Total** | **80** | **58** | |
+| **Total** | **80** | **59** | |
 
 ---
 
@@ -1845,7 +1845,7 @@ fails · `n_eff` carries its unit (`disjoint_window` vs `episode`) through to th
 > predictions. The backtest is untouched and its base rate still comes from the same
 > function it always did.
 
-**BACK-010** · An interval for the mean edge · **`OPUS`** · deps: PROD-001 · `IN_PROGRESS`
+**BACK-010** · An interval for the mean edge · **`OPUS`** · deps: PROD-001 · `DONE` 2026-09-11
 Fill `backtest_metrics.edge_ci_low` / `edge_ci_high`, which are `NULL` because nothing was
 invented to fill them. Unit of independence settled by `ADR-020`: the disjoint `H`-bar
 window within a ticker.
@@ -1919,6 +1919,65 @@ and the ratio is reported · published whatever it says.
 > per block collapses it back to naive — the regression. Over 300 simulated datasets with a
 > true mean of 0 the clustered interval covers it > 88% of the time and the naive one
 > < 75%. R3 stays quiet when dependence ends at the block and fires when it runs 4× longer.
+
+> 🔴 **CLOSED 2026-09-11. Run once, stored, and published as `ADR-022`.** 1031 tests pass,
+> up from 998. In `backtest_metrics` run 2, **63 of 64 rows carry an interval**. The era
+> `2025-2027` has 8 blocks and stays `NULL` under the gate.
+>
+> | pooled, 421,659 predictions | mean edge | 95% interval |
+> |---|---|---|
+> | cluster bootstrap, 176 blocks of 60 days — **stored** | −0.30pp | **−0.67 to +0.08pp** |
+> | naive on `N` | −0.30pp | −0.34 to −0.27pp — **11.4× narrower** |
+>
+> 🔴 **Finding 1 — the mean edge is indistinguishable from zero, and the naive interval
+> would have said otherwise.** On `N` it excludes zero and reads as a measured negative
+> edge. This is the `n` versus `n_eff` error one level up, and here it would have changed the
+> conclusion, not just the width.
+>
+> 🔴 **Finding 2 — R3 FIRED. `ADR-020`'s unit is too short for edge, and the stored
+> interval is a lower bound.** On the pooled row, SE(2L)/SE(L) is 1.26 and SE(4L)/SE(L) is
+> **1.61**, against a noise of 0.22. It is also above noise in **36 of 36 cells** (1.30–1.76)
+> and in 8 of 11 measurable tickers. The SE is still climbing at 4L, so there is no
+> plateau. Eras cannot be judged, because 4L falls under the gate. The cause was stated
+> before the run: an edge has no outcome window.
+>
+> **Finding 3.** Resampling per ticker gives an SE of 0.094pp against 0.192pp. Co-movement is
+> worth 2.04×, so sharing blocks across tickers was necessary.
+>
+> **Finding 4 (R4, R5).** 42 of 62 intervals exclude zero (30/36 cells, 6/12 tickers, 6/14
+> eras), against about 3 expected by chance. That is an upper bound, given Finding 2. These
+> are offsets, not information: skill is negative in 34 of 36 cells. Nothing here reopens
+> `ADR-018`.
+>
+> **Width against naive.** Cells are 1.4–4.4× wider, growing with the horizon (1.4–2.1×
+> at H=7, 3.2–4.4× at H=60). Tickers are 2.9–7.4× (PLTR 1.0×: 32 dates in 16 blocks). Eras
+> are 1.3–16.9×.
+>
+> **Verified.**
+> - R2 did not fire: no interval is narrower than naive, and none excludes its own mean,
+>   re-checked in SQL on the stored rows.
+> - The other 17 columns of all 64 rows were compared against a pre-write snapshot:
+>   **0 changed**.
+> - A second dry run reproduced the stored report byte for byte.
+> - Three regressions were planted before the commit, and each turned the suite red (7, 1
+>   and 1 failures).
+>
+> **Disclosed.**
+> - The registration expected PLTR under the gate. Its `L` is 14, because no conditional
+>   prediction beyond H=14 publishes, and it has 16 blocks. The rule was applied as written.
+> - The `2L` column was printed after the first dry run. It was computed from the start,
+>   and `--store` re-ran the identical computation (`BACK-009`'s precedent).
+>
+> ⚠ **Open, for the owner — `ADR-022`.**
+> 1. How `/performance` presents `edgeCi`. The recommendation is the stored interval,
+>    labelled a lower bound, never the naive one, with skill still the headline.
+> 2. Whether to run R3's check on the base rate's outcomes, the headline number, which this
+>    task did not test.
+>
+> **Changed:** `packages/core/src/edgeinterval.ts` (+27 tests) · `packages/core/src/index.ts` ·
+> `packages/jobs/src/metrics-job.ts` (+6 tests) · `packages/api/src/analysis.ts` (comment only) ·
+> `docs/DECISIONS.md` (`ADR-022`, a pointer in `ADR-020` §3) · `METHODOLOGY.md §10` ·
+> `DATA_MODEL.md §6` · `API.md` · `HANDOFF.md` · `README.md`.
 
 ---
 
@@ -2164,8 +2223,8 @@ rate ships unverified** (`ADR-020`).
 **API-004** · `/api/stocks/:t/analysis` · `SONNET` · deps: API-003, **PROD-002** · `DONE` 2026-09-10
 ✔ Matches `API.md §4` **v2.0** exactly · **returns both `touch` and `endAbove`** ·
 `episodes` grouped by episode, never by day · **`signal` and `conditional` are separate
-objects**, each carrying a required `basis` · `conditional.edge` ships with no `ci` while
-`BACK-010` is open — absent, never `null`.
+objects**, each carrying a required `basis` · `conditional.edge` ships with no `ci` — absent,
+never `null`. `backtest_metrics.edge_ci_*` bounds the backtest mean, not today's edge (`ADR-022`).
 
 **Added:** `packages/api/src/analysis.ts` + `analysis.test.ts` (+22 tests) · the route in
 `main.ts` · `analogueMeanFeatures` on the live path. **The live query path moved to
@@ -2324,11 +2383,11 @@ indicators stay on their own endpoint (`API-005`), not duplicated here.
 > twelve, which computes **twelve base rates over ~82,000 eligible rows** to render a name
 > and a price. Verified on production: NVDA, 6,948 bars, first 1999-01-22, last 2026-09-04.
 
-**API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005 · `BACKLOG`
+**API-006** · `/performance`, `/predictions`, `/data-status`, `/methodology` · `SONNET` · deps: BACK-005, BACK-010 · `BACKLOG`
 ✔ `/methodology` returns **live** engine params, not hardcoded copies, **including the
 `n_eff` unit per basis** · `/performance` leads with **Brier skill vs base rate**, not
-with the calibration curve (`PERF-003`) · `edgeCi` absent, and a stated reason, while
-`BACK-010` is open · `baseline_always_up` exposed as `alwaysReached`.
+with the calibration curve (`PERF-003`) · `edgeCi` from `backtest_metrics.edge_ci_*`,
+presented per `ADR-022`'s open decision (1): never the naive interval, and absent below the gate · `baseline_always_up` exposed as `alwaysReached`.
 
 **API-007** · Rate limit + security headers · `SONNET` · deps: API-001 · `DONE` 2026-09-10
 ✔ 60/min per IP · ticker validated against `^[A-Z]{1,6}$` and resolved via DB.
@@ -2769,7 +2828,8 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 > announced as a disclosure, and it works with CSS disabled — none of which a `div` with
 > an `onClick` gives you.
 
-> **Phase 6 is complete except `API-006`**, which waits on `BACK-010`.
+> **Phase 6 is complete except `API-006`**, which `BACK-010` unblocked on 2026-09-11.
+> Settle `ADR-022`'s open decision (1) before building `/performance`.
 
 ---
 

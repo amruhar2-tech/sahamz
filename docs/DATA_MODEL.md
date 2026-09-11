@@ -291,13 +291,16 @@ CREATE TABLE backtest_metrics (
 whether or not it flatters the model. It has a column so it cannot be quietly omitted
 from a report.
 
-⚠ **`edge_ci_low` / `edge_ci_high` are `NULL` for run 2 and that is the correct value, not
-missing data.** 423,657 overlapping predictions are not 423,657 independent observations;
-an interval computed as if they were would be the `n` vs `n_eff` error one level up.
-`ADR-020` settles the *unit* (the disjoint `H`-bar window within a ticker) and defers the
-*computation*, which needs a block or clustered resample, to `BACK-010`. Nothing was
-invented to fill the column. `/performance` says the interval is not yet computed rather
-than printing a number.
+⚠ **`edge_ci_low` / `edge_ci_high` bound the MEAN edge over the backtest, and they are a
+lower bound on its uncertainty** (`BACK-010`, `ADR-022`). They hold a percentile cluster
+bootstrap over disjoint blocks of `L` trading days: `ADR-020`'s unit, with `L` = the
+longest horizon in the row, and blocks shared across tickers. It was pre-registered in
+`packages/core/src/edgeinterval.ts`. **`NULL` means fewer than 10 blocks** (§7's gate),
+not missing data. In run 2 that is only the era `2025-2027`, which has 8. The
+pre-registered dependence check found the SE still rising at 4× the block length, so the
+true interval is wider than the stored one. **These columns are not an interval for any
+single prediction's edge and must never be attached to one** — `/analysis` serves today's
+edge, which is a different quantity.
 
 ⚠ **`baseline_always_up` is misnamed and the stored value is right** (`BACK-006`,
 corrected here by `PROD-001`). The positive class on this surface is *"the target was

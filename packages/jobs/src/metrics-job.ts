@@ -406,15 +406,19 @@ function formatEdgeIntervals(summary: MetricsSummary): string[] {
     lines.push(`    ✖ R2 ANOMALY in ${anomalies.length} row(s): ${anomalies.map(labelOf).join(', ')} — not storable`)
   }
   lines.push(
-    '      partition                n    L     G   mean edge   95% CI               naive CI            ×naive  SE4L/SE  beyond  0 in CI',
+    '      partition                n    L     G   mean edge   95% CI               naive CI            ×naive  SE2L/SE  SE4L/SE  beyond  0 in CI',
   )
   for (const row of all) {
     const e = row.edgeInterval
+    // Both coarser SEs are printed, so a reader can see whether the SE has levelled off
+    // by 4L or is still climbing — in which case even 4L is a lower bound.
+    const twice = e.sensitivity[0]!.se
     lines.push(
       `      ${labelOf(row).padEnd(20)}${String(e.n).padStart(7)}${String(e.blockLength).padStart(5)}` +
       `${String(e.clusters).padStart(6)}   ${pp(row.meanEdge).padStart(7)}pp  ` +
       `${(e.interval === null ? 'no interval (gate)' : ci(e.interval)).padEnd(21)}${ci(e.naive).padEnd(20)}` +
       `${(e.widthRatio === null ? '-' : e.widthRatio.toFixed(1)).padStart(6)}` +
+      `${(twice === null || e.se === null || e.se === 0 ? '-' : (twice / e.se).toFixed(2)).padStart(9)}` +
       `${(e.sensitivityRatio === null ? '-' : e.sensitivityRatio.toFixed(2)).padStart(9)}` +
       `${flag(e.dependenceBeyondBlock).padStart(8)}${flag(e.containsZero).padStart(9)}`)
   }

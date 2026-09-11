@@ -25,7 +25,8 @@ Baca dulu, berurutan:
   3. TASKS.md           — status semua task (satu-satunya sumber status)
   4. plans/current-plan.md
   5. docs/DECISIONS.md  — ADR, jangan buka ulang tanpa alasan baru
-                          (ADR-018/019/020 = keputusan G3 dan revisi spesifikasi)
+                          (ADR-018/019/020 = keputusan G3 dan revisi spesifikasi,
+                           ADR-022 = interval mean edge, dua keputusan terbuka)
 
 Lalu baca dokumen yang relevan untuk task berikutnya saja
 (docs/AI_DEVELOPMENT.md §2 menentukan konteks apa per jenis task).
@@ -33,7 +34,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (998 tests harus lulus)
+Verifikasi state: npm run check:all   (1031 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -47,6 +48,10 @@ file. Paste both.
 
 - **Tunnel required.** The database lives on vps5, bound to `127.0.0.1:5433` there.
   Without `ssh -f -N -L 5433:127.0.0.1:5433 vps5`, every DB command fails.
+- **`DATABASE_URL` is in `.env.vps5`, not `.env`.** `.env` holds only the provider keys. Run
+  jobs and `psql` after `set -a && . ./.env.vps5 && set +a`. Without it a job exits with
+  *"DATABASE_URL is not set"* and `psql` silently tries the local socket instead. Both
+  files are gitignored.
 - **`npm run rederive`** reapplies a changed derivation to stored raw bars with **no
   provider call**. Use it instead of re-ingesting; Tiingo's free tier is 50 requests/hour
   and the limiter is per-process (`DATA-009`).
@@ -744,9 +749,50 @@ where an entry zone gets added without anyone noticing (`ADR-011`).
 point-in-time ranks: only **seven of ten** are, so labelling `fMomentum` (RSI/100) as a
 percentile would be a claim the engine does not make.
 
-**Phase 6 is complete except `API-006`, which waits on `BACK-010`.** Remaining: `BACK-010`
-(the edge interval — `OPUS`, pre-registered), then `API-006` and `PERF-003`; Phase 7 (`UX-*`)
-and Phase 8 (deploy). `PROD-003` (the quote) is still a planner decision.
+## ✅ **`BACK-010` CLOSED 2026-09-11 — the mean edge has an interval, and it straddles zero**
+
+**1031 tests pass**, up from 998. `ADR-022`. The pre-registration was committed as
+`e756341` **before** any interval was computed on stored predictions. Only structural counts
+had been looked at, never an edge value.
+
+| pooled, 421,659 predictions | mean edge | 95% interval |
+|---|---|---|
+| cluster bootstrap, 176 blocks of 60 days — **stored** | −0.30pp | **−0.67 to +0.08pp** |
+| naive, every row independent | −0.30pp | −0.34 to −0.27pp (11.4× narrower) |
+
+🔴 **The naive interval would have changed the conclusion.** On `N` it excludes zero and
+reads as a measured negative edge. Clustered, it is indistinguishable from zero, which
+agrees with everything `G3` found.
+
+🔴 **`ADR-020`'s unit is too short for EDGE, and the stored interval is a LOWER BOUND.** The
+pre-registered check (R3) fired on the pooled row: SE 1.26× at 2L, 1.61× at 4L, still
+climbing. It fired in all 36 cells too. The reason was written down before the number
+existed: an edge has no outcome window. `p̂ − base rate` is computed from data before `t`,
+so its dependence comes from slow-moving features, and nothing bounds that at `H`. **The
+stored columns are R1's registered unit. Switching them to 4L after seeing the result
+would be choosing the unit from the answer.**
+
+⚠ **`ADR-022` leaves two decisions open for the owner, and `API-006` needs the first:**
+(1) how `/performance` presents `edgeCi`. The recommendation is to serve the stored interval
+labelled a lower bound, never the naive one, with skill still the headline. (2) Whether to
+run the same check on the **base rate's** outcomes, the headline number. `BACK-010` did not
+test it and does not claim it.
+
+⚠ **Blocks are shared across tickers on purpose.** Resampling per ticker halves the pooled
+SE (0.094pp vs 0.192pp). Co-movement (`METHODOLOGY.md §11.3`) is worth 2.04× in width.
+
+⚠ **`edge_ci_*` bounds the MEAN over the backtest, per partition. It is never an interval
+for today's edge.** `/analysis` reads the cell row of `backtest_metrics` for skill. Attaching
+that row's `edge_ci` to `conditional.edge` would be a wrong interval on a real number.
+
+⚠ **`npm run metrics -- --store` now also writes `edge_ci_*`, and it refuses to store** if
+any interval is narrower than the naive one or excludes its own mean (R2). All other
+columns were checked against a pre-write snapshot: 0 changed. A second dry run
+reproduced the stored report byte for byte.
+
+**Phase 6 is complete except `API-006`, which `BACK-010` has now unblocked.** Settle
+`ADR-022`'s open decision (1) first. Remaining: `API-006` and `PERF-003`, then Phase 7
+(`UX-*`) and Phase 8 (deploy). `PROD-003` (the quote) is still a planner decision.
 
 ⚠ **Read `PRD.md §6` before writing any UI.** Rule 6 is new and is the whole point of the
 pivot surviving into the shipped product: **the conditional figure is never rendered as the

@@ -72,7 +72,7 @@ describe('both metrics are always returned, under distinct keys (METHODOLOGY.md 
   })
 })
 
-describe('edge has no interval while BACK-010 is open (ADR-020 §3)', () => {
+describe('today\'s edge has no interval — edge_ci_* bounds the backtest mean, a different quantity (ADR-022)', () => {
   it('declares only `value` and `vsBaseRate` — absent, never null', () => {
     const edge = props.conditional.properties.edge
     expect([...edge.required].sort()).toEqual(['value', 'vsBaseRate'])

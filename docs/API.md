@@ -234,11 +234,11 @@ Notes that matter:
 - `matchQuality` is per-feature `1 − |f(query) − mean(f(analogues))|`: it shows *which
   features actually matched well*, which is the honest answer to "why", rather than an
   invented contribution weight (`METHODOLOGY.md §3.2`).
-- **`conditional.edge` has no `ci`** and that is deliberate, not an omission. The interval
-  on a backtest mean needs the unit of independence for overlapping windows and is deferred
-  to `BACK-010` (`ADR-020` §3). While `backtest_metrics.edge_ci_*` is `NULL`, no interval is
-  serialised — absent, never `null` standing in for a number (§7). `measuredSkill` is what
-  the reader gets in the meantime, and it is the more honest statistic anyway
+- **`conditional.edge` has no `ci`** and that is deliberate, not an omission. It is today's
+  edge for one query. `backtest_metrics.edge_ci_*` (`BACK-010`, `ADR-022`) bounds the
+  **mean** edge over the backtest, which is a different quantity, and it must never be attached
+  here. No interval is serialised: it is absent, never `null` standing in for a number (§7).
+  `measuredSkill` is what the reader gets, and it is the more honest statistic anyway
   (`METHODOLOGY.md §10`: edge and skill disagree in sign on 9 of 15 eras).
 - `verdict` is a **key, not a sentence** — `no_skill` | `positive_skill` | `not_measured` —
   like `headline` was. All display strings live in the frontend locale file. It is derived
@@ -280,7 +280,7 @@ Notes that matter:
 |---|---|
 | `GET /api/stocks/:ticker/bars?timeframe=1M\|3M\|6M\|1Y\|5Y\|MAX&basis=split_adj\|raw` | OHLCV for the chart, **`split_adj` by default** (`ADR-021`). The response states its own `basis` and the `overlayBasis` the indicators are valid against, so the client cannot mix them. **Aggregated — never decimated — above 2,000 bars**, with `barsPerPoint` saying by how much. |
 | `GET /api/stocks/:ticker/indicators?date=` | Full indicator row for the technical drawer, on `split_adj`. `date` defaults to the newest row, not today. `null` means "computed, genuinely empty" — a warm-up window that has not filled. |
-| `GET /api/performance` | Global backtest: **Brier skill vs base rate first**, then calibration curve, Brier, ECE, edge, baselines, per-era and per-ticker breakdown. `PERF-003` — the negative finding is this endpoint's headline field, not a trailing one. `edgeCi` is absent while `BACK-010` is open. |
+| `GET /api/performance` | Global backtest: **Brier skill vs base rate first**, then calibration curve, Brier, ECE, edge, baselines, per-era and per-ticker breakdown. `PERF-003` — the negative finding is this endpoint's headline field, not a trailing one. `edgeCi` comes from `backtest_metrics.edge_ci_*` (`BACK-010`) and is a lower bound on the uncertainty. How it is labelled is `ADR-022`'s open decision (1), settled before this is built. Whatever is decided: never the naive interval, and absent below the gate. |
 | `GET /api/predictions?ticker=&from=&to=` | Stored prediction history with realised outcomes |
 | `GET /api/data-status` | Per-ticker coverage, gaps, last ingest, reconciliation, open flags |
 | `GET /api/methodology` | Machine-readable model params: version, k, threshold, features, weights, horizons, **and the `n_eff` unit per basis** (`ADR-020`) |

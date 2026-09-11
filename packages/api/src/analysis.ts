@@ -293,10 +293,11 @@ function distributionOf(returns: readonly ReturnRow[], horizon: number): Distrib
  * that a suppressed conditional figure with an `edge` beside it would publish the
  * suppressed number by subtraction.
  *
- * `edge` HAS NO INTERVAL and that is deliberate, not an omission: the interval on a
- * backtest mean needs the unit of independence for overlapping windows and is deferred to
- * `BACK-010` (`ADR-020` §3). `backtest_metrics.edge_ci_*` is `NULL`, so nothing is
- * serialised — absent, never `null` standing in for a number (`API.md §7`).
+ * `edge` HAS NO INTERVAL and that is deliberate, not an omission. It is today's edge for
+ * one query. The cell row `loadMetrics` reads does carry `edge_ci_*` since `BACK-010`, but
+ * that bounds the MEAN edge over the backtest, a different quantity (`ADR-022`).
+ * Attaching it here would put a real interval on the wrong number. So nothing is
+ * serialised: absent, never `null` standing in for a number (`API.md §7`).
  */
 function conditionalOf(
   lookup: AnalogueLookup, request: AnalysisQuery, metrics: MetricsRow | null,

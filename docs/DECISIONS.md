@@ -735,6 +735,12 @@ deferred to `BACK-010` rather than settled here. It is not on Phase 6's critical
 `/performance` consumes it, via `API-006`. **Until `BACK-010` lands the columns stay `NULL`
 and `/performance` says the interval is not yet computed.** It does not print a number.
 
+*Implemented 2026-09-11 (`BACK-010`) — see `ADR-022`.* The pooled interval straddles zero.
+The pre-registered check also found that this unit is **too short for edge**. An edge has
+no outcome window, so the reason given above for the unit does not apply to it, and the
+stored interval is a lower bound. That finding concerns edge only. It does not test the
+base rate's `⌊N/H⌋`, and `ADR-022` recommends testing that separately.
+
 **What was rejected.**
 - *Publishing the day-weighted base rate with no interval.* Violates `PRD.md §6` rule 1 and
   the README's second overriding rule. The base rate is a probability; it ships with its
@@ -813,3 +819,124 @@ and prevents a wrong one on the next split date.
 plots something whose meaning is per-share-as-traded over time — an unadjusted volume
 study, say — that series states its own basis, and the rule "one chart, one basis" is what
 has to hold.
+
+---
+
+### ADR-022 · The mean edge has an interval: it straddles zero, and `ADR-020`'s unit is too short for edge
+**Accepted** · 2026-09-11 · *Closes `ADR-020` §3 and the `BACK-005` escalation. `BACK-010`.*
+*Pre-registered before the run and published whatever it said, to `ADR-008`'s standard.
+One finding in it is an open decision for the owner, stated at the end.*
+
+`backtest_metrics.edge_ci_low` / `edge_ci_high` were `NULL` because 421,659 overlapping
+predictions are not 421,659 independent observations, and nothing was invented to fill
+them. `ADR-020` settled the unit (the disjoint `H`-bar window within a ticker) and deferred
+the computation. This entry records it.
+
+**The pre-registration.** Committed as `e756341` before any interval was computed on stored
+predictions; only structural counts had been looked at. `packages/core/src/edgeinterval.ts`
+holds every constant and six reading rules (R1–R6). A percentile cluster bootstrap of
+`Σ edge / Σ count`, B = 10,000, seeded from `backtest_runs.config.seed`, over disjoint
+blocks of `L` trading days. Three details `ADR-020` did not address were fixed there:
+the time axis is the union of the run's own tickers' bar dates, so no prediction is dropped;
+a row pooling horizons blocks on the longest, `L = 60`; and a block is shared across
+tickers, because `METHODOLOGY.md §11.3` documents that they co-move. Fewer than 10 blocks
+and no interval is stored — `§7`'s gate, reused. Beside it, never in its place: the naive
+interval on `N`, the SE at `2L` and `4L`, and the per-ticker variant.
+
+**The result, pooled over 421,659 predictions.**
+
+| | mean edge | 95% interval | width |
+|---|---|---|---|
+| **cluster bootstrap, 176 blocks of 60 days — stored** | **−0.30pp** | **−0.67 to +0.08pp** | — |
+| naive, every row independent | −0.30pp | −0.34 to −0.27pp | 11.4× narrower |
+
+**Finding 1 — the mean edge is indistinguishable from zero, and the naive interval would
+have said otherwise.** On `N` the interval excludes zero and reads as *"the engine
+measurably understates the base rate"*. That is the `n` versus `n_eff` error of `§5.2`
+committed one level up, and here it would have changed the conclusion, not just the width.
+The honest reading agrees with everything `G3` measured: no edge. Across partitions the
+interval is 1.4–4.4× wider than naive in the cells (growing with the horizon), 2.9–7.4× by
+ticker and up to 16.9× by era.
+
+**Finding 2 — `ADR-020`'s unit is too short for edge, and the stored interval is a lower
+bound on the uncertainty.** Rule R3 compares the bootstrap SE at `4L` with the one at `L`
+and declares dependence beyond the block when the ratio exceeds `1 + 2/√(2(G₄ₗ − 1))`, the
+noise of the coarser estimate. It fired on the pooled row and in **every one of the 36
+cells**:
+
+| | SE(2L) / SE(L) | SE(4L) / SE(L) | noise at 4L | fires |
+|---|---|---|---|---|
+| pooled, `L = 60` | 1.26 | **1.61** | 0.22 | yes |
+| 36 cells | 1.20–1.33 | 1.30–1.76 | 0.07–0.23 | **36 of 36** |
+| 11 measurable tickers | 0.97–1.32 | 0.93–1.65 | — | 8 of 11 |
+| eras | — | — | — | not measurable: `4L` falls under the gate |
+
+The SE is **still climbing from `2L` to `4L`**, so even the `4L` figure has not reached a
+plateau. The reason was stated in the pre-registration before the number existed: `ADR-020`
+derived the unit from outcome windows, which stop sharing a bar after `H` bars. **An edge has
+no outcome window.** `p̂ − base rate` is computed entirely from data before `t`, so its
+dependence comes from how slowly the features and the eligible pool move, and nothing bounds
+that at `H` — least of all at `H = 7`, where the block barely exceeds the 5-bar prediction
+step and the dependence measurably runs past 28 days. `ADR-020`'s unit is right for what it
+was derived for and wrong for this.
+
+For scale only — a normal approximation, not the stored figure: the pooled SE is 0.192pp at
+`L` and 0.309pp at `4L`, which would put the interval near −0.91 to +0.30pp. The conclusion
+of Finding 1 does not move; it strengthens.
+
+**Finding 3 — resampling blocks together was necessary.** Resampling each ticker's blocks
+independently gives a pooled SE of 0.094pp against 0.192pp. Co-movement is worth **2.04×**
+in width, and treating twelve correlated names as twelve independent ones would have halved
+the interval.
+
+**Finding 4 — most partitions sit systematically off the base rate, and that is not
+information.** 42 of the 62 partitions that publish an interval exclude zero (30 of 36
+cells, 6 of 12 tickers, 6 of 14 eras), against about 3 expected by chance (R5). Two
+qualifications, both pre-registered. The count is an **upper bound**, because Finding 2 says
+every interval is too narrow. And an interval excluding zero means the conditional figure is
+*offset* from the base rate — touch-up cells below it, deep end-above-down cells above it —
+**not that it carries information about the outcome**. That is skill's question, and skill
+is negative in 34 of 36 cells (R4). **Nothing here reopens `ADR-018`.**
+
+**What is stored.** R1: the bootstrap at `L`, the `ADR-020` unit, as registered. 63 of 64
+rows carry an interval. The era 2025–2027 has 8 blocks and stays `NULL`. None is narrower
+than naive and none excludes its own point estimate, so R2's refusal did not fire. Every
+other column of the 64 rows was compared against a snapshot taken before the write: 0
+changed. A second dry run reproduced the stored report byte for byte.
+
+**Disclosed departures from the pre-registration.**
+- *An expectation was wrong.* The registration expected PLTR under the gate at about 5
+  blocks of 60. PLTR publishes no conditional prediction beyond `H = 14`, so its `L` is 14
+  and it has 16 blocks. The rule was applied as written; only the forecast of its effect
+  was wrong.
+- *A column was printed after the first dry run.* The `2L` SE was computed from the start,
+  as registered, but the first report printed only the `4L` ratio. The column was added
+  before `--store`, which re-ran the identical computation. That is BACK-009's precedent:
+  printing more of what was computed, not computing something new.
+
+**What was rejected.**
+- *Storing the `4L` interval because R3 fired.* R1 fixed the stored unit before the run.
+  Switching after seeing which way the check pointed is choosing the unit from the result,
+  and `4L` has not plateaued either, so it would still be the wrong number, only larger.
+- *Storing the naive interval, or leaving the columns `NULL`.* The first is the error this
+  task exists to avoid. The second withholds a measured lower bound that already settles
+  the question `/performance` asks.
+
+**Open — the owner's decision, not taken here.**
+1. **How `/performance` presents `edgeCi` (`API-006`).** *Recommendation:* serve the stored
+   interval with its block count and block length, labelled **a lower bound on the
+   uncertainty**. Never serve the naive interval. Keep skill as the headline, as `PERF-003`
+   already requires. A properly sized interval needs the block length at which the SE
+   plateaus. That is a new pre-registered measurement over a longer grid, not a tweak to
+   this one.
+2. **Whether the same check should run on the base rate — the product's headline number.**
+   `BACK-010` did not test it and this entry does not claim it. Outcomes do have an
+   `H`-bar window, so `ADR-020`'s argument holds for them in a way it does not for edge.
+   But volatility clustering is a known mechanism for dependence beyond `H`. And `ADR-020`
+   names exactly this measurement as what would change `⌊N/H⌋`. *Recommendation:* a
+   pre-registered task that applies R3's check to eligible-day outcomes before `G4`.
+
+**What would change the answer.** For Finding 1, nothing plausible: widening only
+strengthens it. For Finding 2, a longer grid showing the SE plateaus. The plateau length
+then becomes the unit for edge, in a new entry that amends `ADR-020` for this quantity
+only.
