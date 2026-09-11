@@ -177,12 +177,13 @@ describe('nothing on screen is invented (PRD.md rule 1)', () => {
     expect(screen.queryByText(/Belum dibangun/)).toBeNull()
   })
 
-  it('a placeholder page shows no numbers at all', () => {
-    const { container } = at('/data')
-    expect(container.textContent).toContain('Belum dibangun')
-    // No table, no chart, no plausible figure.
-    expect(container.querySelector('table')).toBeNull()
-    expect(container.textContent).not.toMatch(/\d+[,.]\d+%/)
+  it('no route is a placeholder any more — UX-003 replaced the last one', () => {
+    // The placeholder existed so an unbuilt page rendered no plausible figure. With every
+    // route real it is deleted, and nothing may bring it back.
+    expect(readFileSync('packages/web/src/App.tsx', 'utf8')).not.toContain('Placeholder')
+    at('/data')
+    expect(screen.getByRole('status').textContent).toContain('Memuat')
+    expect(screen.queryByText(/Belum dibangun/)).toBeNull()
   })
 })
 

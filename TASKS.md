@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **4** | **G4** |
+| 7 UX | 8 | **5** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **66** | |
+| **Total** | **83** | **67** | |
 
 ---
 
@@ -2992,7 +2992,30 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 > and the review should confirm or reject it.
 **UX-002** Performance page — calibration curve, edge, baselines. **Bad results as prominent as good.** · `SONNET` · `DONE` 2026-09-11
 > *Closed as delivered by `PERF-003`, which built this exact page: the finding, the per-ticker, per-era and per-cell tables, the benchmarks and the calibration curve, with bad results first. What was left over is already owned elsewhere: loading and error states by `UX-004`, the phone layout by `UX-005`, and the accessibility pass by `UX-006`. Keeping a second task for the same page would only invite building it twice.*
-**UX-003** Data status page · `SONNET`
+**UX-003** Data status page · `SONNET` · `DONE` 2026-09-11
+
+> **Closed 2026-09-11.** The page is `packages/web/src/pages/DataStatus.tsx` and
+> `DataStatusPage.tsx`, with `test-fixtures/datastatus.ts` taken from production's
+> `/api/data-status`. There are 16 new tests (1181 in total). Verified in Chromium against the
+> live API: no page errors, no sideways scroll at 1440 or 390px, and the summary above the fold.
+>
+> ✅ **Everything `DATA_INTEGRITY.md §7` lists, reported as stored.**
+> - The summary: dataset version, the newest trading day, the last completed ingest, **the
+>   six runs that never finished** (in `--warning`), quarantine, and the open flags totalled.
+> - Coverage per ticker, including **AAPL's one missing day by date**.
+> - The last cross-check per ticker, including **GOOGL `FAILED` beside `OK`**, with the
+>   `ADR-014` reason it can sit there.
+> - **All six blocking flags**, listed by ticker and date.
+>
+> 🔴 **`reconciliation.maxDivergencePct` is a FRACTION, despite its name.** The job stores
+> `worst.relative`, so GOOGL's `0.994` is 99.4%. Appending "%" to the raw value would have
+> printed 0,99% and understated it a hundredfold. It is also the worst difference over every
+> field, **volume included**, and the field is not stored. So the column is headed "harga atau
+> volume", and a note says a large value there is not necessarily a price error. `API.md §5`
+> carries the warning. Renaming the column is left alone: it would be a schema change.
+>
+> ✅ **No placeholder route remains.** `Placeholder.tsx` is deleted, and a shell test fails
+> if `App.tsx` names it again.
 **UX-004** All states: loading, empty, error, stale, insufficient-evidence. **No blank screens, no fabricated values.** · `SONNET`
 **UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
 **UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { PERFORMANCE } from '../test-fixtures/performance.js'
 import { METHODOLOGY } from '../test-fixtures/methodology.js'
+import { DATA_STATUS } from '../test-fixtures/datastatus.js'
 
 /**
  * UI-004 acceptance: **sections 1-3 above the fold at 1440x900 — measured in a test, not
@@ -133,6 +134,7 @@ beforeAll(async () => {
           // which is how this stub was wrong the first time.
           if (path.startsWith('/api/performance')) return send(PERFORMANCE)
           if (path.startsWith('/api/methodology')) return send(METHODOLOGY)
+          if (path.startsWith('/api/data-status')) return send(DATA_STATUS)
           if (path.endsWith('/analysis')) return send(ANALYSIS)
           if (path.includes('/bars')) return send(BARS)
           if (path.startsWith('/api/stocks/')) return send(HEADER)
@@ -436,6 +438,44 @@ describe('/methodology reads as a document (UX-001)', () => {
     const top = await page.evaluate(() => document.getElementById('batasan')!.getBoundingClientRect().top)
     expect(top).toBeGreaterThanOrEqual(0)
     expect(top).toBeLessThan(VIEWPORT.height)
+    await page.close()
+  }, 60_000)
+
+  it.each([[1440, 900], [390, 844]])('never scrolls the body sideways at %ipx', async (width, height) => {
+    const { page } = await open({ width, height })
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    await page.close()
+  }, 60_000)
+})
+
+/**
+ * UX-003: `/data` is two wide tables. What a real browser has to confirm is that they scroll
+ * inside their own containers, never the page (`DESIGN_SYSTEM.md §9`), and that the summary
+ * — where the six unfinished runs and six blocking flags are stated — is the first thing seen.
+ */
+describe('/data shows what is stored, and holds together (UX-003)', () => {
+  const open = async (viewport: { width: number; height: number }) => {
+    const page = await browser.newPage({ viewport })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(performanceUrl.replace('/performance', '/data'), { waitUntil: 'networkidle' })
+    await page.waitForSelector('#penanda')
+    return { page, errors }
+  }
+
+  it('is styled, error-free, and states the summary above the fold', async () => {
+    const { page, errors } = await open(VIEWPORT)
+    const measured = await page.evaluate(() => ({
+      background: getComputedStyle(document.body).backgroundColor,
+      summary: document.getElementById('ringkasan')!.getBoundingClientRect().bottom,
+      weights: [...document.querySelectorAll('th, h1, h2')].map((el) => Number(getComputedStyle(el).fontWeight)),
+    }))
+    expect(errors, errors.join(' | ')).toEqual([])
+    expect(measured.background).toBe('rgb(11, 13, 15)')
+    expect(measured.summary).toBeLessThanOrEqual(VIEWPORT.height)
+    expect(Math.max(...measured.weights)).toBeLessThanOrEqual(600)
     await page.close()
   }, 60_000)
 

@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1165 tests harus lulus)
+Verifikasi state: npm run check:all   (1181 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -923,9 +923,19 @@ The old GitHub history carried AI attribution trailers. A local branch,
 ⚠ **The owner is not a programmer.** Report in plain Indonesian and make technical calls
 yourself. This is in the session memory too.
 
-**Next:** `UX-003` (the data status page, the last placeholder), then `UX-004` (loading and
-error states), `UX-005` (phone layout), `UX-006` (accessibility), the `G4` review, and Phase 8
-(deploy). `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+## ✅ **`UX-003` CLOSED 2026-09-11 — `/data` shows what is stored**
+
+**1181 tests pass.** The summary, per-ticker coverage, cross-checks and blocking flags are
+all reported unsmoothed. That includes GOOGL `FAILED` beside `OK`, six unfinished ingestion
+runs, six blocking flags, and AAPL's one missing day. **Every route is now a real page**;
+`Placeholder.tsx` is deleted.
+
+🔴 **`reconciliation.maxDivergencePct` is a FRACTION, and it may be volume.** Always format it
+through `percent()`, and never present it as a price error. See `API.md §5`.
+
+**Next:** `UX-004` (loading and error states), `UX-005` (phone layout), `UX-006`
+(accessibility), the `G4` review, then Phase 8 (deploy). `PROD-003` (the quote) is still a
+planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 
