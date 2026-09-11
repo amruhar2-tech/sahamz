@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | **3** | **G4** |
+| 7 UX | 8 | **4** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **65** | |
+| **Total** | **83** | **66** | |
 
 ---
 
@@ -2958,7 +2958,38 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 
 ## Phase 7 — UX · Gate **G4**
 
-**UX-001** Methodology page (translation of `METHODOLOGY.md`, **including §11 limitations**) · `SONNET`
+**UX-001** Methodology page (translation of `METHODOLOGY.md`, **including §11 limitations**) · `SONNET` · `DONE` 2026-09-11
+
+> **Closed 2026-09-11.** The page is `packages/web/src/pages/Methodology.tsx` and
+> `MethodologyPage.tsx`, with `test-fixtures/methodology.ts` taken from production's
+> `/api/methodology`. There are 19 new tests (1165 in total). Verified in Chromium against the
+> live API: no page errors, and no sideways scroll at 1440 or 390px.
+>
+> ✅ **It is the whole document.** It renders §1–§12 in order, headed by the `G3` result that
+> `PRD.md §5.3` requires, with a table of contents whose every link lands. §11 is translated in
+> full as items 0–8, and item 8 is the owner's downside-tail caveat.
+>
+> ✅ **The engine's parameters are read live.** These all come from `/api/methodology`: `k`, the
+> similarity floor, the eligibility bar, the horizons, the targets, `z`, the evidence gates, the
+> backtest start and step, the edge-interval rule, the features and their weights, and both
+> `n_eff` units. A test renders the page with parameters no production payload has and checks
+> the page moved. Another test fails if the source holds a copy of one.
+>
+> ✅ **The finding is quoted from `/api/performance`.** When that request fails, the page still
+> explains the method, says the numbers could not be loaded, and prints no remembered figure.
+>
+> ⚠ **What IS written as text:** definitions that are part of `features-v1` (RSI's 14 bars, the
+> 252-bar year, the level engine's ±5 bars and 1.5 × ATR) and dated facts from recorded
+> decisions (`ADR-023`'s 432 surfaces and 11–24%). `/api/methodology` does not serve them.
+> Serving them would be an API change.
+>
+> ⚠ **A test of mine was wrong at first, and passed for the wrong reason.** It used a defaulted
+> parameter, so "no finding" silently rendered the default finding. It now takes an options
+> object. Worth knowing for any test helper here.
+>
+> ⚠ **For `G4` (`DESIGN_SYSTEM.md §10` #4):** live figures in the prose are mono. Dated figures
+> inside running sentences are in the UI font. That is a readability call for a long document,
+> and the review should confirm or reject it.
 **UX-002** Performance page — calibration curve, edge, baselines. **Bad results as prominent as good.** · `SONNET` · `DONE` 2026-09-11
 > *Closed as delivered by `PERF-003`, which built this exact page: the finding, the per-ticker, per-era and per-cell tables, the benchmarks and the calibration curve, with bad results first. What was left over is already owned elsewhere: loading and error states by `UX-004`, the phone layout by `UX-005`, and the accessibility pass by `UX-006`. Keeping a second task for the same page would only invite building it twice.*
 **UX-003** Data status page · `SONNET`

@@ -171,8 +171,14 @@ describe('nothing on screen is invented (PRD.md rule 1)', () => {
     expect(screen.queryByText(/Belum dibangun/)).toBeNull()
   })
 
+  it('the methodology route loads real data rather than a placeholder (UX-001)', () => {
+    at('/methodology')
+    expect(screen.getByRole('status').textContent).toContain('Memuat')
+    expect(screen.queryByText(/Belum dibangun/)).toBeNull()
+  })
+
   it('a placeholder page shows no numbers at all', () => {
-    const { container } = at('/methodology')
+    const { container } = at('/data')
     expect(container.textContent).toContain('Belum dibangun')
     // No table, no chart, no plausible figure.
     expect(container.querySelector('table')).toBeNull()

@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1145 tests harus lulus)
+Verifikasi state: npm run check:all   (1165 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -909,9 +909,23 @@ trusting a live check.
 drops trailing zeros (`357,9`, not `357,90`). `price()` is the right formatter. This is logged
 for the planner under `UI-008`.
 
-**Next: Phase 7 (`UX-*`)**, then Phase 8 (deploy). `UX-002` is mostly built by `PERF-003`;
-the planner decides whether to close or narrow it. `PROD-003` (the quote) is still a planner
-decision. `G4` follows Phase 7. `UX-002` is mostly built
+## ✅ **`UX-001` CLOSED 2026-09-11 — `/methodology` is the whole document, live**
+
+**1165 tests pass.** The page translates `METHODOLOGY.md` §1–§12, headed by the `G3` result.
+§11 is there in full as items 0–8. Engine parameters come from `/api/methodology` and the
+finding from `/api/performance`; a test moves the parameters and checks the page follows.
+
+✅ **`UX-002` closed as delivered by `PERF-003`**, and prices now print with two decimals
+everywhere. **GitHub was rewritten to match the laptop** on 2026-09-11, pushed by the owner.
+The old GitHub history carried AI attribution trailers. A local branch,
+`backup/github-before-2026-09-11`, keeps it. Do not push that branch.
+
+⚠ **The owner is not a programmer.** Report in plain Indonesian and make technical calls
+yourself. This is in the session memory too.
+
+**Next:** `UX-003` (the data status page, the last placeholder), then `UX-004` (loading and
+error states), `UX-005` (phone layout), `UX-006` (accessibility), the `G4` review, and Phase 8
+(deploy). `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

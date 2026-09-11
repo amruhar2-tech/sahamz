@@ -6,6 +6,7 @@ import { Placeholder } from './pages/Placeholder.js'
 import { WatchlistPage } from './pages/WatchlistPage.js'
 import { StockDetailPage } from './pages/StockDetailPage.js'
 import { PerformancePage } from './pages/PerformancePage.js'
+import { MethodologyPage } from './pages/MethodologyPage.js'
 import { Gallery } from './Gallery.js'
 import type { Meta } from './api/client.js'
 
@@ -13,8 +14,9 @@ import type { Meta } from './api/client.js'
  * Routing (`UI-002`). `PRD.md §5.1` and `§5.3`.
  *
  * Every page is a `Placeholder` until its own task lands — `UI-003` the watchlist,
- * `UI-004` the stock detail, `PERF-003` the performance page, `UX-001` and `UX-003` the
- * remaining two. They render no data rather than plausible-looking data; see `Placeholder`.
+ * `UI-004` the stock detail, `PERF-003` the performance page, `UX-001` the methodology,
+ * `UX-003` the data status page. They render no data rather than plausible-looking data;
+ * see `Placeholder`.
  *
  * `/components` is the `UI-001` gallery, kept reachable because it renders the three
  * reference components against real production values and is the fastest way to see a
@@ -34,11 +36,7 @@ export function App(): React.JSX.Element {
         <Route index element={<WatchlistPage onMeta={setMeta} />} />
         <Route path={STOCK_ROUTE} element={<StockDetailPage onMeta={setMeta} />} />
         <Route path="/performance" element={<PerformancePage onMeta={setMeta} />} />
-        <Route
-          path="/methodology"
-          element={<Placeholder title="Metodologi" task="UX-001"
-            describes="Penjelasan lengkap cara angka dihitung, termasuk batasan yang diketahui." />}
-        />
+        <Route path="/methodology" element={<MethodologyPage onMeta={setMeta} />} />
         <Route
           path="/data"
           element={<Placeholder title="Status data" task="UX-003"

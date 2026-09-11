@@ -4,6 +4,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { PERFORMANCE } from '../test-fixtures/performance.js'
+import { METHODOLOGY } from '../test-fixtures/methodology.js'
 
 /**
  * UI-004 acceptance: **sections 1-3 above the fold at 1440x900 — measured in a test, not
@@ -131,6 +132,7 @@ beforeAll(async () => {
           // payload gave the chart a wrong-shaped object and blanked the whole page —
           // which is how this stub was wrong the first time.
           if (path.startsWith('/api/performance')) return send(PERFORMANCE)
+          if (path.startsWith('/api/methodology')) return send(METHODOLOGY)
           if (path.endsWith('/analysis')) return send(ANALYSIS)
           if (path.includes('/bars')) return send(BARS)
           if (path.startsWith('/api/stocks/')) return send(HEADER)
@@ -396,4 +398,52 @@ describe('/performance opens with the finding, above the fold (PERF-003)', () =>
       expect(overflow).toBeLessThanOrEqual(0)
       await page.close()
     }, 60_000)
+})
+
+/**
+ * UX-001: `/methodology` is a long document, so what a real browser has to confirm is that
+ * it is styled, that its contents links land, and that its formula blocks and tables do not
+ * push a phone sideways.
+ */
+describe('/methodology reads as a document (UX-001)', () => {
+  const open = async (viewport: { width: number; height: number }) => {
+    const page = await browser.newPage({ viewport })
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(performanceUrl.replace('/performance', '/methodology'), { waitUntil: 'networkidle' })
+    await page.waitForSelector('#batasan')
+    return { page, errors }
+  }
+
+  it('is styled, error-free, and uses no weight above 600', async () => {
+    const { page, errors } = await open(VIEWPORT)
+    const applied = await page.evaluate(() => ({
+      background: getComputedStyle(document.body).backgroundColor,
+      weights: [...document.querySelectorAll('th, h1, h2, h3, dt, strong')]
+        .map((el) => Number(getComputedStyle(el).fontWeight)),
+      sections: document.querySelectorAll('article > section').length,
+    }))
+    expect(errors, errors.join(' | ')).toEqual([])
+    expect(applied.background).toBe('rgb(11, 13, 15)')
+    expect(applied.sections).toBe(13)
+    expect(Math.max(...applied.weights)).toBeLessThanOrEqual(600)
+    await page.close()
+  }, 60_000)
+
+  it('the contents link to the limitations lands on them', async () => {
+    const { page } = await open(VIEWPORT)
+    await page.click('nav[aria-label="Daftar isi"] a[href="#batasan"]')
+    const top = await page.evaluate(() => document.getElementById('batasan')!.getBoundingClientRect().top)
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(top).toBeLessThan(VIEWPORT.height)
+    await page.close()
+  }, 60_000)
+
+  it.each([[1440, 900], [390, 844]])('never scrolls the body sideways at %ipx', async (width, height) => {
+    const { page } = await open({ width, height })
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    await page.close()
+  }, 60_000)
 })
