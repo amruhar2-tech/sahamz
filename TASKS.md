@@ -19,10 +19,10 @@ at any time, and should rather than guess.
 | 5 Backtest | 11 | **11** | **G3 ✔** |
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
-| 7 UX | 8 | 0 | **G4** |
+| 7 UX | 8 | **1** | **G4** |
 | 8 Deploy | 7 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **62** | |
+| **Total** | **83** | **63** | |
 
 ---
 
@@ -2966,7 +2966,7 @@ because `API.md §4` is one request for the whole page. **998 tests pass**, up f
 **UX-005** Responsive recomposition per `DESIGN_SYSTEM.md §9`. Mobile is recomposed, not shrunk; nothing removed. · `SONNET`
 **UX-006** Accessibility pass — **axe-core zero violations in CI**, keyboard, focus, reduced-motion · `SONNET`
 
-**API-009** · `/api/predictions` returns the FULL history, paginated · `SONNET` · deps: API-006 · `BACKLOG`
+**API-009** · `/api/predictions` returns the FULL history, paginated · `SONNET` · deps: API-006 · `DONE` 2026-09-11
 Decided by the owner 2026-09-11: "kalau bisa lengkap". Today the route returns the newest
 2,000 rows with `truncated` (NVDA has 32,229).
 ✔ Keyset (cursor) pagination on the unique order `(prediction_date DESC, horizon, metric,
@@ -2976,6 +2976,44 @@ production returns exactly `total` rows, with no duplicates and no gaps · never
 because it gets slower with every page and can skip or repeat a row if one is written
 mid-walk · `API.md §5` updated.
 
+> **Closed 2026-09-11.** The changes are in `packages/api/src/predictions.ts`, the key
+> parameters in `main.ts`, and `API.md §5`. There are 14 new tests (1130 in total).
+>
+> ✅ **Walked on production over real HTTP**, with the API running from the new source.
+> - At `limit=2000`, NVDA took 17 pages. At `limit=997` it took 33 pages, and there the
+>   boundaries fall inside a date (each date has 9–36 rows).
+> - Both walks returned exactly **32,229 = `total`** with **0 duplicates**. The sequence was
+>   **identical, row for row, to one ordered SQL query** over the same key.
+> - The last page has no `nextCursor` key at all. The slowest page took 387 ms over the tunnel.
+> - The plan is an index range on `predictions_lookup` plus an incremental sort, and it reads
+>   about 2,013 rows for a 2,001-row page.
+>
+> ✅ **Keyset, never `OFFSET`.** The date runs descending and the rest ascending, so one row
+> comparison cannot express the order. The predicate is `date <= d AND (date < d OR
+> (horizon, metric, target) > (h, m, t))`, and the `<=` is what lets the index bound the scan.
+> A unit walk over a fake table writes a newer row mid-walk and gets the original sequence
+> back.
+>
+> ✅ **The cursor is validated, not trusted.** It is base64url of the four key values. A forged
+> cursor (non-calendar date, unknown metric, fractional horizon, SQL in the date) is refused
+> with `VALIDATION_ERROR` naming `cursor`. Live, a forged cursor and `limit=2001` both returned
+> 400.
+>
+> 🔴 **The cache key had to carry the cursor and the limit.** `main.ts` keyed `/predictions` on
+> ticker/from/to only, so the LRU would have served page one for every page. The key is now
+> `predictionsKeyParams`, which is exported and tested. Live, page 2 differs from page 1, and
+> a repeat of page 2 came back from the LRU in 12 ms, identical.
+>
+> ⚠ **`truncated` is removed.** Every page except the last is "truncated", so the flag said
+> nothing. Nothing consumed it: no UI reads `/predictions` yet. `total` stays, and it is the
+> whole filtered history, not what remains after the cursor.
+>
+> **Three regressions were planted, and each turned the suite red:**
+> - cursor dropped from the cache key: 1 failure;
+> - `limit` fetched instead of `limit + 1`: 7 failures;
+> - `>=` instead of `>`: 1 failure, and only the assertion on the SQL text caught it. The fake
+>   table cannot see Postgres's comparison, so the production walk is what proves the real
+>   behaviour.
 **UI-008** · A failed reconciliation is visible where the stock is shown · `SONNET` · deps: API-006, UI-004 · `BACKLOG`
 Decided by the owner 2026-09-11. On production, GOOGL's latest reconciliation against Yahoo
 is `FAILED` while its status is `OK`, and today only `/api/data-status` says so.

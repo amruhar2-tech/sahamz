@@ -21,7 +21,7 @@ import { performance, PERFORMANCE_SCHEMA } from './performance.js'
 import { methodology, METHODOLOGY_SCHEMA } from './methodology.js'
 import { dataStatus, DATA_STATUS_SCHEMA } from './datastatus.js'
 import {
-  predictions, predictionsQueryOf, PREDICTIONS_REQUEST_SCHEMA, PREDICTIONS_SCHEMA,
+  predictions, predictionsKeyParams, predictionsQueryOf, PREDICTIONS_REQUEST_SCHEMA, PREDICTIONS_SCHEMA,
 } from './predictions.js'
 
 /**
@@ -223,10 +223,8 @@ const app = buildServer({
       cacheControl: 'public, max-age=300',
       schema: { schema: PREDICTIONS_REQUEST_SCHEMA },
       dataSchema: PREDICTIONS_SCHEMA,
-      keyParams: (req) => {
-        const q = predictionsQueryOf(req.query)
-        return { ticker: q.ticker, from: q.from ?? '', to: q.to ?? '' }
-      },
+      // Cursor and limit included: without them the LRU serves page one for every page.
+      keyParams: (req) => predictionsKeyParams(predictionsQueryOf(req.query)),
     }, (req) => predictions(pool, predictionsQueryOf(req.query)))
   },
 })

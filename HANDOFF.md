@@ -35,7 +35,7 @@ Lalu baca dokumen yang relevan untuk task berikutnya saja
 Buka tunnel:
   ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 -o ExitOnForwardFailure=yes \
       -f -N -L 5433:127.0.0.1:5433 vps5
-Verifikasi state: npm run check:all   (1116 tests harus lulus)
+Verifikasi state: npm run check:all   (1130 tests harus lulus)
 
 Kerjakan task BACKLOG berikutnya di TASKS.md, ikuti docs/AI_DEVELOPMENT.md §4.
 Jangan mulai task lain sebelum yang sekarang DONE dan ter-commit.
@@ -874,8 +874,22 @@ been checked before.
 ⚠ **`test-fixtures/performance.ts` is production's real run-2 payload.** Regenerate it from
 the API if run 2 is ever superseded. Do not hand-edit it.
 
-**Next: `API-009`** (keyset pagination for `/predictions`), then **`UI-008`** (the
-reconciliation badge), then Phase 7 (`UX-*`) and Phase 8 (deploy). `UX-002` is mostly built
+## ✅ **`API-009` CLOSED 2026-09-11 — `/predictions` serves the full history**
+
+**1130 tests pass.** Keyset pages ordered `(predictionDate DESC, horizon, metric, target)`.
+`nextCursor` is present while rows remain and ABSENT on the last page. The limit is 1–2,000
+and `total` is kept.
+
+Walked on production over HTTP: NVDA at limits 2,000 and 997 returned **32,229 = `total`**,
+with 0 duplicates, identical row for row to one ordered SQL query.
+
+🔴 **The cache key now carries `cursor` and `limit`.** Keyed on ticker/from/to alone, the LRU
+would serve page one for every page. **Any new query parameter on any route must go into its
+`keyParams`.**
+
+⚠ **`truncated` is gone from the payload.** No client consumed it.
+
+**Next: `UI-008`** (the reconciliation badge), then Phase 7 (`UX-*`) and Phase 8 (deploy). `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 
