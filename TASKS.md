@@ -21,8 +21,9 @@ at any time, and should rather than guess.
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
 | 8 Deploy | 8 | **8** | — |
+| 9 The reader | 2 | 0 | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **84** | **78** | |
+| **Total** | **86** | **78** | |
 
 ---
 
@@ -3271,6 +3272,44 @@ not reach. Both are fixed: the links are `block`, and the region is focusable an
 
 Neither blocks deployment of a personal dashboard. Both should be done before the site is
 shown to anyone else.
+
+---
+
+## Phase 9 — The reader · opened 2026-09-14
+
+**UX-007** · **A first real reader could not read it** · `OPUS` · deps: — · `BACKLOG`
+The owner — the product's primary user, a beginner by `PRD.md §3`'s own definition — opened
+the live site and said: *"jelek banget tampilannya"*, *"saya benar-benar gapaham cara
+bacanya sebagai orang awam"*, *"sangat amat pusing"*, and asked which stocks will rise and
+where to put money.
+
+> 🔴 **`PRD.md §8`'s five-second criterion FAILED on its first real test.** Not measured by a
+> proxy, not inferred from a screenshot: the actual user could not state what the page says.
+> Every test in this repository passes and the product still failed the one criterion that
+> decides whether it is worth having. `G4` listed this check as open; this is its result.
+>
+> ✔ What the task must NOT do: add a recommendation, a verdict, a score, a "buy" — the thing
+> the reader asked for. `ADR-011`, `ADR-018` and `ADR-019` all forbid it, and Phase 5
+> measured that this product cannot know it (skill **−5.09%**). Answering it would be
+> fabricating the one number the evidence refutes.
+>
+> ✔ What it probably must do, to be decided with the owner: say in plain Indonesian, on the
+> page, **what the number is and what it is not**; lead with a sentence rather than a table;
+> explain "angka dasar" where it is used instead of assuming it; and make the honest limits
+> legible rather than merely present. The reader's confusion is the specification.
+>
+> ⚠ **The design language itself is now an open question.** "Quiet Terminal"
+> (`DESIGN_SYSTEM.md`) was chosen to keep the product from looking like a marketing page,
+> and the owner reads it as ugly and cold. That is a product decision for the owner, not a
+> unilateral redesign: the choice is to keep the instrument aesthetic and explain it better,
+> or to soften it deliberately. Either way, none of `§1`'s bans and none of `§6`'s display
+> rules are negotiable.
+
+**UX-008** · A plain-language "how to read this" surface · `SONNET` · deps: UX-007 · `BACKLOG`
+Whatever `UX-007` decides, a reader arriving with no background needs one place that explains
+the product in their own words — what the number means, why there is no recommendation, and
+what the negative finding implies for them. `/methodology` is a translation of a technical
+document and is not that place.
 
 ---
 
