@@ -20,9 +20,9 @@ at any time, and should rather than guess.
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
-| 8 Deploy | 7 | **2** | — |
+| 8 Deploy | 7 | **3** | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **72** | |
+| **Total** | **83** | **73** | |
 
 ---
 
@@ -3278,7 +3278,27 @@ shown to anyone else.
 
 **DEPLOY-001** Cloudflare DNS (`DEPLOYMENT.md §1`) — **user action** · `BACKLOG`
 **DEPLOY-002** Origin certificate + install (§3) — **user action**, key shown once · `BACKLOG`
-**DEPLOY-003** ufw 443 + nginx site (§4). **Never touch `portfolio-globe`.** `nginx -t` before reload. · `SONNET`
+**DEPLOY-003** ufw 443 + nginx site (§4). **Never touch `portfolio-globe`.** `nginx -t` before reload. · `SONNET` · `DONE` 2026-09-14
+
+> **Closed 2026-09-14.** `ufw` now allows 443, and `/etc/nginx/sites-available/sahamz` is a
+> NEW file, symlinked into `sites-enabled`. Nothing else on the box was edited.
+>
+> 🔴 **`nginx -t` rejected the runbook's own config.** `DEPLOYMENT.md §4` used `http2 on;`,
+> which is nginx 1.25.1 and later; this box runs **1.24**, where http2 is a `listen`
+> parameter. Because the test runs before the reload, `amruhar.space` never saw a broken
+> config. The runbook is corrected.
+>
+> ✅ **Verified at the origin**, by resolving the domain to the box itself — the public DNS
+> for the apex is not in place yet:
+> - `https://sahamz.space/` → 200, serving the built SPA;
+> - `https://sahamz.space/api/health` → `ok`, and `/api/stocks` → 12 tickers;
+> - `http://` → 301 to https, `www` → 301 to the apex;
+> - **`amruhar.space` → 200**, untouched.
+>
+> ⚠ **The origin certificate is Cloudflare's Origin CA**, which browsers do not trust
+> directly — only Cloudflare does. Testing the origin needs `curl -k`; a browser must come
+> through the proxy. `set_real_ip_from 0.0.0.0/0` is the runbook's starting point and §7's
+> tightening to Cloudflare ranges is still open.
 **DEPLOY-004** Full (strict) + edge settings + `/api/*` cache bypass (§5) — **user action** · `BACKLOG`
 **DEPLOY-005** App deploy + systemd timers (§6) · `SONNET` · `DONE` 2026-09-14
 

@@ -122,9 +122,10 @@ server {
 }
 
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
+    # nginx 1.24 (what this box runs) does not know `http2 on;` — that is 1.25.1 and later.
+    # On 1.24 it is a listen parameter, and `nginx -t` rejects the newer form outright.
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
     server_name www.sahamz.space;
 
     ssl_certificate     /etc/ssl/cloudflare/sahamz.space.pem;
@@ -134,9 +135,8 @@ server {
 }
 
 server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
     server_name sahamz.space;
 
     ssl_certificate     /etc/ssl/cloudflare/sahamz.space.pem;

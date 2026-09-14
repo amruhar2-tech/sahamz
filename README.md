@@ -15,7 +15,7 @@ Target deployment: **https://sahamz.space** — *the API and the scheduled jobs 
 **Status: Phases 0–7 complete — the API and all five pages are built.** G1, G2 and G3
 passed, G3 with a pivot ([ADR-018](docs/DECISIONS.md)). G4 was reviewed 2026-09-11 and passed
 on everything measurable, with two human checks open. Phase 8, putting it online, is next.
-72 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+73 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
