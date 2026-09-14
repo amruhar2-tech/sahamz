@@ -11,6 +11,14 @@
 # behind, and a pipeline that has not ingested yet is not a reason to reject a deploy. A
 # database the API cannot reach is.
 #
+# 🔴 THAT IS WHY THERE IS NO `-f` ON THESE `curl`s, AND IT IS NOT A STYLE CHOICE.
+# `curl -f` makes curl fail and print NOTHING on any status >= 400 — so on the very 503
+# this gate is written to look inside, the body never arrived, the grep never matched, and
+# a perfectly good deploy was rolled back for having stale data. The paragraph above said
+# the right thing and the flag one line down did the opposite. `-sS` still fails on a
+# connection refused or a timeout, which is the case that MUST fail: an empty body cannot
+# match `"database":{"status":"ok"` either way.
+#
 # Migrations are forward-only and never rolled back (`DEPLOYMENT.md §10`): the database
 # holds every ingested bar and every stored prediction, and a prediction history cannot be
 # regenerated. Only the image is reverted.
@@ -46,7 +54,7 @@ $COMPOSE up -d api
 echo "deploy: waiting up to ${DEADLINE}s for the database check to go green"
 ok=false
 for _ in $(seq "$DEADLINE"); do
-  body=$(curl -fsS --max-time 5 "$HEALTH" 2>/dev/null || true)
+  body=$(curl -sS --max-time 5 "$HEALTH" 2>/dev/null || true)
   if [ -n "$body" ] && printf '%s' "$body" | grep -q '"database":{"status":"ok"'; then
     ok=true
     echo "deploy: healthy — $(printf '%s' "$body" | head -c 200)"
@@ -62,7 +70,7 @@ if [ "$ok" = false ]; then
     docker tag sahamz-api:previous sahamz-api:latest
     $COMPOSE up -d --no-build api
     sleep 10
-    curl -fsS --max-time 5 "$HEALTH" | head -c 200 >&2 || echo "deploy: the previous image is not healthy either" >&2
+    curl -sS --max-time 5 "$HEALTH" | head -c 200 >&2 || echo "deploy: the previous image is not healthy either" >&2
   fi
   exit 1
 fi

@@ -85,10 +85,14 @@ jobs:
             sudo systemctl daemon-reload &&
             systemctl list-timers "sahamz-*" --no-pager'
 
+      # No `-f`, for the reason `docker/deploy.sh` sets out at length: `/api/health`
+      # answers 503 when the DATA is behind, which is not a failed deploy — and `-f` would
+      # have failed this job, after a deploy that had already passed its own health gate
+      # and published, for printing a summary.
       - name: Report what is live
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" \
-            'curl -fsS http://127.0.0.1:8080/api/health' | tee -a "$GITHUB_STEP_SUMMARY"
+            'curl -sS http://127.0.0.1:8080/api/health' | tee -a "$GITHUB_STEP_SUMMARY"

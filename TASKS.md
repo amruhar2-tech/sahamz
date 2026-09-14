@@ -3465,8 +3465,34 @@ Verified from outside: the site answers 200 over HTTPS end to end, and `/api/*` 
 > looked like the expected consequence of that rather than of a red CI. **A deploy that has
 > never run once is not a deploy that works.**
 >
-> ✅ `ci.yml` now installs Chromium before the tests. Verified by the run this note was
-> written for.
+> **Three defects were between this flow and its first successful run, and each one only
+> became visible once the one before it was fixed.**
+>
+> 🔴 **1 — CI never installed the browser.** `npm ci` installs the Playwright package; the
+> binary is a separate download. `fold.test.ts` threw at launch and 55 tests reported as
+> skipped. `ci.yml` now runs `npx playwright install --with-deps chromium`.
+>
+> 🔴 **2 — the test server bound to `localhost`, and that is not one address.** With the
+> browser present, every `page.goto` got `ERR_CONNECTION_REFUSED`. Vite binds to
+> `localhost`; on this developer's machine that is `127.0.0.1`, on a GitHub runner it is
+> `::1` first — so the server listened on IPv6 loopback while the test asked for IPv4.
+> **It passed locally and failed in CI, which reads as flakiness and is not.** The test
+> now binds `127.0.0.1` explicitly and still takes an OS-assigned port.
+>
+> 🔴 **3 — the health gate used `curl -f`, which made it do the opposite of what its own
+> comment promised.** The comment says, at length, that the gate reads `checks.database`
+> rather than the overall status, because `/api/health` answers **503 when the DATA is
+> behind** and an un-ingested pipeline is not a reason to reject a deploy. `-f` makes curl
+> fail and print nothing on any status ≥ 400 — so on exactly that 503 the body never
+> arrived, the grep never matched, and a good deploy would have been **rolled back for
+> having stale data**. `deploy.yml`'s "Report what is live" had the same flag and would
+> have failed the job after a deploy that had already passed its gate and published.
+> Removed from all three; `-sS` still fails on a refused connection, which is the case that
+> must fail. **Not caught by the rehearsal**, because the rehearsal pointed the gate at a
+> dead port — which tests a connection failure, never a 503 with a body.
+>
+> ⚠ **`scripts/verify-deploy.sh` was already correct** — `-s`, no `-f`. The two scripts
+> disagreed and the wrong one was the one holding the gate.
 
 > ✅ **The health gate and the rollback were REHEARSED on the box, not just written.**
 > - A normal deploy: build, forward-only migrate, restart, green in about a second.
