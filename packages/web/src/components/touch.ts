@@ -18,3 +18,17 @@ export const TOUCH_INLINE = '-mx-4 inline-block px-4 py-3 leading-6 md:mx-0 md:p
  * contents (`UX-006`).
  */
 export const TOUCH_BLOCK = 'block py-3 leading-6 md:py-1 md:leading-normal'
+
+/**
+ * A standalone control whose 44×44 must not depend on how wide its label renders.
+ *
+ * `TOUCH_INLINE` above adds 32px of horizontal padding, so any label at all clears 44px.
+ * The navigation cannot use it — the links sit in a row and `-mx-4` would overlap them —
+ * so it pads by `px-2` and relies on the word being at least 28px wide. "Data" is 27px on
+ * a GitHub runner and 28px here, because `--font-ui` names a font neither machine has and
+ * the two fall back differently. The rule held by luck and the luck ran out in CI.
+ *
+ * `.touch-min` is defined in `app.css`, inside the phone media query, as a real
+ * `min-width` / `min-height`. Nothing about the desktop nav changes.
+ */
+export const TOUCH_NAV = 'touch-min'

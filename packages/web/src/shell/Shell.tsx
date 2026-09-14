@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { TOUCH_NAV } from '../components/touch.js'
 import { NAV_ROUTES } from './routes.js'
 import { StaleBanner } from './StaleBanner.js'
 
@@ -65,7 +66,7 @@ export function Shell({ meta }: ShellProps): React.JSX.Element {
                   // 44px tall and wide on a phone (`UX-005`), as before from 768px up.
                   // `block`: inside an `<li>` the link is no longer a flex item, and an inline
                   // box does not count its vertical padding — it measured 40px, not 44.
-                  `block border-b-2 px-2 py-3 text-sm md:px-0 md:pb-1 md:pt-0 ${
+                  `${TOUCH_NAV} block border-b-2 px-2 py-3 text-sm md:px-0 md:pb-1 md:pt-0 ${
                     isActive
                       ? 'border-accent text-text-primary'
                       : 'border-transparent text-text-secondary'

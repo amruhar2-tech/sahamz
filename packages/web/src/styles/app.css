@@ -100,6 +100,23 @@
     }
 
     /*
+     * A standalone control that is 44×44 REGARDLESS OF HOW WIDE ITS LABEL RENDERS
+     * (`DESIGN_SYSTEM.md §8`, WCAG 2.5.8).
+     *
+     * The nav links reached 44px by `px-2` plus however wide the word happened to be,
+     * and "Data" is a short word: 43px on a GitHub runner, 44+ on this developer's machine,
+     * because the two fall back to different fonts — `--font-ui` names 'Inter Tight' and
+     * neither machine has it. **A WCAG guarantee that is a coincidence of font metrics is
+     * not a guarantee**, and `fold.test.ts`'s own header says exactly this: "the second
+     * model is the one that is wrong when a font falls back or a line wraps".
+     *
+     * `min-width` makes it structural. `text-align: center` keeps a short label centred in
+     * the box it no longer fills. Inside the phone media query only, so nothing about the
+     * desktop nav changes.
+     */
+    .touch-min { min-width: 44px; min-height: 44px; text-align: center; }
+
+    /*
      * A small visible control whose HIT AREA reaches 44×44 without changing how it looks —
      * for a bordered badge, where padding would redraw the badge (`DESIGN_SYSTEM.md §8`).
      */

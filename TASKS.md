@@ -3493,6 +3493,21 @@ Verified from outside: the site answers 200 over HTTPS end to end, and `/api/*` 
 >
 > ⚠ **`scripts/verify-deploy.sh` was already correct** — `-s`, no `-f`. The two scripts
 > disagreed and the wrong one was the one holding the gate.
+>
+> 🔴 **4 — a WCAG target-size guarantee that was a coincidence of font metrics.** With the
+> first three fixed, CI got far enough to run the phone checks and found the nav link
+> **"Data" at 43px wide** on five routes. The links reached 44 by `px-2` plus however wide
+> the word happened to render, and `--font-ui` names 'Inter Tight', which neither this
+> machine nor a GitHub runner has — so the two fall back to different fonts and measure
+> differently. **It passed here and failed there, and the code was wrong in both places.**
+> `app.css` now gives a standalone control a real `min-width: 44px`, inside the phone media
+> query, so nothing about the desktop nav changes.
+>
+> ⚠ **This one is older than `UX-007` and nothing to do with it** — "Data" was always the
+> shortest word in the nav, and at the old `--text-sm: 12px` it was narrower still. CI had
+> simply never reached the assertion. `fold.test.ts`'s own header had named the failure
+> mode in advance: *"the second model is the one that is wrong when a font falls back or a
+> line wraps."*
 
 > ✅ **The health gate and the rollback were REHEARSED on the box, not just written.**
 > - A normal deploy: build, forward-only migrate, restart, green in about a second.
