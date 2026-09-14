@@ -1085,8 +1085,63 @@ no ticker attached, and the negative finding with its counts. `DESIGN_SYSTEM.md 
 what would make it the banned thing — an adjective about Sahamz, a figure presented as a
 claim, a button, or anything that must be dismissed.
 
-**Next:** there is no next phase. What remains is the open list above, `UX-008`, and
-whatever the owner decides to do with the product. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+## ✅ **`DEPLOY-006` ACTUALLY RUNS NOW — it never had, and nothing said so**
+
+Push → CI → Deploy → `/api/health` is verified end to end, four times. `scripts/verify-deploy.sh`
+passes all fourteen checks, `amruhar.space` untouched. **Four defects stood between this
+flow and its first successful run, and each became visible only once the one before it was
+fixed** — see `DEPLOY-006` in `TASKS.md` for all four. The short version:
+
+1. CI never installed Playwright's browser binary, so CI was red on every push and
+   `deploy.yml`'s gate — correctly — refused to deploy a non-success conclusion.
+2. The test server bound to `localhost`; on a GitHub runner that is `::1` first, while the
+   test asked for `127.0.0.1`. **Passed locally, failed in CI, and the code was wrong in
+   both places.**
+3. `docker/deploy.sh`'s health gate used `curl -f`, which made it do the opposite of what
+   its own comment promised: on the 503 it was written to look inside, the body never
+   arrived and a good deploy would have been rolled back for having stale data. **The
+   rehearsal could not catch it** — it points the gate at a dead port, which tests a refused
+   connection, never a 503 with a body.
+4. The nav's 44px touch target was `px-2` plus however wide the word rendered, and
+   `--font-ui` names a font no machine here has. Older than `UX-007`; CI had never reached
+   the assertion.
+
+⚠ **`DEPLOY-006` had been marked `DONE` on a rehearsal of `deploy.sh` run by hand on the
+box.** That is the right way to rehearse a rollback and says nothing about whether GitHub
+can reach it. **A deploy that has never run once is not a deploy that works.**
+
+## 🔴 **`DATA-012` — GOOGL's reconciliation, and a conclusion that was not earned**
+
+The owner asked why GOOGL carries the only `FAILED` badge. Four things are measured and two
+are not; `TASKS.md` has both lists. What matters for the next window:
+
+- **`max_divergence_pct` is a FRACTION.** GOOGL's `0.994` is **99.4%, not 1%**, and
+  `API.md` line 295 records that it is taken over every compared field, **volume included**,
+  without recording which. Reading it as a percent produced a confident wrong answer here.
+- **The pre-2014 series is not broken.** `sa_close/close` is `0.025077` before 2014-04-03
+  and `0.050000` after — a factor of **1.9939**, which is the 2-for-1 the Class C
+  distribution economically was. Tiingo encodes it as a `567.97` dividend on a `571.50`
+  close, and the ordinary dividend adjustment lands within 0.4% of the right answer.
+- **Whether that row causes the 110 divergences is NOT established**, and cannot be from the
+  database as it stands: only the worst divergence is stored, not which dates or which
+  field. **Make it answerable before explaining it.**
+
+## ✅ **`UX-008` partly delivered — the words, not yet the page**
+
+Plain Indonesian on the dashboard, the stock page and every badge; `/methodology` opens with
+a plain `<aside>` and keeps its technical body. `/performance` and `/data` still use the
+pipeline's vocabulary, and there is still no single "cara membaca" page — **that was the
+owner's choice of scope, not an oversight.**
+
+⚠ **The badge says less than the owner's own example asked for, and that is deliberate.**
+The example was *"beda tipis, sudah diketahui sebabnya"*; `DATA-012` establishes neither.
+`reconciliation.test.tsx` asserts the ABSENCE of that reassurance, because reassurance is
+what creeps back.
+
+**Next:** there is no next phase. What remains is the open list above, `DATA-012`, the rest
+of `UX-008`, and whatever the owner decides to do with the product. **`PRD.md §8`'s
+five-second criterion is still open and still needs a person who has not seen the product
+before.** `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 
