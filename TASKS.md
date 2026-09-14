@@ -12,7 +12,7 @@ at any time, and should rather than guess.
 | Phase | Tasks | Done | Gate |
 |---|---|---|---|
 | 0 Foundation | 9 | **9** | — |
-| 1 Data | 11 | **9** | **G1 ✔** |
+| 1 Data | 12 | **9** | **G1 ✔** |
 | 2 Indicators | 4 | **4** | — |
 | 3 Similarity | 7 | **7** | **G2 ✔** |
 | 4 Probability | 4 | **4** | — |
@@ -23,7 +23,7 @@ at any time, and should rather than guess.
 | 8 Deploy | 8 | **8** | — |
 | 9 The reader | 2 | **1** | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **86** | **79** | |
+| **Total** | **87** | **79** | |
 
 ---
 
@@ -159,6 +159,61 @@ Today a date-level `BLOCKING` event is recorded but nothing downstream reads it.
 > bar, flagged ones included. Excluding a bar mid-series also shifts the expanding
 > percentile pool for every later date, so this task must re-run `npm run compute`, not
 > just filter at query time.
+
+**DATA-012** · **GOOGL is the only ticker whose reconciliation fails, and the cause is not yet established** · `OPUS` · deps: DATA-007 · `BACKLOG`
+Opened 2026-09-14 when the owner asked why GOOGL carries the only `FAILED` badge.
+
+**What is MEASURED.**
+1. Of 700 sampled days, **110 diverge on close**. Every other ticker is 0–8. It is a
+   pattern, not noise, and not Yahoo being flaky.
+2. GOOGL carries one extraordinary row — the 2014 Class C distribution, which **Tiingo
+   encodes as a cash dividend of `567.97166850` on a close of `571.50`**, 99.4% of the
+   share price. No other ticker in the universe has anything like it.
+3. **Our adjustment across that row is a factor of 1.9939** — `sa_close/close` is
+   `0.025077` before 2014-04-03 and `0.050000` after. That is a 2-for-1, which is what the
+   event economically was: every holder received one Class C share. **The dividend encoding,
+   run through the ordinary dividend adjustment, lands within 0.4% of the share-split
+   answer.** So the pre-2014 series is NOT off by the two orders of magnitude the
+   divergence figure suggests at first reading.
+4. `DATA-008`'s recent 500-day census is still **0.00%** for GOOGL. Whatever this is, it is
+   historical.
+
+**What is NOT established, and must not be asserted until it is.**
+- **That the 2014 row causes the 110 close divergences.** It is the obvious suspect and
+  points 2 and 3 make it plausible, but nothing here measures it. The reconciliation stores
+  only the worst divergence, not the list of dates, so "are the 110 all before 2014-04-03?"
+  cannot be answered from the database as it stands.
+- **What the 0.994 figure even is.** `max_divergence_pct` is a FRACTION despite its name —
+  0.994 is **99.4%, not 1%** — and `API.md` line 295 records that the worst difference is
+  taken **over every compared field, volume included, without recording which**. On
+  `2006-12-04` a 99.4% volume difference between two providers is entirely ordinary. It may
+  have nothing to do with price.
+
+> 🔴 **THIS ENTRY WAS FIRST WRITTEN ASSERTING THE CAUSAL STORY AS FACT**, from points 1 and
+> 2 alone, with the 0.994 read as 1%. Points 3 and 4 then contradicted the magnitude and
+> `API.md` contradicted the unit. **The suspect was right and the conclusion was not
+> earned** — which is the same failure `ADR-016` and `ADR-017` were built to prevent one
+> layer up, arrived at from the other direction.
+
+✔ **First, make the divergence answerable**: record which dates diverged and on which
+field, not just the worst. Until then every explanation of GOOGL is a story.
+✔ Then decide **which series is right**. Tiingo's encoding is defensible and so is Yahoo's,
+and `DATA-004`'s zero-dividend cross-check cannot arbitrate because GOOGL pays dividends.
+✔ Either way the divergence must stop being reported as an *unexplained* failure:
+`DATA_INTEGRITY.md §5` asks for "zero or individually explained in the log".
+✔ `npm run rederive` is the tool if the derivation changes — no provider call, and the raw
+bars are not in doubt.
+
+> ⚠ **Nothing downstream is obviously wrong, and one property is worth knowing before
+> anyone panics**: a uniform multiplicative factor over a price segment leaves percentage
+> moves unchanged, and the published claim is "did it touch +5% within 30 bars". A
+> segment-wide scale error would therefore be invisible to the base rate. What would NOT be
+> invisible is a wrong factor **at** the boundary, which is what point 3 measures — and it
+> measures 1.9939 against an expected 2.
+
+> ⚠ **The badge on the dashboard says `Rekonsiliasi gagal`, which a reader can neither
+> understand nor act on** — `UX-008`. Two separate problems: this task is whether the number
+> is right; `UX-008` is whether the words mean anything.
 
 **DATA-009** · Account-wide rate limiter · `SONNET` · deps: DATA-001 · `BACKLOG`
 Persist the token bucket (a `provider_requests` table) so the limit spans processes.
