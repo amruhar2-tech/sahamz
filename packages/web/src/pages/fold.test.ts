@@ -178,7 +178,21 @@ beforeAll(async () => {
   server = await createServer({
     root,
     configFile: resolve(root, 'vite.config.ts'),
-    server: { port: 0, strictPort: false },
+    /*
+     * BIND TO `127.0.0.1` EXPLICITLY, and take the port the OS actually gave us.
+     *
+     * Vite's dev server otherwise binds to `localhost`, and what that resolves to is not
+     * the same everywhere: on this developer's machine it is `127.0.0.1`, and on a GitHub
+     * runner it is `::1` FIRST — so the server listened on IPv6 loopback while every
+     * `page.goto` below asked for `127.0.0.1` and got `ERR_CONNECTION_REFUSED`. The whole
+     * suite failed in CI and passed locally, which reads as flakiness and is not: it is
+     * two different addresses.
+     *
+     * `port: 0` lets the OS pick, so a developer with `npm run dev` already running does
+     * not collide with it. The URL is built from `httpServer.address()` a few lines down,
+     * never from a remembered 5173.
+     */
+    server: { host: '127.0.0.1', port: 0, strictPort: false },
     plugins: [{
       name: 'stub-api',
       configureServer(dev) {
