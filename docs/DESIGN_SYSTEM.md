@@ -4,6 +4,12 @@
 to impress; everything on screen exists because a number needs a place to be read. When
 in doubt, remove it.
 
+> 🔴 **The ground is LIGHT since `ADR-024` (2026-09-14), and the type is larger.** The
+> thesis above is unchanged and so is every ban in `§1` — what changed is the palette's
+> values, the type scale, and `PRD.md §5.1`'s "no welcome copy". The reason is not taste:
+> `PRD.md §8`'s five-second criterion was run on the product's first real reader and
+> failed. "An instrument" was never meant to mean "unreadable by the person it is for".
+
 The brief was explicit: **do not let this become AI slop.** Prose cannot enforce that —
 "be tasteful" is not a constraint a model can fail loudly. So this document is written
 as **hard limits with CI enforcement**. A violation breaks the build, not someone's mood.
@@ -35,6 +41,15 @@ onboarding modals · decorative icons next to every label · a card wrapper arou
 single number · "Insights" or "Overview" as a section title when the section has a real
 name · any chart that does not answer a stated question.
 
+⚠ **`<Orientation>` on the dashboard is not the banned hero, and the line is worth being
+precise about** (`ADR-024`, `UX-007`). It is prose above the table: the definition of the
+number in the column, a worked reading with no ticker attached, and the product's central
+negative finding with its counts. It has no image, no call to action, nothing to dismiss,
+and it makes no claim about the product. **What would make it the banned thing**: an
+adjective about Sahamz itself, a figure presented as a claim rather than as an example, a
+button, or anything that has to be closed before the table can be used.
+`orientation.test.tsx` asserts the first three.
+
 ---
 
 ## 2. Colour
@@ -44,27 +59,32 @@ made inside a component.
 
 ```css
 /* Ground */
---bg:              #0B0D0F;   /* near-black, faintly cool. Not #000 (harsh), not #0A0A0A (default) */
---surface:         #111417;   /* panels */
---surface-raised:  #171B1F;   /* hover, active row, popover */
+--bg:              #FAFAF9;   /* near-white, faintly warm. Not #FFF (glares), not #F5F5F5 (default) */
+--surface:         #FFFFFF;   /* panels — on a light ground a panel is LIGHTER than the page */
+--surface-raised:  #EFEFEC;   /* hover, active row, popover */
 
 /* Lines. There are no shadows; borders do all separation. */
---border:          #1F2429;   /* default hairline */
---border-strong:   #2A3138;   /* section boundary */
---border-interactive: #5A626A;/* control boundary — 3.14:1, meets WCAG 1.4.11 */
+--border:          #E4E4E1;   /* default hairline */
+--border-strong:   #C8C8C3;   /* section boundary */
+--border-interactive: #6F736E;/* control boundary — 4.62:1, WCAG 1.4.11 needs 3.0 */
 
 /* Text */
---text-primary:    #E6E9EC;   /* 15.97:1  AAA */
---text-secondary:  #9AA4AD;   /*  7.68:1  AAA */
---text-muted:      #78828B;   /*  4.97:1  AA — labels and meta only, never a number */
+--text-primary:    #16181A;   /* 17.04:1  AAA */
+--text-secondary:  #43494E;   /*  8.74:1  AAA */
+--text-muted:      #646A70;   /*  5.24:1  AA — labels and meta only, never a number */
 
 /* Semantic. Exactly four. */
---up:              #3FB950;   /*  7.66:1  AAA */
---down:            #F85149;   /*  5.81:1  AA  */
---warning:         #D8A227;   /*  8.45:1  AAA — stale data, limited evidence */
---accent:          #5B9BD5;   /*  6.58:1  AA  — see budget below */
---focus:           #58A6FF;   /*  7.71:1  AAA */
+--up:              #116B32;   /*  6.34:1  AA  */
+--down:            #B4241C;   /*  6.26:1  AA  */
+--warning:         #7A5000;   /*  6.76:1  AA  — stale data, limited evidence */
+--accent:          #15599B;   /*  6.85:1  AA  — see budget below */
+--focus:           #0B5FCC;   /*  5.71:1  AA  */
 ```
+
+**This is a replacement, not an inversion** (`ADR-024`). Contrast against white and
+contrast against near-black are different problems; inverting a dark palette yields
+washed-out mid-tones that meet no ratio in particular. Every value above was chosen and
+measured against the new `--bg`.
 
 Every ratio above is measured against `--bg`, not estimated. Re-verify with
 `npm run check:contrast` after any change (`FOUND-006`).
@@ -76,8 +96,10 @@ the primary interactive affordance. Nothing else. A colour used everywhere marks
 and a direction glyph (`▲`/`▼`). Enforced inside `<Delta>`, which is the only component
 permitted to use those two tokens — so an author cannot colour a number green by hand.
 
-No light theme in MVP. A half-hearted light theme is worse than one good dark theme.
-The tokens are structured so adding one later is a `:root` block, not a refactor.
+**One ground, done properly — there is no theme toggle.** The MVP was dark for the same
+reason it is now light: a half-hearted second theme is worse than one good one. `ADR-024`
+changed which one it is, and the change was a `:root` block, which is what the token
+structure was for.
 
 ---
 
@@ -99,12 +121,17 @@ and a changing price does not reflow its neighbours.
 
 | Token | Size / line-height | Use |
 |---|---|---|
-| `--text-xs` | 11px / 16px | table meta, axis labels, footnotes |
-| `--text-sm` | 12px / 18px | labels, secondary values, badges |
-| `--text-base` | 13px / 20px | body, table cells |
-| `--text-md` | 15px / 22px | section headings, emphasised values |
-| `--text-lg` | 20px / 26px | the headline verdict |
-| `--text-xl` | 32px / 36px | current price. **One per screen.** |
+| `--text-xs` | 12px / 18px | table meta, axis labels, footnotes |
+| `--text-sm` | 13px / 20px | labels, secondary values, badges |
+| `--text-base` | 15px / 24px | body, table cells |
+| `--text-md` | 17px / 26px | section headings, emphasised values |
+| `--text-lg` | 24px / 32px | the headline figure |
+| `--text-xl` | 34px / 40px | current price. **One per screen.** |
+
+The scale grew with `ADR-024` — it was 11/12/13/15/20/32, sized for a dense instrument
+read by someone who already knew what the columns meant. Six sizes still, same roles.
+**`UI-004`'s fold criterion is re-measured at the new scale and still passes**: sections
+1–3 fit above the fold at 1440×900, in Chromium, in `fold.test.ts`.
 
 Labels: `--text-xs`, `--text-muted`, `letter-spacing: 0.06em`, uppercase.
 Sentence case everywhere else — no Title Case Headings.

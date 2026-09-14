@@ -56,8 +56,15 @@ describe('every table on every page stacks on a phone, and every value is labell
     const container = inRouter(<Watchlist rows={ROWS} />)
     // On a phone there is no column header above the value, so the label carries the
     // target and the horizon itself — never a bare percentage (`PRD.md §6` rule 1).
+    //
+    // It is word-for-word the desktop column header (`UX-007`): below 768px this label
+    // REPLACES that header, and two spellings of one column reads as two different
+    // measurements. Asserted against `COLUMNS` rather than spelled out, so the two cannot
+    // drift apart again.
     const cell = [...container.querySelectorAll('td')].find((td) => td.textContent === '78,3%')!
-    expect(cell.getAttribute('data-label')).toBe('Pernah menyentuh +5% · 30 hari')
+    expect(cell.getAttribute('data-label')).toBe('Pernah menyentuh +5% dalam 30 hari')
+    const headers = [...container.querySelectorAll('th[scope="col"]')].map((th) => th.textContent ?? '')
+    expect(headers.join(' ')).toContain(cell.getAttribute('data-label'))
   })
 
   it('the performance page', () => {

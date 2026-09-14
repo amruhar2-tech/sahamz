@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Delta } from '../components/Delta.js'
+import { ColumnGuide, Orientation } from '../components/Orientation.js'
+import { Prose } from '../components/Prose.js'
 import { ProbabilityCells } from '../components/Probability.js'
 import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
 import { TOUCH_INLINE } from '../components/touch.js'
 import type { EvidenceLevel, NEffUnit } from '../index.js'
 import { price } from '../format.js'
+import { NAV_ROUTES } from '../shell/routes.js'
 
 /**
  * The watchlist table (`UI-003`). `PRD.md §5.1`, `DESIGN_SYSTEM.md §5`.
@@ -76,15 +79,18 @@ interface Column {
  * `ticker · name · price · Δ% · P(target|horizon) · CI · n_eff · evidence badge`.
  */
 const COLUMNS: readonly Column[] = Object.freeze([
-  { key: 'ticker', label: 'Ticker', numeric: false },
+  { key: 'ticker', label: 'Kode', numeric: false },
   { key: null, label: 'Nama', numeric: false },
   { key: 'price', label: 'Harga', numeric: true },
-  { key: 'change', label: 'Δ%', numeric: true },
-  { key: 'probability', label: 'Pernah +5% / 30h', numeric: true },
-  { key: null, label: 'Rentang 95%', numeric: true },
-  { key: 'nEff', label: 'Independen', numeric: true },
+  { key: 'change', label: 'Perubahan', numeric: true },
+  { key: 'probability', label: 'Pernah menyentuh +5% dalam 30 hari', numeric: true },
+  { key: null, label: 'Kisaran angkanya', numeric: true },
+  { key: 'nEff', label: 'Periode terpisah', numeric: true },
   { key: null, label: 'Bukti', numeric: false },
 ])
+
+/** The dashboard's name, from the route table — never spelled a second time here. */
+const TITLE = NAV_ROUTES[0]!.title
 
 export interface WatchlistProps {
   readonly rows: readonly WatchlistRow[]
@@ -102,7 +108,8 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
   if (rows.length === 0) {
     return (
       <>
-        <h1 className="mb-4 text-md text-text-primary">Watchlist</h1>
+        <h1 className="mb-4 text-md text-text-primary">{TITLE}</h1>
+        <Orientation />
         <p className="text-sm text-text-secondary">Belum ada saham aktif di daftar ini.</p>
       </>
     )
@@ -117,12 +124,14 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
 
   return (
     <>
-      <h1 className="mb-4 text-md text-text-primary">Watchlist</h1>
+      <h1 className="mb-4 text-md text-text-primary">{TITLE}</h1>
+      <Orientation />
       <div className="overflow-x-auto">
         <table className="stack-md w-full border-collapse text-sm">
           <caption className="sr-only">
-            Dua belas saham dengan angka dasar historis, rentang kepercayaan 95%, jumlah
-            jendela independen, dan tingkat bukti.
+            Dua belas saham: seberapa sering harganya pernah naik 5% dalam 30 hari bursa,
+            kisaran angka itu, berapa periode terpisah yang menopangnya, dan seberapa kuat
+            buktinya.
           </caption>
           <thead>
             <tr className="border-b border-border-strong">
@@ -139,7 +148,14 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
                     column.numeric ? 'text-right' : 'text-left'
                   }`}
                 >
-                  {column.key === null ? column.label : (
+                  {/*
+                    `<Prose>`: a header like "Pernah naik 5% dalam 30 hari" carries two
+                    numbers, and `DESIGN_SYSTEM.md §3` says every number in the product is
+                    in `--font-num`, with no exception for the ones inside a sentence.
+                    `G4` #4 measures it in a real browser. The plain label is kept as the
+                    key and the sort target — it is a string, not a rendered tree.
+                  */}
+                  {column.key === null ? <Prose>{column.label}</Prose> : (
                     // A real <button>: focusable, activated by Enter AND Space, and
                     // announced as a button. A <th> with onClick is none of those.
                     <button
@@ -147,7 +163,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
                       onClick={() => { toggle(column.key as SortKey) }}
                       className={`${TOUCH_INLINE} text-xs uppercase tracking-wide text-text-muted`}
                     >
-                      {column.label}
+                      <Prose>{column.label}</Prose>
                       <span aria-hidden="true">
                         {sort.key === column.key ? (sort.direction === 'ascending' ? ' ↑' : ' ↓') : ''}
                       </span>
@@ -170,7 +186,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
                 <td data-label="Harga" className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
                   {row.quote === undefined ? '—' : price(row.quote.price)}
                 </td>
-                <td data-label="Δ%" className="px-3 py-2 text-right">
+                <td data-label="Perubahan" className="px-3 py-2 text-right">
                   {row.quote === undefined
                     ? <span className="font-num text-text-muted">—</span>
                     : <Delta value={row.quote.changePercent} label={`Perubahan ${row.ticker}`} />}
@@ -183,6 +199,7 @@ export function Watchlist({ rows }: WatchlistProps): React.JSX.Element {
           </tbody>
         </table>
       </div>
+      <ColumnGuide />
     </>
   )
 }
@@ -201,9 +218,9 @@ function UnavailableCells(
   const reason = evidence === 'INSUFFICIENT' ? 'Bukti tidak cukup' : `Status ${status}`
   return (
     <>
-      <td data-label="Angka dasar" className="px-3 py-2 text-right font-num text-text-muted">—</td>
-      <td data-label="Rentang 95%" className="px-3 py-2 text-right font-num text-text-muted">—</td>
-      <td data-label="Independen" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+      <td data-label="Pernah menyentuh +5% dalam 30 hari" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+      <td data-label="Kisaran angkanya" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+      <td data-label="Periode terpisah" className="px-3 py-2 text-right font-num text-text-muted">—</td>
       <td data-label="Bukti" className="px-3 py-2 text-xs text-text-muted">{reason}</td>
     </>
   )

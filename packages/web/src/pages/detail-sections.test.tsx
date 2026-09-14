@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { StockDetail, SECTIONS, type Analysis, type StockHeader } from './StockDetail.js'
@@ -175,5 +176,37 @@ describe('all nine sections are present and in order', () => {
     page()
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(7)
+  })
+})
+
+describe('one quantity has one name on the page (UX-007)', () => {
+  const SOURCE = readFileSync('packages/web/src/pages/StockDetail.tsx', 'utf8')
+
+  it('the sample-quality box takes its words from <Probability>, never its own', () => {
+    /*
+     * Section 2 renders `n_eff` through `<Probability>`; section 4's sample-quality box
+     * names the SAME `n_eff` a few hundred pixels below it. It used to spell the unit out
+     * itself, so after `UX-007` reworded one of them the page read "213 periode terpisah"
+     * above and "213 jendela independen" below — one number, two names, both on screen at
+     * once. That is precisely the confusion this task exists to remove, and it came back
+     * the moment the words lived in two files.
+     *
+     * `UNIT_LABEL` and `UNIT_TOTAL` are exported for this. Asserted on the source rather
+     * than the render because the defect is a SECOND COPY, and a render test passes
+     * happily while two copies agree.
+     */
+    expect(SOURCE).toContain('UNIT_LABEL[analysis.honesty.sampleQuality.unit]')
+    expect(SOURCE).toContain('UNIT_TOTAL[analysis.honesty.sampleQuality.unit]')
+    for (const spelled of ['jendela independen', 'episode independen', 'hari layak']) {
+      expect(SOURCE, spelled).not.toContain(spelled)
+    }
+  })
+
+  it('and the rendered page really does say it once, the same way', () => {
+    render(<MemoryRouter><StockDetail header={HEADER} analysis={ANALYSIS} target={0.05} horizonDays={30} /></MemoryRouter>)
+    const text = document.body.textContent ?? ''
+    // Both places name the unit, and they name it identically.
+    expect(text.match(/periode terpisah/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
+    expect(text).not.toContain('jendela independen')
   })
 })

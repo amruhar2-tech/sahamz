@@ -1,6 +1,6 @@
 import { Delta } from '../components/Delta.js'
 import { EvidenceBadge } from '../components/EvidenceBadge.js'
-import { Probability } from '../components/Probability.js'
+import { Probability, UNIT_LABEL, UNIT_TOTAL } from '../components/Probability.js'
 import { ConditionalDisclosure, type MeasuredSkill } from '../components/ConditionalDisclosure.js'
 import { PriceChart, type ChartBar } from '../components/PriceChart.js'
 import { ReconciliationBadge, type Reconciliation } from '../components/ReconciliationBadge.js'
@@ -241,7 +241,7 @@ export function StockDetail(
                 {(bucket.probability * 100).toFixed(1).replace('.', ',')}%
               </p>
               <p className="text-xs text-text-secondary"><Prose>{BUCKET_LABEL[bucket.key] ?? bucket.key}</Prose></p>
-              <p className="font-num text-xs text-text-muted">{count(bucket.count)} jendela</p>
+              <p className="font-num text-xs text-text-muted">{count(bucket.count)} hari</p>
             </li>
           ))}
         </ul>
@@ -280,11 +280,11 @@ export function StockDetail(
             <p className="text-xs uppercase tracking-wide text-text-muted">Kualitas sampel</p>
             <p className="font-num text-base tabular-nums text-text-secondary">
               {count(analysis.honesty.sampleQuality.effectiveSampleSize)}{' '}
-              {analysis.honesty.sampleQuality.unit === 'disjoint_window'
-                ? 'jendela independen' : 'episode independen'}
+              {UNIT_LABEL[analysis.honesty.sampleQuality.unit]}
             </p>
             <p className="font-num text-xs text-text-muted">
-              dari {count(analysis.honesty.sampleQuality.sampleSize)} hari layak
+              dari {count(analysis.honesty.sampleQuality.sampleSize)}{' '}
+              {UNIT_TOTAL[analysis.honesty.sampleQuality.unit]}
             </p>
             <p className="mt-1">
               <EvidenceBadge evidence={analysis.honesty.sampleQuality.evidence} />

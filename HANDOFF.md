@@ -1044,8 +1044,44 @@ fails. `ORIGIN_ONLY=1` for the half that does not need public DNS. Today: 9 pass
 The owner opened 443 in the provider console and added the apex record, and the site came up.
 </details>
 
-**Next:** there is no next phase. What remains is the open list above, and whatever the owner
-decides to do with the product. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+## ✅ **`UX-007` CLOSED 2026-09-14 — the site is light, and it opens with a sentence**
+
+`ADR-024`. **1256 tests pass**, up from 1238. The four decisions were the owner's, taken in
+plain Indonesian before any code was written: a light ground, a sentence before the table,
+the refusal stated in the open on the dashboard, and everyday Indonesian for the terms.
+
+🔴 **`PRD.md §8`'s five-second criterion FAILED on the product's first real reader, with
+1,238 tests green.** Nothing was broken and every number was correct. It was unreadable to
+the person it was built for, which the suite is structurally incapable of noticing. **That
+criterion is still open** — it can only be closed by a person, and it should now be run on
+someone who has not seen the product before.
+
+🔴 **TWO GUARDS HAD QUIETLY STOPPED WORKING, AND ONLY ONE FAILED.** Both had copied a
+token value instead of reading `tokens.css`. `fold.test.ts`'s styled-page assertions failed
+loudly on the palette change — the good case. Its **"at most four semantic hues" assertion
+passed while matching nothing at all**, because none of the five rgb triples it had
+memorised existed on the page any more. Both now read `tokens.css`, and the hue assertion
+requires at least one hue so it cannot pass vacuously again. **Never write a literal colour
+or size into a test — read the token.**
+
+⚠ **`UNIT_LABEL` / `UNIT_TOTAL` are exported from `<Probability>` and must be imported,
+never retyped.** `StockDetail`'s sample-quality box spelled the unit itself, so after the
+rewrite one screen read "213 periode terpisah" in section 2 and "213 jendela independen" in
+section 4 — one number, two names. `detail-sections.test.tsx` pins it now.
+
+⚠ **The palette is LIGHT and was replaced, not inverted.** Contrast against white is a
+different problem from contrast against near-black. `npm run check:contrast` recomputes
+every ratio against the new `--bg`; axe-core reports zero violations on all five routes.
+The type scale also grew, and `UI-004`'s fold criterion was re-measured at the new scale.
+
+⚠ **`PRD.md §5.1`'s "No hero section. No welcome copy." is AMENDED, not ignored.** The
+dashboard opens with `<Orientation>`: the definition of the column, a worked reading with
+no ticker attached, and the negative finding with its counts. `DESIGN_SYSTEM.md §1` states
+what would make it the banned thing — an adjective about Sahamz, a figure presented as a
+claim, a button, or anything that must be dismissed.
+
+**Next:** there is no next phase. What remains is the open list above, `UX-008`, and
+whatever the owner decides to do with the product. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

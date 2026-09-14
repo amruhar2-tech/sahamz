@@ -43,10 +43,13 @@ describe('the columns are fixed, and the retired claim is not among them', () =>
     table()
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '')
     expect(headers).toHaveLength(8)
-    expect(headers[0]).toContain('Ticker')
+    // The COLUMNS are `PRD.md §5.1`'s; the WORDS are the reader's (`UX-007`). Every
+    // column §5.1 names is still here — the interval and `n_eff` most of all, since
+    // "a probability never appears alone, in a table least of all" is what they are for.
+    expect(headers[0]).toContain('Kode')
     expect(headers[1]).toContain('Nama')
-    expect(headers.join(' ')).toContain('Rentang 95%')
-    expect(headers.join(' ')).toContain('Independen')
+    expect(headers.join(' ')).toContain('Kisaran angkanya')
+    expect(headers.join(' ')).toContain('Periode terpisah')
     expect(headers.join(' ')).toContain('Bukti')
   })
 
@@ -116,14 +119,14 @@ describe('sorting is real, and announced (UI-003 acceptance)', () => {
       return v !== null && v !== 'none'
     })
     expect(sorted).toHaveLength(1)
-    expect(sorted[0]!.textContent).toContain('Ticker')
+    expect(sorted[0]!.textContent).toContain('Kode')
     expect(sorted[0]!.getAttribute('aria-sort')).toBe('ascending')
   })
 
   it('sorts by keyboard — the header is a real button', async () => {
     const user = userEvent.setup()
     table()
-    const button = screen.getByRole('button', { name: /Pernah \+5%/ })
+    const button = screen.getByRole('button', { name: /Pernah menyentuh/ })
     // A <th> with onClick is not focusable and does not respond to Space. This does.
     button.focus()
     expect(document.activeElement).toBe(button)
@@ -131,14 +134,14 @@ describe('sorting is real, and announced (UI-003 acceptance)', () => {
 
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows[0]!.textContent).toContain('NVDA')     // 78,3% highest, descending first
-    const header = screen.getByRole('columnheader', { name: /Pernah \+5%/ })
+    const header = screen.getByRole('columnheader', { name: /Pernah menyentuh/ })
     expect(header.getAttribute('aria-sort')).toBe('descending')
   })
 
   it('reverses on a second activation', async () => {
     const user = userEvent.setup()
     table()
-    const button = screen.getByRole('button', { name: /Pernah \+5%/ })
+    const button = screen.getByRole('button', { name: /Pernah menyentuh/ })
     await user.click(button)
     await user.click(button)
     expect(screen.getAllByRole('row')[1]!.textContent).toContain('GOOGL')   // 65,7% lowest
@@ -196,6 +199,6 @@ describe('the table looks like a table (DESIGN_SYSTEM.md §5)', () => {
 
   it('captions the table for a screen reader', () => {
     const { container } = table()
-    expect(container.querySelector('caption')?.textContent).toContain('rentang kepercayaan')
+    expect(container.querySelector('caption')?.textContent).toContain('kisaran angka itu')
   })
 })

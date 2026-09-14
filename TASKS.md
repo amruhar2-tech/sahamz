@@ -21,9 +21,9 @@ at any time, and should rather than guess.
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
 | 8 Deploy | 8 | **8** | — |
-| 9 The reader | 2 | 0 | — |
+| 9 The reader | 2 | **1** | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **86** | **78** | |
+| **Total** | **86** | **79** | |
 
 ---
 
@@ -3277,7 +3277,7 @@ shown to anyone else.
 
 ## Phase 9 — The reader · opened 2026-09-14
 
-**UX-007** · **A first real reader could not read it** · `OPUS` · deps: — · `BACKLOG`
+**UX-007** · **A first real reader could not read it** · `OPUS` · deps: — · `DONE`
 The owner — the product's primary user, a beginner by `PRD.md §3`'s own definition — opened
 the live site and said: *"jelek banget tampilannya"*, *"saya benar-benar gapaham cara
 bacanya sebagai orang awam"*, *"sangat amat pusing"*, and asked which stocks will rise and
@@ -3304,6 +3304,66 @@ where to put money.
 > unilateral redesign: the choice is to keep the instrument aesthetic and explain it better,
 > or to soften it deliberately. Either way, none of `§1`'s bans and none of `§6`'s display
 > rules are negotiable.
+
+> **Closed 2026-09-14 by `ADR-024`.** The four open questions were put to the owner in
+> plain Indonesian, with the trade-offs, before any code was written. **1256 tests pass**,
+> up from 1238.
+>
+> ✅ **The owner chose, and the owner's choices are what shipped**: a light ground; a
+> sentence before the table; the refusal stated in the open on the dashboard; and everyday
+> Indonesian for the terms. Each was offered against at least one alternative — keeping the
+> dark instrument and explaining it better was offered first and declined.
+>
+> ✅ **The palette was replaced, not inverted**, and every ratio is recomputed by
+> `npm run check:contrast` against the new `--bg`: `--text-primary` 17.04:1 and
+> `--text-secondary` 8.74:1 (AAA), `--text-muted` 5.24:1, the four semantic hues
+> 6.26–6.85:1, `--border-interactive` 4.62:1 against a 3.0 requirement. **axe-core still
+> reports zero violations** on all five routes.
+>
+> ✅ **The type scale grew** (11/12/13/15/20/32 → 12/13/15/17/24/34) and **`UI-004`'s fold
+> criterion still passes at the larger scale** — sections 1–3 above the fold at 1440×900,
+> measured in Chromium.
+>
+> ✅ **The reader's question is answered by refusing it, with the measurement attached.**
+> Not "we do not do that" — *"diuji pada 421.659 perkiraan … pada 12 dari 12 saham, dan pada
+> 15 dari 15 rentang tiga tahunan"*. `orientation.test.tsx` pins those counts, not just the
+> refusal: **a refusal with its evidence stripped out reads as timidity and invites someone
+> to add the answer back.**
+>
+> ✅ **Nothing in `ADR-011`, `ADR-018` or `ADR-019` is weakened.** No recommendation, no
+> score, no verdict, no imperative verb. `PRD.md §6`'s seven rules are untouched — every
+> probability still renders through `<Probability>` with horizon, `n_eff`, unit and interval
+> required at the type level. The plain restatement beside the percentage (*"kira-kira 78
+> dari 100 kali"*) is computed from `value` on the same line, so it has no second source to
+> drift from.
+>
+> 🔴 **TWO GUARDS HAD QUIETLY STOPPED WORKING, AND ONLY ONE OF THEM FAILED.** Both had
+> copied a token value instead of reading `tokens.css`. `fold.test.ts`'s styled-page
+> assertions failed loudly, which is the good case. Its **"at most four semantic hues"
+> assertion did not fail — it passed while matching nothing at all**, because none of the
+> five rgb triples it had memorised existed on the page any more. A test that silently
+> stops testing is worse than one that breaks. Both now read `tokens.css`, and the hue
+> assertion additionally requires at least one hue, so it cannot pass vacuously again.
+> **Do not re-introduce a literal colour or size in a test. Read the token.**
+>
+> ⚠ **One quantity had acquired two names on one screen.** `StockDetail`'s sample-quality
+> box spelled the `n_eff` unit itself, so after the rewrite the page read "213 periode
+> terpisah" in section 2 and "213 jendela independen" in section 4 — the exact confusion
+> this task exists to remove. `UNIT_LABEL` and `UNIT_TOTAL` are now exported from
+> `<Probability>` and `detail-sections.test.tsx` pins it. **Import them; do not retype them.**
+>
+> ⚠ **`PRD.md §5.1`'s "No hero section. No welcome copy." is amended, not ignored.** The
+> line existed to serve §8's five-second criterion and on the first real test it defeated
+> it. `DESIGN_SYSTEM.md §1` now states where the line is, and what would make
+> `<Orientation>` the banned thing: an adjective about Sahamz, a figure presented as a claim
+> rather than an example, a button, or anything that must be dismissed.
+>
+> ⚠ **THE CRITERION ITSELF IS STILL OPEN, and it can only be closed by a person.**
+> `PRD.md §8` asks that a beginner correctly describe the headline in under five seconds.
+> That was measured once, on the owner, and it failed; this task is the response to that
+> measurement, not a re-measurement of it. **Run it again — on the owner, and better on
+> someone who has not seen the product before.** No test in this repository can close it,
+> which is the whole lesson of the task: 1,238 tests were green at the moment it failed.
 
 **UX-008** · A plain-language "how to read this" surface · `SONNET` · deps: UX-007 · `BACKLOG`
 Whatever `UX-007` decides, a reader arriving with no background needs one place that explains

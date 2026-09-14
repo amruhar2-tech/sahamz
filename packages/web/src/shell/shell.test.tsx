@@ -62,9 +62,9 @@ describe('every route in the nav resolves, and every route resolves once', () =>
     const { container } = at('/tidak-ada')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('tidak ditemukan')
     // A silent redirect to the dashboard would hide a broken link from whoever must fix
-    // it. Scoped to `<main>`: "Watchlist" is also a nav link, and an unscoped query
-    // would pass on the chrome alone.
-    expect(container.querySelector('main')?.textContent).toContain('Watchlist')
+    // it. Scoped to `<main>`: the dashboard's name is also a nav link, and an unscoped
+    // query would pass on the chrome alone.
+    expect(container.querySelector('main')?.textContent).toContain(NAV_ROUTES[0]!.label)
   })
 })
 

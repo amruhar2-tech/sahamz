@@ -1025,3 +1025,91 @@ it is `METHODOLOGY.md §11` item 8.*
 **What would change the answer.** A new pre-registered measurement over longer blocks,
 showing `SE(L)/SE_pub` above 1 for a majority of one horizon's surfaces. The most plausible
 candidate is the H=7 touch flags.
+
+---
+
+### ADR-024 · The palette is light, the type is larger, and the dashboard opens with a sentence — the reader decided
+**Accepted** · 2026-09-14 · *Amends `DESIGN_SYSTEM.md §1`, `§2` and `§3`, and `PRD.md §5.1`.*
+*`UX-007`. Taken by the owner, on the evidence of the owner reading the live site.*
+
+`PRD.md §8`'s five-second criterion — *"a person who does not know what RSI is correctly
+describes the headline in under 5 seconds"* — was the only acceptance criterion in this
+project that no test could settle. `G4` listed it as an open human check. On 2026-09-14 it
+was run, on the product's first real reader, and it **failed**: the owner, who is the
+beginner `§3` is written for, opened `https://sahamz.space` and said *"jelek banget
+tampilannya"*, *"saya benar-benar gapaham cara bacanya sebagai orang awam"*, *"sangat amat
+pusing"*, and asked which stocks would rise and where to put money.
+
+**1,238 tests were green and the product had failed the criterion that decides whether it
+is worth having.** Nothing was broken. Every number on screen was correct, sourced and
+defensible. It was unreadable to the person it was built for, which the test suite is
+structurally incapable of noticing.
+
+**Decision, taken by the owner after being shown the trade-offs in plain Indonesian.**
+
+| | Chosen | Rejected |
+|---|---|---|
+| Ground | **Light** — a new measured palette | keep the dark instrument and explain it better |
+| First thing on the dashboard | **A sentence, then the table** | keep the table first with column tooltips |
+| The question the reader asked | **Answered by refusing it, in the open, on the dashboard** | a footnote; a separate page only |
+| Vocabulary | **Everyday Indonesian, same numbers** | keep the terms and add a glossary |
+
+**The dark palette was not inverted — it was replaced.** Contrast against white and
+contrast against near-black are different problems, and an inverted dark palette produces
+washed-out mid-tones. Every token is a new value, measured by `scripts/check-contrast.mjs`
+against the new `--bg`: `--text-primary` 17.04:1, `--text-secondary` 8.74:1 (both AAA),
+`--text-muted` 5.24:1, the four semantic hues 6.26–6.85:1, `--border-interactive` 4.62:1
+against a 3.0 requirement. Token names, the closed palette, the two-use accent budget and
+every ban in `§1` are untouched.
+
+**The type scale grew** from 11/12/13/15/20/32 to 12/13/15/17/24/34. Still six sizes, same
+roles. 13px body on a twelve-row, eight-column table is part of *"sangat amat pusing"*, and
+the size was chosen for a dense instrument read by someone who already knew the columns.
+**`UI-004`'s fold criterion still passes at the larger scale** — sections 1–3 fit above the
+fold at 1440×900, measured in Chromium, not assumed.
+
+**`PRD.md §5.1`'s "No hero section. No welcome copy. The table *is* the page." is amended,
+and its reasoning is what amends it.** That line exists to serve §8's five-second
+criterion, and on the first real test it defeated it. What now sits above the table is a
+definition of the number in the column, a worked reading with no ticker attached, and the
+product's central negative finding. There is no image, no call to action, nothing to
+dismiss, and no claim about the product. `DESIGN_SYSTEM.md §1`'s bans on marketing copy,
+onboarding and decoration are unchanged and still enforced.
+
+**The reader's actual question is answered by refusing it, on the dashboard, with the
+measurement attached.** *"Halaman ini tidak menyebut saham mana yang akan naik, dan tidak
+menyebut ke mana uang sebaiknya ditaruh"* — followed by why: the engine that would answer
+it was built, tested on 421,659 predictions across 1984–2026, and lost to the plain
+historical figure on 12 of 12 tickers and 15 of 15 eras (`ADR-018`). **A refusal with the
+evidence stripped out reads as timidity and invites someone to add the answer back**, so
+`orientation.test.tsx` pins the counts, not just the refusal.
+
+**Nothing in `ADR-011`, `ADR-018` or `ADR-019` is weakened.** No recommendation, no score,
+no verdict, no imperative verb. `PRD.md §6`'s seven display rules are untouched: every
+probability still renders through `<Probability>` with horizon, `n_eff`, unit and interval
+required at the type level, and rule 7's `⌊N/H⌋` unit is still named on every figure — in
+different words. The plain restatement beside the percentage (*"kira-kira 78 dari 100
+kali"*) is computed from `value` on the same line, so it has no second source to drift from.
+
+**What was rejected.**
+- *Adding the answer the reader asked for.* It is the one thing this product measured
+  itself unable to do. `ADR-018`.
+- *Keeping the dark palette and writing better copy.* Offered first, and declined by the
+  owner. The choice was the owner's to make: `DESIGN_SYSTEM.md`'s thesis is a product
+  position, not a measurement, and the one person the product is for could not read it.
+- *A theme toggle.* `DESIGN_SYSTEM.md §2`'s own reasoning — *"a half-hearted light theme is
+  worse than one good dark theme"* — applies in both directions. One ground, done properly.
+- *Dropping the interval or the sample sizes to simplify the table.* That is `PRD.md §6`
+  rule 1, and after `ADR-018` the interval is not a qualifier on the claim, it is most of
+  what the claim is worth.
+
+**Two guards were found to have quietly stopped working**, and both were tests that had
+copied a token value instead of reading it. `fold.test.ts`'s styled-page assertions failed
+loudly on the palette change, which is fine; its **"at most four semantic hues" assertion
+did not fail — it passed while matching nothing at all**, because none of the five rgb
+triples it had memorised existed on the page any more. Both now read `tokens.css`, and the
+hue assertion additionally requires at least one hue, so it cannot pass vacuously again.
+
+**What would change the answer.** The same criterion, run again on a real beginner who has
+not seen the product before. It is a human check by construction (`PRD.md §8`), it is the
+only one that matters, and it has now failed once — so it gets run, not assumed.

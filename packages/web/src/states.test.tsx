@@ -97,7 +97,7 @@ describe('a failure can be retried without reloading the app', () => {
 
 describe('every page fails the same way, with its heading and no figure', () => {
   const pages: readonly [string, React.JSX.Element, string][] = [
-    ['Watchlist', <WatchlistPage key="w" />, '/'],
+    ['Daftar saham', <WatchlistPage key="w" />, '/'],
     ['Performa model', <PerformancePage key="p" />, '/performance'],
     ['Metodologi', <MethodologyPage key="m" />, '/methodology'],
     ['Status data', <DataStatusPage key="d" />, '/data'],

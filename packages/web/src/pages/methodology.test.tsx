@@ -103,8 +103,11 @@ describe("the engine's parameters are read live, never copied (API.md §5)", () 
   it('explains both n_eff units, each against the figure it belongs to (ADR-020)', () => {
     page()
     const section = text('hasil-hitung')
-    expect(section).toContain('Angka dasar — jendela independen')
-    expect(section).toContain('Angka kondisional — episode')
+    // Both spellings, plain one first (`UX-007`): this document keeps the technical name,
+    // and a reader arriving from the dashboard has only ever seen the plain one. Landing
+    // on a word they have never met is the same failure as never explaining it.
+    expect(section).toContain('Angka dasar — periode terpisah (jendela independen)')
+    expect(section).toContain('Angka kondisional — masa serupa yang terpisah (episode)')
     expect(section).toContain('⌊N / H⌋')
   })
 })

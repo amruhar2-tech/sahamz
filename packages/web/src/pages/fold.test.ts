@@ -4,6 +4,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { PERFORMANCE } from '../test-fixtures/performance.js'
 import { METHODOLOGY } from '../test-fixtures/methodology.js'
 import { DATA_STATUS } from '../test-fixtures/datastatus.js'
@@ -32,6 +33,43 @@ import { DATA_STATUS } from '../test-fixtures/datastatus.js'
 const VIEWPORT = { width: 1440, height: 900 }
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../..')
+
+/**
+ * The token values as the browser will resolve them, READ FROM `tokens.css`.
+ *
+ * The assertions below use these to prove the stylesheet reached the page. They used to
+ * spell the values out — a literal rgb triple and a literal pixel size — which made this
+ * file a SECOND COPY of the palette, and `ADR-024` is exactly the change that copy could
+ * not survive: six
+ * tests failed on a deliberate, reviewed palette change, and not one of them was telling
+ * us anything about the page. That is the same drift `scripts/check-contrast.mjs` exists
+ * to prevent, so it is prevented the same way — by recomputing from the one file that
+ * holds the values.
+ *
+ * It still fails loudly on an unstyled page, which is the whole job: with no stylesheet
+ * the body is `rgba(0, 0, 0, 0)` and the heading is the browser's default, and neither
+ * matches a token no matter what the token says.
+ */
+const TOKENS: Record<string, string> = Object.fromEntries(
+  [...readFileSync(resolve(root, 'src/styles/tokens.css'), 'utf8')
+    .matchAll(/(--[a-z-]+):\s*(#[0-9A-Fa-f]{6}|[0-9]+px)\s*;/g)]
+    .map((m) => [m[1] as string, m[2] as string]),
+)
+
+/** A token's hex → the `rgb(r, g, b)` form `getComputedStyle` returns. */
+function rgb(token: string): string {
+  const hex = TOKENS[token]
+  if (hex === undefined || !hex.startsWith('#')) throw new Error(`${token} is not a colour in tokens.css`)
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  return `rgb(${r}, ${g}, ${b})`
+}
+
+/** `--text-md` → `'17px'`. Same reason: the scale lives in one file. */
+function size(token: string): string {
+  const value = TOKENS[token]
+  if (value === undefined || !value.endsWith('px')) throw new Error(`${token} is not a size in tokens.css`)
+  return value
+}
 
 /** Production, NVDA, 2026-09-04. Real strings, because their length is what is measured. */
 const HEADER = {
@@ -208,9 +246,9 @@ describe('the fold at 1440x900 (PRD.md §5.2)', () => {
     })
     // The `--bg` token, as the browser resolves it. Written in rgb because the design
     // guard bans a raw hex anywhere outside `tokens.css` — correctly, including here.
-    expect(applied.background).toBe('rgb(11, 13, 15)')
-    // `--text-md: 15px`, not the browser default 32px for an h1.
-    expect(applied.headingSize).toBe('15px')
+    expect(applied.background).toBe(rgb('--bg'))
+    // `--text-md`, not the browser default 32px for an h1.
+    expect(applied.headingSize).toBe(size('--text-md'))
     await page.close()
   }, 60_000)
 
@@ -338,8 +376,8 @@ describe('/performance opens with the finding, above the fold (PERF-003)', () =>
         .map((el) => Number(getComputedStyle(el).fontWeight)),
     }))
     expect(errors, errors.join(' | ')).toEqual([])
-    expect(applied.background).toBe('rgb(11, 13, 15)')
-    expect(applied.headingSize).toBe('15px')
+    expect(applied.background).toBe(rgb('--bg'))
+    expect(applied.headingSize).toBe(size('--text-md'))
     // `DESIGN_SYSTEM.md §3`: no 700. A `<th>` inherits the browser's bold unless reset.
     expect(applied.weights.length).toBeGreaterThan(0)
     expect(Math.max(...applied.weights)).toBeLessThanOrEqual(600)
@@ -448,7 +486,7 @@ describe('/methodology reads as a document (UX-001)', () => {
       sections: document.querySelectorAll('article > section').length,
     }))
     expect(errors, errors.join(' | ')).toEqual([])
-    expect(applied.background).toBe('rgb(11, 13, 15)')
+    expect(applied.background).toBe(rgb('--bg'))
     expect(applied.sections).toBe(13)
     expect(Math.max(...applied.weights)).toBeLessThanOrEqual(600)
     await page.close()
@@ -630,9 +668,9 @@ describe('accessibility: axe-core, keyboard, focus and motion (UX-006)', () => {
     for (const ring of rings) {
       expect(ring.style, ring.el).not.toBe('none')
       expect(ring.width, ring.el).toBeGreaterThanOrEqual(2)
-      // The `--focus` token as the browser resolves it — in rgb, because the design guard
-      // bans a raw hex colour anywhere outside `tokens.css`, comments included.
-      expect(ring.color, ring.el).toBe('rgb(88, 166, 255)')
+      // The `--focus` token as the browser resolves it, read from `tokens.css` — see
+      // the note on `TOKENS` at the top of this file.
+      expect(ring.color, ring.el).toBe(rgb('--focus'))
     }
     await page.close()
   }, 60_000)
@@ -694,12 +732,17 @@ describe('G4, measured where it can be (DESIGN_SYSTEM.md §10)', () => {
 
   it.each(PAGES)('#3: %s shows at most four semantic hues', async (path, ready) => {
     const page = await open(path, ready)
-    const hues = await page.evaluate(() => {
-      // The five semantic tokens, as the browser resolves them.
-      const TOKENS: Record<string, string> = {
-        'rgb(63, 185, 80)': 'up', 'rgb(248, 81, 73)': 'down', 'rgb(216, 162, 39)': 'warning',
-        'rgb(91, 155, 213)': 'accent', 'rgb(88, 166, 255)': 'focus',
-      }
+    // The five semantic tokens, READ FROM `tokens.css` and passed into the page.
+    //
+    // They were spelled out here as literal rgb triples, and `ADR-024` showed what that
+    // costs: after the palette changed, not one of the five strings matched anything on
+    // the page, so `seen` was empty and this assertion passed on EVERY page while testing
+    // nothing at all. It did not fail — which is worse than failing. Same fix as `TOKENS`
+    // at the top of this file: recompute from the one file that holds the values.
+    const SEMANTIC = Object.fromEntries(
+      (['up', 'down', 'warning', 'accent', 'focus'] as const).map((name) => [rgb(`--${name}`), name]),
+    )
+    const hues = await page.evaluate((TOKENS: Record<string, string>) => {
       const seen = new Set<string>()
       for (const el of document.querySelectorAll('body *')) {
         const box = el.getBoundingClientRect()
@@ -711,7 +754,9 @@ describe('G4, measured where it can be (DESIGN_SYSTEM.md §10)', () => {
         }
       }
       return [...seen]
-    })
+    }, SEMANTIC)
+    // Not vacuous: every page in this product paints at least one of the five.
+    expect(hues.length, path).toBeGreaterThan(0)
     expect(hues.length, hues.join(', ')).toBeLessThanOrEqual(4)
     await page.close()
   }, 60_000)
@@ -759,7 +804,7 @@ describe('/data shows what is stored, and holds together (UX-003)', () => {
       weights: [...document.querySelectorAll('th, h1, h2')].map((el) => Number(getComputedStyle(el).fontWeight)),
     }))
     expect(errors, errors.join(' | ')).toEqual([])
-    expect(measured.background).toBe('rgb(11, 13, 15)')
+    expect(measured.background).toBe(rgb('--bg'))
     expect(measured.summary).toBeLessThanOrEqual(VIEWPORT.height)
     expect(Math.max(...measured.weights)).toBeLessThanOrEqual(600)
     await page.close()

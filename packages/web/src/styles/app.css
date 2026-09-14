@@ -10,7 +10,7 @@
  * (`PRD.md §6` rule 2) — a utility that load-bearing should be visible in the repository.
  */
 @layer base {
-  :root { color-scheme: dark; }
+  :root { color-scheme: light; }
 
   body {
     background: var(--bg);
@@ -26,6 +26,17 @@
    * Found by `PERF-003`'s screenshot review; `fold.test.ts` measures it.
    */
   th { font-weight: 500; }
+
+  /*
+   * An in-page link lands its target BELOW the viewport edge, not flush against it.
+   *
+   * `/methodology` is a table of contents over thirteen sections, so this is the main way
+   * that document is read. Flush against the top edge, a heading reads as though the page
+   * is cut off above it; and the browser's scroll lands on a fractional pixel, so the
+   * target could sit at -0.5 and be, by the measurement, off screen — which is what
+   * `fold.test.ts` caught after `ADR-024` changed the line heights.
+   */
+  [id] { scroll-margin-top: var(--space-4); }
 
   /* Never `outline: none` (`DESIGN_SYSTEM.md §8`). */
   :focus-visible {

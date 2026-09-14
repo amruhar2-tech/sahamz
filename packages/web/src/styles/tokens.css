@@ -8,32 +8,40 @@
  *
  * Adding a colour is a change to DESIGN_SYSTEM.md, reviewed. Not a decision made
  * inside a component.
+ *
+ * THE PALETTE IS LIGHT (ADR-024, UX-007). It was dark through G4, and the product's
+ * first real reader — the owner, the beginner PRD.md §3 is written for — read the dark
+ * instrument as ugly and unreadable. The owner chose the light ground. Every token below
+ * is a NEW measured value, not the dark one inverted: inverting a dark palette produces
+ * washed-out mid-tones, because contrast against white and contrast against near-black
+ * are not the same problem. The structure, the token names and every rule in §1 are
+ * unchanged — only the values moved.
  */
 :root {
   /* Ground */
-  --bg:                 #0B0D0F;  /* near-black, faintly cool */
-  --surface:            #111417;
-  --surface-raised:     #171B1F;
+  --bg:                 #FAFAF9;  /* near-white, faintly warm. Not #FFF (glares), not #F5F5F5 (default) */
+  --surface:            #FFFFFF;  /* panels — on a light ground a panel is LIGHTER than the page */
+  --surface-raised:     #EFEFEC;  /* hover, active row, popover */
 
   /* Lines — there are no shadows; borders do all separation */
-  --border:             #1F2429;
-  --border-strong:      #2A3138;
-  --border-interactive: #5A626A;  /* >=3:1 vs bg, WCAG 1.4.11 */
+  --border:             #E4E4E1;
+  --border-strong:      #C8C8C3;
+  --border-interactive: #6F736E;  /* 4.62:1 vs bg — WCAG 1.4.11 needs 3.0 */
 
   /* Text */
-  --text-primary:       #E6E9EC;  /* AAA */
-  --text-secondary:     #9AA4AD;  /* AAA */
-  --text-muted:         #78828B;  /* AA — labels and meta only, never a number */
+  --text-primary:       #16181A;  /* 17.04:1  AAA */
+  --text-secondary:     #43494E;  /*  8.74:1  AAA */
+  --text-muted:         #646A70;  /*  5.24:1  AA — labels and meta only, never a number */
 
   /* Semantic — exactly four */
-  --up:                 #3FB950;  /* AAA */
-  --down:               #F85149;  /* AA  */
-  --warning:            #D8A227;  /* AAA */
-  --accent:             #5B9BD5;  /* AA — max two uses per screen */
-  --focus:              #58A6FF;  /* AAA */
+  --up:                 #116B32;  /*  6.34:1  AA  */
+  --down:               #B4241C;  /*  6.26:1  AA  */
+  --warning:            #7A5000;  /*  6.76:1  AA  — stale data, limited evidence */
+  --accent:             #15599B;  /*  6.85:1  AA  — max two uses per screen */
+  --focus:              #0B5FCC;  /*  5.71:1  AA  */
 
-  /* The only shadow */
-  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.5);
+  /* The only shadow. Lighter than the dark theme's: a 0.5 alpha shadow on white is soot. */
+  --shadow-overlay: 0 4px 16px rgba(0, 0, 0, 0.14);
 
   /* The only radius — a value, not a scale */
   --radius: 2px;
@@ -46,10 +54,16 @@
   --font-ui:  'Inter Tight', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-num: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  --text-xs:   11px; --text-xs-lh:   16px;
-  --text-sm:   12px; --text-sm-lh:   18px;
-  --text-base: 13px; --text-base-lh: 20px;
-  --text-md:   15px; --text-md-lh:   22px;
-  --text-lg:   20px; --text-lg-lh:   26px;
-  --text-xl:   32px; --text-xl-lh:   36px;
+  /*
+   * The scale grew with ADR-024. It was 11/12/13/15/20/32 — sized for a dense dark
+   * instrument read by someone who already knew what the columns meant. The reader it is
+   * actually for called it "sangat amat pusing", and 13px body text on a 12-row,
+   * 8-column table is a real part of that. Six sizes still, same roles, same ratios.
+   */
+  --text-xs:   12px; --text-xs-lh:   18px;
+  --text-sm:   13px; --text-sm-lh:   20px;
+  --text-base: 15px; --text-base-lh: 24px;
+  --text-md:   17px; --text-md-lh:   26px;
+  --text-lg:   24px; --text-lg-lh:   32px;
+  --text-xl:   34px; --text-xl-lh:   40px;
 }

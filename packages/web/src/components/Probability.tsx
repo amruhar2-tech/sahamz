@@ -64,14 +64,32 @@ const METRIC_LABEL: Record<Metric, string> = {
   end_above: 'Pernah ditutup di',
 }
 
-const UNIT_LABEL: Record<NEffUnit, string> = {
-  disjoint_window: 'jendela independen',
-  episode: 'episode independen',
+/**
+ * The unit, in the words the reader uses (`UX-007`, `ADR-024`).
+ *
+ * It was `jendela independen` / `episode independen`, which is `METHODOLOGY.md §5.2`'s
+ * own vocabulary read out loud. The first real reader could not read it, and "independen"
+ * is the load-bearing word — it is what separates 6.418 days from 213 pieces of evidence.
+ * A term nobody understands is not carrying the meaning it was chosen to carry.
+ *
+ * `PRD.md §6` rule 7 is untouched: the unit is still NAMED on every figure, and the two
+ * units still read differently, which is the whole reason `nEffUnit` is a required prop.
+ * `/methodology` §5.2 carries both spellings so a reader moving between them is not lost.
+ *
+ * EXPORTED, because `StockDetail`'s sample-quality box names the SAME `n_eff` a few
+ * hundred pixels below `<Probability>` renders it, and it used to spell the words out
+ * again. On one screen that read as "213 periode terpisah" above and "213 jendela
+ * independen" below — two names for one number, which is the confusion `UX-007` exists to
+ * remove. Import these; do not retype them.
+ */
+export const UNIT_LABEL: Record<NEffUnit, string> = {
+  disjoint_window: 'periode terpisah',
+  episode: 'masa serupa yang terpisah',
 }
 
-const UNIT_TOTAL: Record<NEffUnit, string> = {
-  disjoint_window: 'hari layak',
-  episode: 'hari serupa',
+export const UNIT_TOTAL: Record<NEffUnit, string> = {
+  disjoint_window: 'hari yang dihitung',
+  episode: 'hari yang mirip',
 }
 
 export function Probability(props: ProbabilityProps): React.JSX.Element {
@@ -91,7 +109,9 @@ export function Probability(props: ProbabilityProps): React.JSX.Element {
     return (
       <div className="font-ui">
         <p className="text-xs uppercase tracking-wide text-text-muted">{heading}</p>
-        <p className="text-base text-text-secondary">Bukti belum cukup untuk menyebut angka.</p>
+        <p className="text-base text-text-secondary">
+          Datanya terlalu sedikit untuk menyebut angka, jadi tidak ada angka yang ditampilkan.
+        </p>
         <p className="text-xs text-text-muted">
           {sample} · <EvidenceBadge evidence={evidence} />
         </p>
@@ -106,10 +126,41 @@ export function Probability(props: ProbabilityProps): React.JSX.Element {
       <p className="text-sm text-text-secondary">
         dalam <span className="font-num tabular-nums">{count(horizonDays)}</span> hari bursa
       </p>
+      {/*
+        The same number said the way a person says it (`UX-007`). It is a RESTATEMENT, not
+        a second figure: it is computed from `value` in this line, so it cannot disagree
+        with the percentage above it — there is no second source for it to drift from.
+
+        NOT `aria-hidden`. It would be the obvious call, since a screen reader has already
+        read the percentage — but the reader this exists for is a beginner, and "kira-kira
+        78 dari 100 kali" is the clearer half of the sentence, not a decorative echo of it.
+        Hiding the plain wording from the readers who cannot see the layout would leave
+        exactly the people with the least context holding only the percentage.
+
+        `PRD.md §6` rule 1 is untouched — the percentage, the horizon, the interval and the
+        sample sizes are all still here, rendered by this component. Nothing is replaced.
+      */}
+      <p className="text-sm text-text-secondary">
+        kira-kira <span className="font-num tabular-nums">{Math.round(props.value * 100)}</span> dari{' '}
+        <span className="font-num tabular-nums">100</span> kali
+      </p>
       <IntervalBand value={props.value} ci={props.ci} />
+      {/*
+        The interval, led by what it MEANS rather than by its name. It was
+        `Rentang 95%: 72,3% – 83,3%`, and the first real reader did not know what a
+        rentang was, so the most important qualification on the headline read as decoration.
+
+        NOT "kemungkinan besar antara …", which reads as a statement about what will
+        happen. `components.test.tsx` bans that word in this component and the ban is
+        right: this product describes the past (`PRD.md §1`), and the interval is a
+        statement about how precise THIS MEASUREMENT is, not about a future price. The
+        name stays in brackets so the technical reader still sees which interval it is.
+      */}
       <p className="text-xs text-text-muted">
-        Rentang <span className="font-num">95%</span>:{' '}
-        <span className="font-num tabular-nums">{percent(props.ci.low)} – {percent(props.ci.high)}</span>
+        Hitungannya belum persis: angkanya ada di antara{' '}
+        <span className="font-num tabular-nums">{percent(props.ci.low)}</span> dan{' '}
+        <span className="font-num tabular-nums">{percent(props.ci.high)}</span>{' '}
+        (rentang <span className="font-num">95%</span>)
       </p>
       <p className="text-xs text-text-muted">
         {sample} · <EvidenceBadge evidence={evidence} />
@@ -141,12 +192,15 @@ export function ProbabilityCells(props: ProbabilityProps): React.JSX.Element {
   // The labels a stacked phone row shows beside each value (`UX-005`). The first one says
   // the whole claim — what, how far, how long — because on a phone there is no column
   // header above it to say so.
-  const claim = `${METRIC_LABEL[metric]} ${formatTarget(target)} · ${count(horizonDays)} hari`
+  // Worded exactly as the column header above it (`UI-003`), because below 768px this
+  // label REPLACES that header (`app.css`) — and two spellings of one column is how a
+  // reader ends up believing the phone and the desktop are showing different things.
+  const claim = `${METRIC_LABEL[metric]} ${formatTarget(target)} dalam ${count(horizonDays)} hari`
   if (evidence === 'INSUFFICIENT') {
     return (
       <>
         <td data-label={claim} className="px-3 py-2 text-right font-num text-text-muted">—</td>
-        <td data-label="Rentang 95%" className="px-3 py-2 text-right font-num text-text-muted">—</td>
+        <td data-label="Kisaran angkanya" className="px-3 py-2 text-right font-num text-text-muted">—</td>
         <td data-label={UNIT_LABEL[nEffUnit]} className="px-3 py-2 text-right font-num tabular-nums text-text-secondary">
           {count(effectiveSampleSize)}
         </td>
@@ -159,7 +213,7 @@ export function ProbabilityCells(props: ProbabilityProps): React.JSX.Element {
       <td data-label={claim} className="px-3 py-2 text-right font-num tabular-nums text-text-primary">
         {percent(props.value)}
       </td>
-      <td data-label="Rentang 95%" className="px-3 py-2 text-right font-num tabular-nums text-text-muted">
+      <td data-label="Kisaran angkanya" className="px-3 py-2 text-right font-num tabular-nums text-text-muted">
         {percent(props.ci.low)}–{percent(props.ci.high)}
       </td>
       <td

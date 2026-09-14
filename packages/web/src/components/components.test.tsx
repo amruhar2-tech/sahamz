@@ -98,18 +98,26 @@ describe('<Probability> renders a claim, never a bare percentage', () => {
   })
 
   it('names the unit `n_eff` counts, because it means two things (ADR-020)', () => {
+    // `UX-007` changed the WORDS — "jendela independen" was unreadable to the reader the
+    // product is for — and changed nothing about the rule. The unit is still named on
+    // every figure, and the two units still read differently, which is what `nEffUnit`
+    // being a required prop exists to guarantee (`PRD.md §6` rule 7).
     const windows = render(<Probability {...BASE} />).container.textContent ?? ''
-    expect(windows).toContain('213 jendela independen')
+    expect(windows).toContain('213 periode terpisah')
 
     const episodes = render(
       <Probability {...BASE} nEffUnit="episode" effectiveSampleSize={41} sampleSize={187} />,
     ).container.textContent ?? ''
-    expect(episodes).toContain('41 episode independen')
+    expect(episodes).toContain('41 masa serupa yang terpisah')
     // The distinction is the point: the same 41 must never read as 41 windows.
-    expect(episodes).not.toContain('jendela')
+    expect(episodes).not.toContain('periode terpisah')
   })
 
   it('uses the past tense — a label is not a forecast (PRD.md §1)', () => {
+    // This survived `UX-007` unchanged, and it earned its keep there: the plain-language
+    // rewrite of the interval line first read "angka sebenarnya KEMUNGKINAN BESAR antara
+    // …", which is a sentence about what will happen. The interval is a statement about
+    // how precise this measurement of the past is. This test caught it.
     const text = render(<Probability {...BASE} />).container.textContent ?? ''
     expect(text.toLowerCase()).toContain('pernah menyentuh')
     expect(text.toLowerCase()).not.toContain('kemungkinan')
@@ -144,7 +152,7 @@ describe('INSUFFICIENT: the number does not reach the DOM (METHODOLOGY.md §7)',
 
   it('says why, and still shows the counts (§7: show the count and stop)', () => {
     const text = render(<Probability {...suppressed} />).container.textContent ?? ''
-    expect(text).toContain('Bukti belum cukup untuk menyebut angka.')
+    expect(text).toContain('Datanya terlalu sedikit untuk menyebut angka')
     expect(text).toContain('6.418')
     expect(text).toContain('213')
     expect(text).toContain('Bukti tidak cukup')

@@ -17,7 +17,7 @@ export interface Route {
 
 /** In nav order. The dashboard is first because `PRD.md §5.1` says the table IS the page. */
 export const NAV_ROUTES: readonly Route[] = Object.freeze([
-  { path: '/', label: 'Watchlist', title: 'Watchlist' },
+  { path: '/', label: 'Daftar saham', title: 'Daftar saham' },
   { path: '/performance', label: 'Performa', title: 'Performa model' },
   { path: '/methodology', label: 'Metodologi', title: 'Metodologi' },
   { path: '/data', label: 'Data', title: 'Status data' },

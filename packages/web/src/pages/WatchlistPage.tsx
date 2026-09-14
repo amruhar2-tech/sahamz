@@ -1,6 +1,7 @@
 import { useApi } from '../api/useApi.js'
 import type { Meta } from '../api/client.js'
 import { PageError, PageLoading } from '../components/PageState.js'
+import { NAV_ROUTES } from '../shell/routes.js'
 import { Watchlist, type WatchlistRow } from './Watchlist.js'
 
 /**
@@ -19,14 +20,21 @@ export interface WatchlistPageProps {
   readonly onMeta?: (meta: Meta) => void
 }
 
+/**
+ * The dashboard's name, from the route table — the same string the nav renders and the
+ * 404 page lists. `UX-007` renamed it from "Watchlist" to Indonesian, and a second copy
+ * here is how the loading and error headings end up saying something the nav does not.
+ */
+const TITLE = NAV_ROUTES[0]!.title
+
 export function WatchlistPage({ onMeta }: WatchlistPageProps): React.JSX.Element {
   const state = useApi<WatchlistRow[]>('/api/stocks')
 
   // Every state carries the page's `<h1>` (`PageState`).
-  if (state.status === 'loading') return <PageLoading title="Watchlist" />
+  if (state.status === 'loading') return <PageLoading title={TITLE} />
   if (!state.result.ok) {
     // `PRD.md §6` rule 5: the reason, not a generic failure and never a substituted value.
-    return <PageError title="Watchlist" error={state.result.error} onRetry={state.retry} />
+    return <PageError title={TITLE} error={state.result.error} onRetry={state.retry} />
   }
 
   onMeta?.(state.result.meta)

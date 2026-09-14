@@ -104,16 +104,26 @@ const FEATURE_LABEL: Readonly<Record<string, string>> = {
   fBbPos: 'Posisi pita — letak harga di dalam pita Bollinger',
 }
 
+/**
+ * The two units, named the technical way AND the way the rest of the product now says it
+ * (`UX-007`).
+ *
+ * `/methodology` is `PRD.md §5.3`'s full technical explanation and keeps its vocabulary —
+ * `n_eff = ⌊N / H⌋` belongs here and nowhere else. But the dashboard and the stock page
+ * now say "periode terpisah", and a reader who follows a term from there to here must
+ * land on the same idea rather than on a word they have never seen. So each entry carries
+ * both spellings, in one place, with the plain one first.
+ */
 const UNIT_TEXT: Readonly<Record<string, { readonly name: string; readonly body: string }>> = {
   disjoint_window: {
-    name: 'jendela independen',
+    name: 'periode terpisah (jendela independen)',
     body: 'Angka dasar memakai seluruh hari bursa yang layak, berurutan tanpa celah. Jendela '
       + 'hasil yang berdampingan saling berbagi hampir semua harinya, jadi yang dihitung adalah '
       + 'berapa jendela yang tidak saling tumpang tindih: untuk N hari layak dan horizon H, '
       + 'n_eff = ⌊N / H⌋. Rentang kepercayaan dihitung dari angka itu, bukan dari N.',
   },
   episode: {
-    name: 'episode',
+    name: 'masa serupa yang terpisah (episode)',
     body: 'Angka kondisional memakai hari-hari serupa yang terpilih. Hari-hari itu diurutkan, dan '
       + 'episode baru dimulai setiap kali jaraknya dari hari serupa sebelumnya lebih dari H hari '
       + 'bursa. Enam hari serupa yang berdekatan bisa berarti hanya tiga kejadian yang berbeda. '

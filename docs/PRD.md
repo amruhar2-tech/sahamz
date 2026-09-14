@@ -194,8 +194,21 @@ Watchlist table — 12 rows, sortable, keyboard navigable
 Data status strip — last successful ingest per source, reconciliation failures, stale warnings
 ```
 
-No hero section. No welcome copy. No onboarding modal. The table *is* the page, and it
-is the fastest way to see all twelve at once.
+~~No hero section. No welcome copy. No onboarding modal. The table *is* the page, and it
+is the fastest way to see all twelve at once.~~ **Amended 2026-09-14 by `ADR-024`.**
+
+**The dashboard opens with a sentence, then the table.** The line above served §8's
+five-second criterion, and on the product's first real reader it defeated it: twelve rows
+of percentages with no sentence anywhere is fast for someone who already knows what the
+columns mean and opaque to everyone else. Above the table now: what the number in the
+column is, a worked reading of it with no ticker attached, and — in the reader's own
+words, because they asked — that this product does not say which stock will rise or where
+to put money, with the measurement behind that refusal (`ADR-018`). Below the table: what
+each column means. **No hero, no marketing copy, no onboarding modal, nothing to dismiss**
+— those three bans stand, and `DESIGN_SYSTEM.md §1` says where the line is.
+
+The rest of §5.1 is unchanged: the table is still the whole answer, still twelve rows,
+still sortable, and still carries the interval and `n_eff` in every row.
 
 **The `direction score` and `headline` columns are gone** (`ADR-019`). The probability
 column is the base rate for the default cell (touch +5% within 30 bars), and it carries its
@@ -291,6 +304,13 @@ presentation defect — it is the entire remaining substance of the thing, missi
 
 UI is Indonesian. Numbers are Indonesian-formatted (`1.284` thousands, `64,2%` decimal).
 Dates are `8 Sep 2026`. Code, identifiers, comments, commits, and these documents are English.
+
+**The UI's Indonesian is the reader's, not the methodology's** (`ADR-024`, `UX-007`). The
+product surfaces say `periode terpisah` and `masa serupa yang terpisah` where
+`METHODOLOGY.md §5.2` says `jendela independen` and `episode`. **The quantities, the units
+and rule 7 are unchanged** — only the words are. `/methodology` carries both spellings, in
+one place, so a reader following a term from the dashboard lands on the same idea. A term
+the reader cannot understand is not carrying the meaning it was chosen to carry.
 
 **Banned strings** — CI greps for these in `src/**` and fails the build:
 `AI-powered` · `powered by AI` · `magic` · `guaranteed` · `pasti` · `dijamin` ·
