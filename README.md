@@ -15,7 +15,7 @@ than shipped anyway. [ADR-018](docs/DECISIONS.md).*
 **Status: Phases 0–8 complete — the site is live.** G1, G2 and G3 passed, G3 with a pivot
 ([ADR-018](docs/DECISIONS.md)). G4 was reviewed 2026-09-11 and passed on everything
 measurable, with two human checks open. Deployed 2026-09-14.
-77 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+78 of 84 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 

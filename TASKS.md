@@ -20,9 +20,9 @@ at any time, and should rather than guess.
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
-| 8 Deploy | 7 | **7** | — |
+| 8 Deploy | 8 | **8** | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **77** | |
+| **Total** | **84** | **78** | |
 
 ---
 
@@ -3370,6 +3370,25 @@ Verified from outside: the site answers 200 over HTTPS end to end, and `/api/*` 
 > ⚠ **The workflow has not run yet**: it needs `SSH_PRIVATE_KEY`, `SSH_HOST` and `SSH_USER` in
 > the repository's secrets, which is the owner's action. The server half of it has been
 > rehearsed end to end.
+**DEPLOY-008** Database backups (§11) · `SONNET` · `DONE` 2026-09-14
+Added by the planner during Phase 8: `DEPLOYMENT.md §11` specifies backups and no task owned
+them, so nothing was backing up a database that holds evidence which cannot be regenerated.
+✔ `docker/backup.sh`, daily at 02:00 by cron — 02:00 because the box already runs an
+unrelated backup at 03:00 · a dump is only given its real name after `gzip -t` passes AND it
+ends with pg_dump's completion marker, so a truncated file cannot masquerade as a good one ·
+14 days kept.
+
+> **Closed 2026-09-14, and the RESTORE was rehearsed, not assumed** (`§11` asks for exactly
+> that). The dump is **103 MB** and takes 60s. Restored into a separate scratch database on
+> the same server — production untouched — it replayed with **zero errors**, and the row
+> counts matched exactly: **predictions 423,657**, prediction_outcomes 421,965,
+> price_bars 87,752, backtest_metrics 64. The scratch database was dropped afterwards.
+>
+> ⚠ **Price history is replaceable and the prediction history is not.** Bars can be
+> re-ingested from the provider. `predictions` and `prediction_outcomes` are a record of what
+> the model said before the outcome was known, and a restore is the only way to recover them
+> (`METHODOLOGY.md §12`).
+
 **DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET` · `DONE` 2026-09-14
 `scripts/verify-deploy.sh` runs every §9 check, prints PASS/FAIL per line and exits non-zero
 if any failed. `ORIGIN_ONLY=1` skips the public half.

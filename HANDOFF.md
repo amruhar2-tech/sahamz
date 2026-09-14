@@ -1007,7 +1007,25 @@ versions. See `docker/systemd/README.md`.
 health gate, which rolled the image back and **exited 1**. Measure that exit code directly;
 piping it through `tail` reports `tail`'s status and always looks like success.
 
-🔴 **`DEPLOY-003` IS DONE AND THE SITE IS NOT PUBLIC YET, FOR ONE REASON: inbound 443 never
+## ✅ **PHASE 8 COMPLETE 2026-09-14 — https://sahamz.space IS LIVE**
+
+Every `DEPLOYMENT.md §9` check passes (`bash scripts/verify-deploy.sh`), and they passed
+again after a reboot: all three containers came back healthy on their own in ~85s, both
+timers still scheduled, `amruhar.space` untouched. In a browser: twelve rows, NVDA at 78,3%
+with its interval, no console errors.
+
+✅ **Backups exist and a RESTORE was rehearsed** (`DEPLOY-008`): 103 MB daily at 02:00, kept
+14 days, replayed into a scratch database with zero errors and exact row counts.
+
+⚠ **Still open, and none of it blocks the site:** the two human checks under `G4`; the
+GitHub secrets that let `deploy.yml` run; `DEPLOYMENT.md §7`'s tightening of 443 to
+Cloudflare ranges; HSTS after a few days of stable operation; `DATA-010` (six flagged bars),
+`PROD-003` (the quote), `PERF-004` (cold-path timing on the real topology).
+
+<details>
+<summary>What blocked the launch, kept for the next deploy</summary>
+
+🔴 **`DEPLOY-003` WAS DONE AND THE SITE WAS NOT PUBLIC, FOR ONE REASON: inbound 443 never
 reaches the box.** nginx serves TLS correctly on the loopback and the private address, `ufw`
 allows 443, and the box's own public IP times out on 443 exactly as it does on a port where
 nothing listens. That is the Tencent Cloud security group, and only the owner can open it.
@@ -1023,13 +1041,11 @@ to HTTPS, so Flexible is a redirect loop. Open 443, then Full (strict).
 ✅ **`scripts/verify-deploy.sh` runs every `DEPLOYMENT.md §9` check** and exits non-zero if any
 fails. `ORIGIN_ONLY=1` for the half that does not need public DNS. Today: 9 pass, 1 fail (443).
 
-**Next, and it is the owner's move:** `DEPLOY-001` (DNS records), `DEPLOY-002` (origin
-certificate) and `DEPLOY-004` (Full (strict) plus the `/api/*` cache bypass) are Cloudflare
-steps, and `DEPLOY-006` needs `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_USER` in the repository's
-secrets. Guide them in plain Indonesian; the owner is not a programmer. Then `DEPLOY-003`
-(ufw 443 + the nginx site — **never touch `portfolio-globe`**, always `nginx -t` before a
-reload) and `DEPLOY-007` (verification, including a reboot and `amruhar.space` still up) are
-ours. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+The owner opened 443 in the provider console and added the apex record, and the site came up.
+</details>
+
+**Next:** there is no next phase. What remains is the open list above, and whatever the owner
+decides to do with the product. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 
