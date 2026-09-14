@@ -3363,7 +3363,33 @@ shown to anyone else.
 > ⚠ **The workflow has not run yet**: it needs `SSH_PRIVATE_KEY`, `SSH_HOST` and `SSH_USER` in
 > the repository's secrets, which is the owner's action. The server half of it has been
 > rehearsed end to end.
-**DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET`
+**DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET` · `BACKLOG`
+`scripts/verify-deploy.sh` is written and runs every §9 check, printing PASS/FAIL per line and
+exiting non-zero if any failed. `ORIGIN_ONLY=1` skips the public half while DNS and 443 are
+not ready.
+✔ Today it reports **9 PASS and 1 FAIL**: the page, the API, twelve tickers, both redirects,
+both containers healthy, both timers scheduled and `amruhar.space` still 200 — and
+**inbound 443 does not reach the box**, which is the one real blocker (below). The reboot
+check and the public checks are what remain.
+
+> 🔴 **INBOUND 443 IS BLOCKED UPSTREAM OF THE BOX — the owner's VPS console, not our config.**
+> Cloudflare answers 522 for `www`. Measured from the box itself: its own public IP answers on
+> **80** and times out on **443**, exactly as it does on **444**, where nothing listens, while
+> the same nginx answers TLS perfectly on `127.0.0.1` and on the private address. `ufw` allows
+> 443. So nginx, the certificate and the key are all correct and something in front of the
+> machine drops 443 — the Tencent Cloud security group.
+>
+> ⚠ **A probe from the developer's laptop said port 443 was open, and it was lying.** The same
+> probe "connected" to port 444. Something on that network answers every port. Calibrating
+> against a port nothing listens on is what turned a wrong conclusion into the right one; do
+> it before trusting any reachability test from there.
+>
+> 🔴 **`sahamz.space` (the apex) still has no DNS record.** `www` resolves; the apex does not,
+> so `DEPLOY-001` is only half done.
+>
+> ⚠ **Do not "solve" this by leaving Cloudflare on Flexible.** The origin redirects HTTP to
+> HTTPS, so Flexible would put the browser in a redirect loop — Cloudflare would fetch over
+> HTTP, get the 301, and come back. The fix is to open 443 and use Full (strict).
 
 ---
 

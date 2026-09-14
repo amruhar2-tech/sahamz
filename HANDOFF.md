@@ -1007,6 +1007,22 @@ versions. See `docker/systemd/README.md`.
 health gate, which rolled the image back and **exited 1**. Measure that exit code directly;
 piping it through `tail` reports `tail`'s status and always looks like success.
 
+🔴 **`DEPLOY-003` IS DONE AND THE SITE IS NOT PUBLIC YET, FOR ONE REASON: inbound 443 never
+reaches the box.** nginx serves TLS correctly on the loopback and the private address, `ufw`
+allows 443, and the box's own public IP times out on 443 exactly as it does on a port where
+nothing listens. That is the Tencent Cloud security group, and only the owner can open it.
+The apex DNS record is also still missing; `www` resolves and the apex does not.
+
+⚠ **Never trust a reachability probe from the developer's laptop.** Its network answers TCP
+on EVERY port, including ports nothing listens on. Calibrate against a dead port, or probe
+from the box.
+
+⚠ **Do not fall back to Cloudflare "Flexible" to get the site up.** The origin redirects HTTP
+to HTTPS, so Flexible is a redirect loop. Open 443, then Full (strict).
+
+✅ **`scripts/verify-deploy.sh` runs every `DEPLOYMENT.md §9` check** and exits non-zero if any
+fails. `ORIGIN_ONLY=1` for the half that does not need public DNS. Today: 9 pass, 1 fail (443).
+
 **Next, and it is the owner's move:** `DEPLOY-001` (DNS records), `DEPLOY-002` (origin
 certificate) and `DEPLOY-004` (Full (strict) plus the `/api/*` cache bypass) are Cloudflare
 steps, and `DEPLOY-006` needs `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_USER` in the repository's
