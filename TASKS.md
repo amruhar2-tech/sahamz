@@ -3442,6 +3442,34 @@ the product in their own words — what the number means, why there is no recomm
 what the negative finding implies for them. `/methodology` is a translation of a technical
 document and is not that place.
 
+> **Partly delivered 2026-09-14**, after the owner asked *"kenapa ga pakai bahasa-bahasa yang
+> mudah dimengerti anak 10 tahun sih"*. The owner chose the scope: plain Indonesian on the
+> dashboard, the stock page and every badge; `/methodology` stays technical but opens with a
+> plain summary. What shipped:
+>
+> - **`<ReconciliationBadge>` no longer says "Rekonsiliasi gagal"** — it says *"Harga tidak
+>   cocok"* with a sentence, to a screen reader and to a mouse alike, explaining that the
+>   price was cross-checked against a second source and some days did not match.
+> - **The stock page's section headings are sentences**: "Baris kejujuran" → *"Uji jujur:
+>   apakah ini membantu"*, "Mengapa cocok" → *"Kenapa hari-hari itu dianggap mirip"*,
+>   "Episode serupa" → *"Masa-masa yang mirip"*, "Level historis" → *"Harga yang sering
+>   disentuh"*, "Kualitas sampel" → *"Seberapa banyak buktinya"*. **The section IDs and the
+>   ORDER are untouched** — `PRD.md §5.2` fixes the order and it is the product's argument.
+> - **`/methodology` opens with four plain sentences** in an `<aside>`, using no term the
+>   dashboard has not already used. It is an `<aside>` and not a `<section>` on purpose:
+>   two tests pin `article > section` to exactly the thirteen sections of `METHODOLOGY.md`,
+>   and a summary that joined that list would make "every section is here" stop meaning
+>   anything.
+>
+> ⚠ **The badge says LESS than the owner's own example did, deliberately.** The example was
+> *"beda tipis … sudah diketahui sebabnya"*, and `DATA-012` establishes neither: the cause is
+> a suspect, not a finding, and the stored divergence figure is a fraction over every compared
+> field including volume. `reconciliation.test.tsx` now asserts the ABSENCE of that
+> reassurance, because it is exactly what will creep back.
+>
+> **Still open**: `/performance` and `/data` keep their technical vocabulary, and there is
+> still no single "cara membaca" page. That was the owner's choice of scope, not an oversight.
+
 ---
 
 ## Phase 8 — Deploy

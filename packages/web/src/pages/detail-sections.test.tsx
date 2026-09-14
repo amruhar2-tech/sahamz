@@ -62,7 +62,7 @@ describe('episodes are grouped by episode, never by day (API.md §4)', () => {
   it('renders one row per episode with its span and rate', () => {
     page()
     const section = document.getElementById('episodes')!
-    expect(section.textContent).toContain('2 independen')
+    expect(section.textContent).toContain('2 yang terpisah')
     const rows = within(section).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('2001-05-21')

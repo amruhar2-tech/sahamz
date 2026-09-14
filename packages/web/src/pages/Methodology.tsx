@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { count, decimal, percent, signedPercent, target as targetOf } from '../format.js'
 import { TOUCH_BLOCK } from '../components/touch.js'
-import { monoDigits } from '../components/Prose.js'
+import { monoDigits, Prose } from '../components/Prose.js'
 
 /**
  * `/methodology` (`UX-001`). `PRD.md §5.3`, `METHODOLOGY.md`.
@@ -154,6 +154,49 @@ export function Methodology({ data, finding, findingError }: MethodologyProps): 
         <span className="font-num text-text-primary">{data.featureVersion}</span> — jadi halaman
         ini tidak bisa berbeda dari yang benar-benar dipakai.
       </p>
+
+      {/*
+        A PLAIN SUMMARY, ABOVE THE TECHNICAL DOCUMENT (`UX-007`).
+        
+        `PRD.md §5.3` makes this page the full technical explanation and that does not
+        change: the secondary user must be able to audit the calculation, and simplifying
+        the document itself would take that away. But a beginner who follows a link here
+        from the dashboard currently lands on `n_eff = ⌊N / H⌋` in the fifth section, and
+        a document you cannot get into is not an audit trail for you.
+        
+        Four sentences, no term the dashboard has not already used, and it says what the
+        page concludes rather than promising that the page is interesting. A reader who
+        stops here has the whole argument; a reader who goes on gets every number.
+      */}
+      {/*
+        An `<aside>`, not a `<section>`: it is complementary to the document rather than
+        part of it. `methodology.test.tsx` and `fold.test.ts` both assert that
+        `article > section` is exactly the thirteen sections of `METHODOLOGY.md`, in order,
+        and they are right to — this page IS that document, and a summary that quietly
+        joined the section list would make "every section is here" stop meaning anything.
+      */}
+      <aside aria-labelledby="ringkas-h" className="mt-4 border border-border bg-surface p-4">
+        <h2 id="ringkas-h" className="mb-2 text-md text-text-primary">Ringkasnya, tanpa istilah</h2>
+        <p className={P}>
+          <Prose>
+            Untuk tiap saham, kami hitung dari seluruh sejarah harganya: dari semua masa 30
+            hari bursa yang pernah dilaluinya, berapa banyak yang harganya sempat naik 5%
+            atau lebih. Itu angka yang Anda lihat di halaman depan.
+          </Prose>
+        </p>
+        <p className={`${P} mt-3`}>
+          <Prose>
+            Kami juga mencoba hal yang lebih ambisius: menebak arah dengan mencari hari-hari
+            di masa lalu yang keadaannya mirip hari ini. Cara itu diuji, dan kalah dari angka
+            sejarah biasa tadi. Jadi cara itu tidak dipakai untuk menjawab, tapi angkanya
+            tetap ditampilkan beserta hasil ujinya yang buruk.
+          </Prose>
+        </p>
+        <p className={`${P} mt-3`}>
+          Sisa halaman ini adalah rinciannya — untuk siapa pun yang mau memeriksa sendiri
+          bahwa dua paragraf di atas benar.
+        </p>
+      </aside>
 
       <nav aria-label="Daftar isi" className="mt-4 border-t border-border pt-3">
         <p className="text-xs uppercase tracking-wide text-text-muted">Daftar isi</p>

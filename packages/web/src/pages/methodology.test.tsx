@@ -181,3 +181,34 @@ describe('it says what was retired, and speaks as the product must (PRD.md §7)'
     expect(container.innerHTML).not.toMatch(/\b(text|bg|border)-(up|down)\b/)
   })
 })
+
+describe('a beginner can get into the document at all (UX-007)', () => {
+  it('opens with a plain summary that uses no term the dashboard has not used', () => {
+    const { container } = page()
+    const aside = container.querySelector('aside')
+    expect(aside, 'the plain summary is missing').not.toBeNull()
+    const text = (aside!.textContent ?? '').toLowerCase()
+    // The claim, in the same words the dashboard uses.
+    expect(text).toContain('30 hari')
+    expect(text).toContain('5%')
+    // The finding, in plain words rather than as a skill score.
+    expect(text).toContain('kalah')
+    expect(text).toContain('tetap ditampilkan')
+    // And no vocabulary from the document below it.
+    for (const term of ['n_eff', '⌊', 'brier', 'wilson', 'kalibrasi', 'kondisional']) {
+      expect(text, term).not.toContain(term)
+    }
+  })
+
+  it('is complementary to the document, not one of its sections', () => {
+    /*
+     * `PRD.md §5.3` makes this page the FULL technical explanation, and the two tests that
+     * pin `article > section` to exactly the thirteen sections of `METHODOLOGY.md` are what
+     * keep that true. A summary that quietly joined the section list would make "every
+     * section is here" stop meaning anything — so it is an `<aside>`.
+     */
+    const { container } = page()
+    expect(container.querySelectorAll('article > section')).toHaveLength(13)
+    expect(container.querySelector('article > aside')).not.toBeNull()
+  })
+})

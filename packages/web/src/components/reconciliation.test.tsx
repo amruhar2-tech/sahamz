@@ -40,18 +40,52 @@ describe('the badge itself', () => {
     expect(inRouter(<ReconciliationBadge />).container.innerHTML).toBe('')
   })
 
-  it('says the reconciliation failed, dates it, and links to the data status page', () => {
+  it('says the prices did not match, in words, dates it, and links to the data page', () => {
     inRouter(<ReconciliationBadge reconciliation={FAILED} />)
     const link = screen.getByRole('link')
-    expect(link.textContent).toContain('Rekonsiliasi gagal')
+    // `UX-007`: it read "Rekonsiliasi gagal", which the reader this product is for could
+    // neither understand nor act on. A word nobody knows does not warn anybody.
+    expect(link.textContent).toContain('Harga tidak cocok')
+    expect(link.textContent).not.toContain('Rekonsiliasi')
+    expect(link.textContent).toContain('sumber kedua')
     expect(link.textContent).toContain('2026-09-08')
     expect(link.getAttribute('href')).toBe('/data')
     expect(link.getAttribute('data-reconciliation')).toBe('FAILED')
   })
 
+  it('carries the same sentence to a mouse as to a screen reader', () => {
+    // Three words cannot carry this on their own, and a sighted reader gets no `sr-only`.
+    inRouter(<ReconciliationBadge reconciliation={FAILED} />)
+    const title = screen.getByRole('link').getAttribute('title') ?? ''
+    expect(title).toContain('sumber kedua')
+    expect(title).toContain('2026-09-08')
+  })
+
+  it('CLAIMS NOTHING DATA-012 HAS NOT ESTABLISHED', () => {
+    /*
+     * The badge appears on exactly one production stock, GOOGL, and it is very tempting to
+     * write what everyone assumes: that the difference is small, that it is confined to old
+     * bars, that the cause is understood. `DATA-012` measured that the cause is a strong
+     * SUSPECT and is not proven, and that the stored divergence figure is a fraction taken
+     * over every compared field — volume included — without recording which. Two of those
+     * three sentences were written here before being measured, and both were wrong.
+     *
+     * So this asserts the ABSENCE of reassurance, which is the thing that will creep back.
+     */
+    const text = (inRouter(<ReconciliationBadge reconciliation={FAILED} />).container.textContent ?? '').toLowerCase()
+    // WHOLE WORDS. `aman` is inside `halaman`, and a banned-word list that fires on the
+    // link to the data page is a list that gets deleted rather than obeyed — the same trap
+    // `orientation.test.tsx` hit with the two-letter abbreviation for machine learning.
+    for (const claim of ['tipis', 'kecil', 'sedikit saja', 'sudah diketahui', 'lama saja', '2014', 'aman']) {
+      expect(text, claim).not.toMatch(new RegExp(`\\b${claim}\\b`))
+    }
+    // And it says the honest thing in its place.
+    expect(text).toContain('belum diketahui')
+  })
+
   it('names any other non-passing status as stored, rather than guessing', () => {
     inRouter(<ReconciliationBadge reconciliation={{ status: 'PENDING', runAt: '2026-09-08T00:00:00Z' }} />)
-    expect(screen.getByRole('link').textContent).toContain('Rekonsiliasi pending')
+    expect(screen.getByRole('link').textContent).toContain('Pencocokan harga: pending')
   })
 
   it('describes and never instructs (ADR-011)', () => {
@@ -75,7 +109,7 @@ describe('on the watchlist', () => {
   it('sits beside the ticker of a stock whose reconciliation failed', () => {
     inRouter(<Watchlist rows={[googl(FAILED)]} />)
     const header = within(screen.getByRole('row', { name: /GOOGL/ })).getByRole('rowheader')
-    expect(header.textContent).toContain('Rekonsiliasi gagal')
+    expect(header.textContent).toContain('Harga tidak cocok')
     expect(within(header).getAllByRole('link').map((l) => l.getAttribute('href')))
       .toEqual(['/stocks/GOOGL', '/data'])
   })

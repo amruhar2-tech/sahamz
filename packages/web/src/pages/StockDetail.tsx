@@ -160,13 +160,13 @@ export const SECTIONS: readonly { id: string; heading: string; task: string | nu
   Object.freeze([
     { id: 'identity', heading: 'Identitas', task: null },
     { id: 'answer', heading: 'Jawaban', task: null },
-    { id: 'distribution', heading: 'Distribusi', task: null },
-    { id: 'honesty', heading: 'Baris kejujuran', task: null },
-    { id: 'why', heading: 'Mengapa cocok', task: null },
+    { id: 'distribution', heading: 'Apa yang terjadi setelahnya', task: null },
+    { id: 'honesty', heading: 'Uji jujur: apakah ini membantu', task: null },
+    { id: 'why', heading: 'Kenapa hari-hari itu dianggap mirip', task: null },
     { id: 'chart', heading: 'Grafik', task: null },
-    { id: 'episodes', heading: 'Episode serupa', task: null },
-    { id: 'levels', heading: 'Level historis', task: null },
-    { id: 'technical', heading: 'Teknis', task: null },
+    { id: 'episodes', heading: 'Masa-masa yang mirip', task: null },
+    { id: 'levels', heading: 'Harga yang sering disentuh', task: null },
+    { id: 'technical', heading: 'Rincian teknis', task: null },
   ])
 
 export function StockDetail(
@@ -232,7 +232,7 @@ export function StockDetail(
       {/* 3 — DISTRIBUTION */}
       <section id="distribution" aria-labelledby="distribution-h" className="mt-6 border-t border-border pt-4">
         <h2 id="distribution-h" className="text-xs uppercase tracking-wide text-text-muted">
-          Distribusi · {count(analysis.distribution.horizonDays)} hari bursa
+          Apa yang terjadi setelahnya · {count(analysis.distribution.horizonDays)} hari bursa
         </h2>
         <ul className="mt-2 flex flex-wrap gap-8">
           {analysis.distribution.buckets.map((bucket) => (
@@ -257,12 +257,12 @@ export function StockDetail(
       */}
       <section id="honesty" aria-labelledby="honesty-h" className="mt-6 border-t border-border pt-4">
         <h2 id="honesty-h" className="text-xs uppercase tracking-wide text-text-muted">
-          Baris kejujuran
+          Uji jujur: apakah ini membantu
         </h2>
         <div className="mt-2 flex flex-wrap gap-8">
           {analysis.conditional === undefined ? (
             <p className="text-xs text-text-muted">
-              <Prose>Angka kondisional ditahan: buktinya di bawah ambang (METHODOLOGY.md §7).</Prose>
+              <Prose>Angka pembanding tidak ditampilkan: datanya terlalu sedikit (METHODOLOGY.md §7).</Prose>
             </p>
           ) : (
             <ConditionalDisclosure
@@ -277,7 +277,7 @@ export function StockDetail(
           <Calibration calibration={analysis.honesty.calibration} />
 
           <div className="font-ui">
-            <p className="text-xs uppercase tracking-wide text-text-muted">Kualitas sampel</p>
+            <p className="text-xs uppercase tracking-wide text-text-muted">Seberapa banyak buktinya</p>
             <p className="font-num text-base tabular-nums text-text-secondary">
               {count(analysis.honesty.sampleQuality.effectiveSampleSize)}{' '}
               {UNIT_LABEL[analysis.honesty.sampleQuality.unit]}
@@ -301,11 +301,11 @@ export function StockDetail(
       */}
       <section id="why" aria-labelledby="why-h" className="mt-6 border-t border-border pt-4">
         <h2 id="why-h" className="text-xs uppercase tracking-wide text-text-muted">
-          Mengapa cocok
+          Kenapa hari-hari itu dianggap mirip
         </h2>
         {analysis.why === undefined || analysis.why.features.length === 0 ? (
           <p className="mt-1 text-xs text-text-muted">
-            Tidak ada analog terpilih, jadi tidak ada yang cocok untuk dijelaskan.
+            Tidak ada hari mirip yang terpilih, jadi tidak ada yang bisa dijelaskan di sini.
           </p>
         ) : (
           // In its own scroll container, like every other table: without one, the levels
@@ -387,7 +387,7 @@ export function StockDetail(
       */}
       <section id="episodes" aria-labelledby="episodes-h" className="mt-6 border-t border-border pt-4">
         <h2 id="episodes-h" className="text-xs uppercase tracking-wide text-text-muted">
-          Episode serupa · {count(analysis.episodes?.length ?? 0)} independen
+          Masa-masa yang mirip · {count(analysis.episodes?.length ?? 0)} yang terpisah
         </h2>
         {analysis.episodes === undefined || analysis.episodes.length === 0 ? (
           <p className="mt-1 text-xs text-text-muted">
@@ -437,7 +437,7 @@ export function StockDetail(
       */}
       <section id="levels" aria-labelledby="levels-h" className="mt-6 border-t border-border pt-4">
         <h2 id="levels-h" className="text-xs uppercase tracking-wide text-text-muted">
-          Level historis · {count(analysis.levels?.length ?? 0)}
+          Harga yang sering disentuh · {count(analysis.levels?.length ?? 0)}
         </h2>
         {analysis.levels === undefined || analysis.levels.length === 0 ? (
           <p className="mt-1 text-xs text-text-muted">Belum ada level tersimpan.</p>
