@@ -4,11 +4,19 @@
 to impress; everything on screen exists because a number needs a place to be read. When
 in doubt, remove it.
 
-> 🔴 **The ground is LIGHT since `ADR-024` (2026-09-14), and the type is larger.** The
-> thesis above is unchanged and so is every ban in `§1` — what changed is the palette's
-> values, the type scale, and `PRD.md §5.1`'s "no welcome copy". The reason is not taste:
-> `PRD.md §8`'s five-second criterion was run on the product's first real reader and
-> failed. "An instrument" was never meant to mean "unreadable by the person it is for".
+> 🔴 **The ground went LIGHT with `ADR-024` and came back DARK with `ADR-025`, the same
+> day.** The owner chose light from a description, saw it live, and rejected it — "gila
+> terang bener". The palette is what it was through `G4`.
+>
+> **What did NOT come back with it, and this is the part that matters:** the larger type
+> scale, the sentence above the table, and the plain-language rewrite. Those answered
+> *"sangat amat pusing"* and *"gapaham cara bacanya"*; the reversal answered *"too
+> bright"*. Three different complaints, and only one of them was about the ground.
+>
+> The thesis above is unchanged and so is every ban in `§1`. `PRD.md §8`'s five-second
+> criterion was run on the product's first real reader and failed — "an instrument" was
+> never meant to mean "unreadable by the person it is for", and that is still the finding
+> `ADR-024` was written about.
 
 The brief was explicit: **do not let this become AI slop.** Prose cannot enforce that —
 "be tasteful" is not a constraint a model can fail loudly. So this document is written
@@ -59,32 +67,32 @@ made inside a component.
 
 ```css
 /* Ground */
---bg:              #FAFAF9;   /* near-white, faintly warm. Not #FFF (glares), not #F5F5F5 (default) */
---surface:         #FFFFFF;   /* panels — on a light ground a panel is LIGHTER than the page */
---surface-raised:  #EFEFEC;   /* hover, active row, popover */
+--bg:              #0B0D0F;   /* near-black, faintly cool. Not #000 (harsh), not #0A0A0A (default) */
+--surface:         #111417;   /* panels */
+--surface-raised:  #171B1F;   /* hover, active row, popover */
 
 /* Lines. There are no shadows; borders do all separation. */
---border:          #E4E4E1;   /* default hairline */
---border-strong:   #C8C8C3;   /* section boundary */
---border-interactive: #6F736E;/* control boundary — 4.62:1, WCAG 1.4.11 needs 3.0 */
+--border:          #1F2429;   /* default hairline */
+--border-strong:   #2A3138;   /* section boundary */
+--border-interactive: #5A626A;/* control boundary — 3.14:1, meets WCAG 1.4.11 */
 
 /* Text */
---text-primary:    #16181A;   /* 17.04:1  AAA */
---text-secondary:  #43494E;   /*  8.74:1  AAA */
---text-muted:      #646A70;   /*  5.24:1  AA — labels and meta only, never a number */
+--text-primary:    #E6E9EC;   /* 15.97:1  AAA */
+--text-secondary:  #9AA4AD;   /*  7.68:1  AAA */
+--text-muted:      #78828B;   /*  4.97:1  AA — labels and meta only, never a number */
 
 /* Semantic. Exactly four. */
---up:              #116B32;   /*  6.34:1  AA  */
---down:            #B4241C;   /*  6.26:1  AA  */
---warning:         #7A5000;   /*  6.76:1  AA  — stale data, limited evidence */
---accent:          #15599B;   /*  6.85:1  AA  — see budget below */
---focus:           #0B5FCC;   /*  5.71:1  AA  */
+--up:              #3FB950;   /*  7.66:1  AAA */
+--down:            #F85149;   /*  5.81:1  AA  */
+--warning:         #D8A227;   /*  8.45:1  AAA — stale data, limited evidence */
+--accent:          #5B9BD5;   /*  6.58:1  AA  — see budget below */
+--focus:           #58A6FF;   /*  7.71:1  AAA */
 ```
 
-**This is a replacement, not an inversion** (`ADR-024`). Contrast against white and
-contrast against near-black are different problems; inverting a dark palette yields
-washed-out mid-tones that meet no ratio in particular. Every value above was chosen and
-measured against the new `--bg`.
+**A light palette is a REPLACEMENT, never an inversion**, and `ADR-024` is kept in the log
+with its measured values for whoever tries again. Contrast against white and contrast
+against near-black are different problems; inverting a dark palette yields washed-out
+mid-tones that meet no ratio in particular.
 
 Every ratio above is measured against `--bg`, not estimated. Re-verify with
 `npm run check:contrast` after any change (`FOUND-006`).
@@ -96,10 +104,11 @@ the primary interactive affordance. Nothing else. A colour used everywhere marks
 and a direction glyph (`▲`/`▼`). Enforced inside `<Delta>`, which is the only component
 permitted to use those two tokens — so an author cannot colour a number green by hand.
 
-**One ground, done properly — there is no theme toggle.** The MVP was dark for the same
-reason it is now light: a half-hearted second theme is worse than one good one. `ADR-024`
-changed which one it is, and the change was a `:root` block, which is what the token
-structure was for.
+**One ground, done properly — there is no theme toggle.** A half-hearted second theme is
+worse than one good one, and that held in both directions when the ground changed twice in
+a day: each change was a `:root` block and nothing else, which is what the token structure
+was for. If a toggle is ever wanted, it is a product decision with its own entry, not a
+convenience someone adds while editing a component.
 
 ---
 
@@ -128,8 +137,10 @@ and a changing price does not reflow its neighbours.
 | `--text-lg` | 24px / 32px | the headline figure |
 | `--text-xl` | 34px / 40px | current price. **One per screen.** |
 
-The scale grew with `ADR-024` — it was 11/12/13/15/20/32, sized for a dense instrument
-read by someone who already knew what the columns meant. Six sizes still, same roles.
+The scale grew with `ADR-024` and **stayed grown under `ADR-025`** — it was
+11/12/13/15/20/32, sized for a dense instrument read by someone who already knew what the
+columns meant. Six sizes still, same roles. It answers a different complaint from the one
+the palette answers, so it did not move when the palette moved back.
 **`UI-004`'s fold criterion is re-measured at the new scale and still passes**: sections
 1–3 fit above the fold at 1440×900, in Chromium, in `fold.test.ts`.
 

@@ -3358,6 +3358,22 @@ where to put money.
 > `<Orientation>` the banned thing: an adjective about Sahamz, a figure presented as a claim
 > rather than an example, a button, or anything that must be dismissed.
 >
+> 🔴 **THE LIGHT GROUND WAS REVERSED THE SAME DAY (`ADR-025`).** The owner saw the light
+> build on the live site and rejected it — *"gila terang bener"*. The palette is back at its
+> `G4` values. **The type scale, the sentence above the table, the plain-language rewrite
+> and the refusal all stayed**: those answered *"pusing"* and *"gapaham cara bacanya"*, and
+> the reversal answered *"too bright"*. Different complaints.
+>
+> ⚠ **`ADR-024` bundled four changes behind one question, and that is the lesson.** The
+> owner was asked to choose a design language and got a readability rewrite attached to it,
+> so when the ground turned out to be wrong there was no clean way to say "just that part".
+> It was separable in the code by luck, not by design. **Ask one question per variable.**
+>
+> ✅ **The two repaired guards paid for themselves within the hour.** Reverting the palette
+> took **zero test edits** — `fold.test.ts` reads `tokens.css`, so it followed the values
+> back on its own. Before the repair the same reversal would have broken six tests and
+> silently disarmed a seventh.
+>
 > ⚠ **THE CRITERION ITSELF IS STILL OPEN, and it can only be closed by a person.**
 > `PRD.md §8` asks that a beginner correctly describe the headline in under five seconds.
 > That was measured once, on the owner, and it failed; this task is the response to that

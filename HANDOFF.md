@@ -1069,10 +1069,15 @@ never retyped.** `StockDetail`'s sample-quality box spelled the unit itself, so 
 rewrite one screen read "213 periode terpisah" in section 2 and "213 jendela independen" in
 section 4 — one number, two names. `detail-sections.test.tsx` pins it now.
 
-⚠ **The palette is LIGHT and was replaced, not inverted.** Contrast against white is a
-different problem from contrast against near-black. `npm run check:contrast` recomputes
-every ratio against the new `--bg`; axe-core reports zero violations on all five routes.
-The type scale also grew, and `UI-004`'s fold criterion was re-measured at the new scale.
+🔴 **THE PALETTE IS DARK. It went light with `ADR-024` and came back the same day with
+`ADR-025`** — the owner saw the light build live and rejected it. **The type scale, the
+sentence above the table, the plain-language rewrite and the refusal all stayed**, because
+they answer *"pusing"* and *"gapaham"*, not *"too bright"*. `ADR-024` keeps its measured
+light palette in the log for whoever tries again: re-deriving nine ratios against a light
+`--bg` is the expensive part, and a light palette is a REPLACEMENT, never an inversion.
+
+⚠ **`ADR-024` bundled four changes behind one question to the owner, and the reversal was
+separable only by luck. Ask one question per variable.**
 
 ⚠ **`PRD.md §5.1`'s "No hero section. No welcome copy." is AMENDED, not ignored.** The
 dashboard opens with `<Orientation>`: the definition of the column, a worked reading with

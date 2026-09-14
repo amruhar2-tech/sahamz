@@ -1113,3 +1113,59 @@ hue assertion additionally requires at least one hue, so it cannot pass vacuousl
 **What would change the answer.** The same criterion, run again on a real beginner who has
 not seen the product before. It is a human check by construction (`PRD.md §8`), it is the
 only one that matters, and it has now failed once — so it gets run, not assumed.
+
+---
+
+### ADR-025 · The ground is dark again — the palette only, not the readability work
+**Accepted** · 2026-09-14 · *Reverses the palette half of `ADR-024`, the same day.*
+*Taken by the owner, on the live site.*
+
+`ADR-024` turned the ground light because the product's first real reader could not read
+the dark instrument. The light build went out through the first successful automatic
+deploy, the owner opened it, and rejected it: *"gila terang bener itu frontend, mending
+buat gelap lagi"*.
+
+**Decision. The palette returns to its `G4` values, exactly.** `--bg` `#0B0D0F` through
+`--focus` `#58A6FF`, every ratio as measured before: `--text-primary` 15.97:1 and
+`--text-secondary` 7.68:1 AAA, `--text-muted` 4.97:1, the four semantic hues 5.81–8.45:1,
+`--border-interactive` 3.14:1. Nothing was re-derived; the values were correct and the
+owner's objection was to the ground, not to any of them.
+
+**What does NOT revert, and this is the substance of the entry.**
+
+| Complaint | What answered it | Reverted? |
+|---|---|---|
+| *"jelek banget tampilannya"* | the light ground | **yes** |
+| *"sangat amat pusing"* | the larger type scale | no |
+| *"gapaham cara bacanya sebagai orang awam"* | the sentence above the table, the plain-language rewrite, the column guide | no |
+| *"saham mana yang akan naik"* | the refusal stated in the open, with its measurement | no |
+
+**`ADR-024` bundled four changes behind one question, and that was the mistake worth
+naming.** The owner was asked to choose a design language and got a readability rewrite
+attached to it, so when the ground turned out to be wrong there was no way to say "that
+part" without appearing to reject the rest. **A reversal should be able to move one
+variable.** It can here only because the four changes happened to be separable in the
+code; that was luck, not design.
+
+**`ADR-024` stays in the log with its measured light palette.** It is not deleted and not
+marked a mistake. If a light ground is ever wanted again, those nine values are already
+measured against a light `--bg`, and re-deriving them is the expensive part.
+
+**The two guards `ADR-024` repaired paid for themselves immediately.** Reverting the
+palette required **zero test edits** — `fold.test.ts` reads `tokens.css` for the
+styled-page assertions and for the five semantic hues, so it followed the values back on
+its own. Before that repair, this reversal would have broken six tests and silently
+disarmed a seventh.
+
+**What was rejected.**
+- *Reverting `ADR-024` wholesale.* The owner objected to one of its four changes. Undoing
+  the other three would re-open `UX-007`, which was closed on a measured failure.
+- *Adding a theme toggle so both exist.* `DESIGN_SYSTEM.md §2`: a half-hearted second
+  theme is worse than one good one, and that reasoning does not weaken because the ground
+  changed twice in a day. If a toggle is wanted it is its own entry.
+- *Softening the dark palette as a compromise.* Not asked for, and it would replace a set
+  of measured values with a set chosen to split a difference.
+
+**What would change the answer.** The owner asking for it, or `PRD.md §8`'s five-second
+criterion failing again on a reader who names the ground as the reason. That criterion is
+still open and still needs a person who has not seen the product before.

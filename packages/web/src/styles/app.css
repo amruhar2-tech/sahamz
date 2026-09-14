@@ -10,7 +10,7 @@
  * (`PRD.md §6` rule 2) — a utility that load-bearing should be visible in the repository.
  */
 @layer base {
-  :root { color-scheme: light; }
+  :root { color-scheme: dark; }
 
   body {
     background: var(--bg);
