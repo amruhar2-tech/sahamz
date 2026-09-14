@@ -52,9 +52,15 @@ if [ "${ORIGIN_ONLY:-0}" != "1" ]; then
     "$(curl -s --max-time 20 "https://$HOST/api/health" | python3 -c 'import sys,json;print(json.dumps(json.load(sys.stdin)["status"]))' 2>/dev/null)"
   check "https://www.$HOST redirects" 301 "$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://www.$HOST/")"
   # An edge cache in front of the API would make its own freshness report a lie
-  # (`DEPLOYMENT.md §5`).
-  check "the API is not edge-cached" "BYPASS" \
-    "$(curl -sI --max-time 20 "https://$HOST/api/stocks" | grep -i '^cf-cache-status:' | awk '{print toupper($2)}' | tr -d '\r')"
+  # (`DEPLOYMENT.md §5`). What matters is that the edge is NOT serving a stored copy:
+  # `BYPASS` is the cache rule doing it, `DYNAMIC` is Cloudflare not caching it anyway, and
+  # `§9` accepts either. `HIT` is the failure — a reader would be shown a stored answer while
+  # the app reports its own freshness.
+  cache=$(curl -sI --max-time 20 "https://$HOST/api/stocks" | grep -i '^cf-cache-status:' | awk '{print toupper($2)}' | tr -d '\r')
+  case "$cache" in
+    BYPASS|DYNAMIC) printf 'PASS  %-52s %s\n' "the API is not edge-cached" "$cache" ;;
+    *) printf 'FAIL  %-52s got %s, want BYPASS or DYNAMIC\n' "the API is not edge-cached" "$cache"; fails=$((fails + 1)) ;;
+  esac
 fi
 
 echo
