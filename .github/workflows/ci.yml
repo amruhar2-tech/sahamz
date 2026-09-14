@@ -69,6 +69,19 @@ jobs:
           grep -q 'schema up to date' /tmp/second.log \
             || { echo "Re-running migrations was not a no-op"; exit 1; }
 
+      # `fold.test.ts` drives a real Chromium — it is the only test here that can measure
+      # layout, contrast and axe-core, and jsdom cannot stand in for any of them
+      # (`UI-004`, `UX-006`). `npm ci` installs the Playwright PACKAGE; the browser binary
+      # is a separate download and CI was never doing it.
+      #
+      # 🔴 Without this step that suite THREW AT LAUNCH and turned CI red — so every push
+      # since the browser tests landed failed here, `deploy.yml`'s `workflow_run` gate
+      # refused a non-success conclusion, and the automatic deploy had never once run.
+      # The failure named the real cause on line one and was still easy to read as "the
+      # browser tests are flaky in CI".
+      - name: Install the browser the layout tests measure in
+        run: npx playwright install --with-deps chromium
+
       - name: Tests
         run: npm test
 

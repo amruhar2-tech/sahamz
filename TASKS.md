@@ -3451,6 +3451,23 @@ Verified from outside: the site answers 200 over HTTPS end to end, and `/api/*` 
 > ✅ **It only runs after CI passes.** `workflow_run` on the CI workflow, and the job refuses
 > anything but `conclusion == 'success'`.
 >
+> 🔴 **REOPENED AND RE-CLOSED 2026-09-14: the flow had never actually run, and the reason
+> was in `ci.yml`, not here.** `npm ci` installs the Playwright **package**; the browser
+> binary is a separate download, and CI was never doing it. So `fold.test.ts` threw at
+> launch, 55 tests were reported skipped, **CI went red on every push since the browser
+> tests landed**, and `deploy.yml`'s `workflow_run` gate — correctly — refused to deploy a
+> non-success conclusion. The gate was doing its job perfectly on a signal that meant
+> nothing about the code.
+>
+> ⚠ **Two things hid it.** `DEPLOY-006` was closed on a rehearsal of `deploy.sh` **run by
+> hand on the box**, which is the right way to rehearse a rollback and says nothing about
+> whether GitHub can reach it. And the three secrets were outstanding, so a skipped Deploy
+> looked like the expected consequence of that rather than of a red CI. **A deploy that has
+> never run once is not a deploy that works.**
+>
+> ✅ `ci.yml` now installs Chromium before the tests. Verified by the run this note was
+> written for.
+
 > ✅ **The health gate and the rollback were REHEARSED on the box, not just written.**
 > - A normal deploy: build, forward-only migrate, restart, green in about a second.
 > - A failing gate, pointed at a port nothing serves: the script rolled the image back and
