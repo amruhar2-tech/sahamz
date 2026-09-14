@@ -1,0 +1,94 @@
+name: Deploy
+
+# Only after CI has passed on `main` (`DEPLOYMENT.md §8`). `workflow_run` is what makes
+# that literal: this never starts from a push, only from a CI run that finished, and the
+# first step below refuses anything but a success.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # A manual re-run, for a failed deploy that has been fixed on the box.
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.workflow_run.head_sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      # The frontend is built HERE, not on the box: the server has no Node, and it does not
+      # need one — what it serves is a directory of static files (`ADR-004`).
+      - run: npm ci
+      - run: npm run build -w @sahamz/web
+
+      - name: Open an SSH connection
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      # The source, without the secrets or the data. `.env` lives only on the box
+      # (`DEPLOYMENT.md §8`: CI has no reason to hold the provider token).
+      - name: Send the source
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          rsync -az -e "ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes" \
+            --exclude node_modules --exclude .git --exclude dist --exclude '.env*' \
+            ./ "$SSH_USER@$SSH_HOST:/opt/sahamz/"
+
+      # Build, migrate, restart, poll the health gate, and roll the image back if it does
+      # not go green. The script is in the repository so it can be read and run by hand.
+      - name: Deploy the API, with its health gate
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" 'bash /opt/sahamz/docker/deploy.sh'
+
+      # Only once the API is healthy: a new frontend against a rolled-back API would be the
+      # one combination nothing has tested.
+      - name: Publish the frontend
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          rsync -az --delete -e "ssh -i ~/.ssh/id_deploy" \
+            packages/web/dist/ "$SSH_USER@$SSH_HOST:/var/www/sahamz/dist/"
+
+      - name: Keep the scheduled jobs current
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" '
+            sudo cp /opt/sahamz/docker/systemd/*.service /opt/sahamz/docker/systemd/*.timer /etc/systemd/system/ &&
+            sudo systemctl daemon-reload &&
+            systemctl list-timers "sahamz-*" --no-pager'
+
+      - name: Report what is live
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" \
+            'curl -fsS http://127.0.0.1:8080/api/health' | tee -a "$GITHUB_STEP_SUMMARY"

@@ -35,6 +35,10 @@ services:
     env_file: ../.env
     environment:
       NODE_ENV: production
+      # Inside the compose network the database is `db:5432`. `.env` points DATABASE_URL at
+      # 127.0.0.1:5433, which is right for a shell on the host and wrong in a container,
+      # where 127.0.0.1 is the container itself. Set here so one `.env` serves both.
+      DATABASE_URL: postgresql://sahamz:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@db:5432/sahamz
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

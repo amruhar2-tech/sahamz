@@ -20,9 +20,9 @@ at any time, and should rather than guess.
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
-| 8 Deploy | 7 | 0 | — |
+| 8 Deploy | 7 | **2** | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **70** | |
+| **Total** | **83** | **72** | |
 
 ---
 
@@ -3280,8 +3280,69 @@ shown to anyone else.
 **DEPLOY-002** Origin certificate + install (§3) — **user action**, key shown once · `BACKLOG`
 **DEPLOY-003** ufw 443 + nginx site (§4). **Never touch `portfolio-globe`.** `nginx -t` before reload. · `SONNET`
 **DEPLOY-004** Full (strict) + edge settings + `/api/*` cache bypass (§5) — **user action** · `BACKLOG`
-**DEPLOY-005** App deploy + systemd timers (§6) · `SONNET`
-**DEPLOY-006** `deploy.yml` with health gate and **automatic rollback** (§8) · `SONNET`
+**DEPLOY-005** App deploy + systemd timers (§6) · `SONNET` · `DONE` 2026-09-14
+
+> **Closed 2026-09-14.** The API runs on the box and the scheduled jobs are installed and
+> enabled. Verified on `vps5` against production data.
+>
+> 🔴 **`docker/Dockerfile.api` was from Phase 0 and could not have worked.** It copied the
+> manifests of four workspaces — `api` and `jobs` did not exist yet — so `npm ci` had nothing
+> to install them from, and its `CMD` named `packages/api/dist/server.js`, which is the file
+> that builds a server and starts none. It now copies every manifest, compiles every
+> workspace with `tsc --build`, and runs `main.ts`'s output, the one place the real world is
+> wired in.
+>
+> 🔴 **`DATABASE_URL` in `/opt/sahamz/.env` points at `127.0.0.1:5433`**, which is right for a
+> shell on the host and wrong inside a container, where `127.0.0.1` is the container. The
+> compose file now sets `db:5432` for the API service only, so one `.env` serves both.
+>
+> ✅ **The pipeline ran in production**, with the same command lines the timers use: `ingest
+> --daily` added 48 bars (the box had been idle since 2026-09-08), `compute` rebuilt 87,752
+> indicator rows, `evaluate --store` scored **306** predictions whose horizon had closed, and
+> `levels --store` wrote 150 rows. `/api/health` went from `unhealthy` (data five weekdays
+> behind) to `ok`.
+>
+> ✅ **Timers are enabled**: `sahamz-daily` at 09:30 WIB, after the US close, and
+> `sahamz-reconcile` on Sunday at 03:00 WIB. The timezone is named in the unit, because the
+> schedule must not drift with daylight saving. `systemctl list-timers` shows both.
+>
+> ⚠ **There is no backtest timer, deliberately.** `ARCHITECTURE.md §3` lists one weekly, but
+> `backtest --store` is not repeatable at the same versions — `predictions` is append-only and
+> the unique key excludes the run id, so it fails on its first insert. A weekly timer would
+> fail every week and train whoever reads the logs to ignore them. The reasoning is in
+> `docker/systemd/README.md`.
+>
+> ⚠ **`evaluate` refuses to run without a mode**, and the first version of the unit called it
+> bare. Caught before it ever ran; it is `--store`, which is idempotent.
+>
+> ⚠ **The frontend is built off the box.** The server has no Node and does not need one: it
+> serves a directory of static files. `npm run build -w @sahamz/web` then rsync.
+**DEPLOY-006** `deploy.yml` with health gate and **automatic rollback** (§8) · `SONNET` · `DONE` 2026-09-14
+
+> **Closed 2026-09-14.** `.github/workflows/deploy.yml` plus `docker/deploy.sh`, which holds
+> the logic so it can be read and run by hand.
+>
+> ✅ **It only runs after CI passes.** `workflow_run` on the CI workflow, and the job refuses
+> anything but `conclusion == 'success'`.
+>
+> ✅ **The health gate and the rollback were REHEARSED on the box, not just written.**
+> - A normal deploy: build, forward-only migrate, restart, green in about a second.
+> - A failing gate, pointed at a port nothing serves: the script rolled the image back and
+>   **exited 1**, which is what fails the job. Measured directly — piping it through `tail`
+>   reports `tail`'s status, which said 0 and meant nothing.
+> - The API was healthy after both drills.
+>
+> ⚠ **The gate reads `checks.database`, not the overall status.** `/api/health` answers 503
+> when the data is behind (`API-001`), and a pipeline that has not ingested yet is not a
+> reason to reject a deploy. A database the API cannot reach is.
+>
+> ⚠ **Migrations are never rolled back**, only the image. The database holds every bar and
+> every stored prediction, and a prediction history cannot be regenerated
+> (`DEPLOYMENT.md §10`).
+>
+> ⚠ **The workflow has not run yet**: it needs `SSH_PRIVATE_KEY`, `SSH_HOST` and `SSH_USER` in
+> the repository's secrets, which is the owner's action. The server half of it has been
+> rehearsed end to end.
 **DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET`
 
 ---

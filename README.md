@@ -10,12 +10,12 @@ terjadi setelahnya?" — conditioning on today's market state. Phase 5 measured 
 conditioning carries information and it does not, so it was retired as the claim rather
 than shipped anyway. [ADR-018](docs/DECISIONS.md).*
 
-Target deployment: **https://sahamz.space** — *not serving yet, Phase 8 is untouched.*
+Target deployment: **https://sahamz.space** — *the API and the scheduled jobs run on the server; the domain is not answering yet, pending the Cloudflare steps in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §1–§3.*
 
 **Status: Phases 0–7 complete — the API and all five pages are built.** G1, G2 and G3
 passed, G3 with a pivot ([ADR-018](docs/DECISIONS.md)). G4 was reviewed 2026-09-11 and passed
 on everything measurable, with two human checks open. Phase 8, putting it online, is next.
-70 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+72 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
@@ -47,8 +47,8 @@ carries `n_eff = ⌊N/H⌋` and a Wilson interval, verified against the stored p
 methodology, data status, every loading and error state, the phone layout, and an
 accessibility pass with zero axe-core violations.)*
 
-Production data lives in PostgreSQL on `vps5`: **87,704 real bars** for 12 US tickers
-(1980–2026), 84,691 feature rows at `features-v1`, reconciled against Yahoo, and
+Production data lives in PostgreSQL on `vps5`: **87,752 real bars** for 12 US tickers
+(1980–2026, newest 2026-09-11), 84,739 feature rows at `features-v1`, reconciled against Yahoo, and
 **423,657 stored walk-forward predictions** from the first backtest run, 421,659 of them
 scored against what actually happened. See
 [HANDOFF.md](HANDOFF.md) for how to reach it — the database is behind an SSH tunnel and

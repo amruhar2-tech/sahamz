@@ -1,0 +1,28 @@
+# The daily pipeline (`ARCHITECTURE.md §3`): ingest the new bars, derive everything from
+# them, score whatever horizons have closed, and refresh the stored levels.
+#
+# ONE SERVICE, IN ORDER. `compute` must see the bars `ingest` wrote, and `evaluate` must see
+# what `compute` produced. Separate timers would race on a slow ingest.
+#
+# Each step runs in a one-shot container from the same image the API runs, so the code that
+# produced a number is the code that is serving it. `--rm` leaves nothing behind.
+[Unit]
+Description=Sahamz daily: ingest, compute, evaluate, levels
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sahamz
+# A provider call can be slow; the limiter is 50 requests an hour (`DATA-009`).
+TimeoutStartSec=3600
+ExecStart=/usr/bin/docker compose --env-file /opt/sahamz/.env -f /opt/sahamz/docker/compose.prod.yml run --rm api node packages/jobs/dist/cli.js ingest --daily
+ExecStart=/usr/bin/docker compose --env-file /opt/sahamz/.env -f /opt/sahamz/docker/compose.prod.yml run --rm api node packages/jobs/dist/cli.js compute
+# `evaluate` refuses to run without a mode, on purpose: `prediction_outcomes` is
+# append-only. `--store` is the committed one, and it is idempotent — it selects only
+# predictions with no outcome row yet, so a re-run is a no-op (`HANDOFF.md`).
+ExecStart=/usr/bin/docker compose --env-file /opt/sahamz/.env -f /opt/sahamz/docker/compose.prod.yml run --rm api node packages/jobs/dist/cli.js evaluate --store
+ExecStart=/usr/bin/docker compose --env-file /opt/sahamz/.env -f /opt/sahamz/docker/compose.prod.yml run --rm api node packages/jobs/dist/cli.js levels --store
+
+[Install]
+WantedBy=multi-user.target

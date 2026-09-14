@@ -2,13 +2,24 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json tsconfig.json ./
+# Every workspace's manifest, because `npm ci` validates the lockfile against all of them
+# and fails on a missing one. `api` and `jobs` were added after this file was first written
+# (DEPLOY-005): without them the image installed nothing the server actually runs.
 COPY packages/core/package.json      packages/core/
 COPY packages/config/package.json    packages/config/
 COPY packages/db/package.json        packages/db/
 COPY packages/providers/package.json packages/providers/
+COPY packages/api/package.json       packages/api/
+COPY packages/jobs/package.json      packages/jobs/
+COPY packages/web/package.json       packages/web/
 RUN npm ci --ignore-scripts
 COPY packages/ packages/
-RUN npm run typecheck && npm prune --omit=dev
+# Compile every workspace to `dist/`. The full `check:all` — lint, the three guards and the
+# test suites — is CI's job (`DEPLOYMENT.md §8`); repeating it on the box would double the
+# time of every deploy and prove nothing CI has not already proven.
+RUN npx tsc --build --force \
+ && npm prune --omit=dev \
+ && rm -rf packages/web packages/*/src packages/*/*.tsbuildinfo
 
 FROM node:20-alpine AS runtime
 WORKDIR /app
@@ -20,4 +31,6 @@ COPY --from=build --chown=sahamz:sahamz /app/packages ./packages
 COPY --from=build --chown=sahamz:sahamz /app/package.json ./
 USER sahamz
 EXPOSE 8080
-CMD ["node", "packages/api/dist/server.js"]
+# The API's entry point is `main.ts` — the one place the real world is wired in (`API-001`).
+# This said `server.js`, which is the file that builds the server and starts nothing.
+CMD ["node", "packages/api/dist/main.js"]

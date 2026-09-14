@@ -980,10 +980,40 @@ value in the UI font.
 ⚠ **The SSH tunnel dropped silently during this session** (no `ssh` process, API 503). Probe
 before any live check.
 
-**Next: Phase 8 (deploy).** `DEPLOY-001`, `002` and `004` are the owner's actions in
-Cloudflare. Guide them step by step in plain Indonesian; the owner is not a programmer.
-`DEPLOY-003`, `005`, `006` and `007` are ours, on the shared host vps5. Read `DEPLOYMENT.md`
-and the vps5 warnings above first. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
+## ✅ **`DEPLOY-005` and `DEPLOY-006` CLOSED 2026-09-14 — the app runs on the box**
+
+**The API serves on `127.0.0.1:8080` and `/api/health` is `ok`.** `sahamz-api` is a container
+beside `sahamz-db`, both `restart: unless-stopped`. The daily and weekly timers are enabled.
+The domain is NOT answering yet: nginx and TLS wait on the owner's Cloudflare steps.
+
+✅ **The pipeline ran in production** with the timers' own command lines: 48 bars ingested
+(the box had been idle since 2026-09-08), 87,752 indicator rows recomputed, **306** closed
+horizons scored, 150 level rows written. Newest bar **2026-09-11**.
+
+🔴 **`Dockerfile.api` was from Phase 0 and could not have worked** — it knew nothing of the
+`api` and `jobs` workspaces and its `CMD` named a file that starts no server. Rewritten.
+
+🔴 **`DATABASE_URL` in `/opt/sahamz/.env` is `127.0.0.1:5433`, which is right for a shell on
+the box and wrong inside a container.** The compose file overrides it to `db:5432` for the
+API service. Do not "fix" the `.env`; both readings are in use.
+
+⚠ **The frontend is built OFF the box** (`npm run build -w @sahamz/web`, then rsync to
+`/var/www/sahamz/dist`). There is no Node on the server and it does not need one.
+
+⚠ **No backtest timer, deliberately** — `backtest --store` is not repeatable at the same
+versions. See `docker/systemd/README.md`.
+
+✅ **`docker/deploy.sh` was rehearsed, both ways**: a clean deploy, and a deliberately failing
+health gate, which rolled the image back and **exited 1**. Measure that exit code directly;
+piping it through `tail` reports `tail`'s status and always looks like success.
+
+**Next, and it is the owner's move:** `DEPLOY-001` (DNS records), `DEPLOY-002` (origin
+certificate) and `DEPLOY-004` (Full (strict) plus the `/api/*` cache bypass) are Cloudflare
+steps, and `DEPLOY-006` needs `SSH_PRIVATE_KEY`, `SSH_HOST`, `SSH_USER` in the repository's
+secrets. Guide them in plain Indonesian; the owner is not a programmer. Then `DEPLOY-003`
+(ufw 443 + the nginx site — **never touch `portfolio-globe`**, always `nginx -t` before a
+reload) and `DEPLOY-007` (verification, including a reboot and `amruhar.space` still up) are
+ours. `PROD-003` (the quote) is still a planner decision. `UX-002` is mostly built
 by `PERF-003`; closing or narrowing it is the planner's call. `PROD-003` (the quote) is
 still a planner decision. `G4` follows Phase 7.
 

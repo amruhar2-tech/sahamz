@@ -1,0 +1,16 @@
+# The weekly independent cross-check against Yahoo (`DATA_INTEGRITY.md §5`). It writes a
+# `reconciliation_runs` row whatever it finds, and a failure is reported on `/data` and
+# beside the ticker rather than acted on automatically (`ADR-014`).
+[Unit]
+Description=Sahamz weekly reconciliation against the reference source
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sahamz
+TimeoutStartSec=3600
+ExecStart=/usr/bin/docker compose --env-file /opt/sahamz/.env -f /opt/sahamz/docker/compose.prod.yml run --rm api node packages/jobs/dist/cli.js reconcile
+
+[Install]
+WantedBy=multi-user.target

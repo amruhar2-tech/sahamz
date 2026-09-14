@@ -1,0 +1,14 @@
+# 09:30 WIB is 22:30 ET, after the US close (`ARCHITECTURE.md §3`). The timezone is named
+# rather than assumed: the box runs UTC, and a schedule that drifts with daylight saving
+# would ingest before the close for half the year.
+[Unit]
+Description=Sahamz daily pipeline, after the US close
+
+[Timer]
+OnCalendar=*-*-* 09:30:00 Asia/Jakarta
+# A box that was asleep still gets its day's data.
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
