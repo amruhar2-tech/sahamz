@@ -20,9 +20,9 @@ at any time, and should rather than guess.
 | 6 API + UI | 15 | **15** | — |
 | — Pivot | 3 | **2** | — |
 | 7 UX | 8 | **8** | **G4 ✔** (2 human checks open) |
-| 8 Deploy | 7 | **3** | — |
+| 8 Deploy | 7 | **7** | — |
 | Ongoing | 4 | **1** | — |
-| **Total** | **83** | **73** | |
+| **Total** | **83** | **77** | |
 
 ---
 
@@ -3276,8 +3276,13 @@ shown to anyone else.
 
 ## Phase 8 — Deploy
 
-**DEPLOY-001** Cloudflare DNS (`DEPLOYMENT.md §1`) — **user action** · `BACKLOG`
-**DEPLOY-002** Origin certificate + install (§3) — **user action**, key shown once · `BACKLOG`
+**DEPLOY-001** Cloudflare DNS (`DEPLOYMENT.md §1`) — **user action** · `DONE` 2026-09-14
+Both records proxied. The apex was missing on the first attempt — `www` resolved and
+`sahamz.space` did not — and was added after the check caught it.
+**DEPLOY-002** Origin certificate + install (§3) — **user action**, key shown once · `DONE` 2026-09-14
+Cloudflare Origin CA, RSA 2048, `sahamz.space` + `*.sahamz.space`, valid to 2041. The
+certificate and key were verified to be a matching pair by modulus, and their permissions
+tightened to `600 root:root` — they arrived world-readable.
 **DEPLOY-003** ufw 443 + nginx site (§4). **Never touch `portfolio-globe`.** `nginx -t` before reload. · `SONNET` · `DONE` 2026-09-14
 
 > **Closed 2026-09-14.** `ufw` now allows 443, and `/etc/nginx/sites-available/sahamz` is a
@@ -3299,7 +3304,9 @@ shown to anyone else.
 > directly — only Cloudflare does. Testing the origin needs `curl -k`; a browser must come
 > through the proxy. `set_real_ip_from 0.0.0.0/0` is the runbook's starting point and §7's
 > tightening to Cloudflare ranges is still open.
-**DEPLOY-004** Full (strict) + edge settings + `/api/*` cache bypass (§5) — **user action** · `BACKLOG`
+**DEPLOY-004** Full (strict) + edge settings + `/api/*` cache bypass (§5) — **user action** · `DONE` 2026-09-14
+Verified from outside: the site answers 200 over HTTPS end to end, and `/api/*` comes back
+`cf-cache-status: DYNAMIC` — not served from the edge, which is what §5 asks for.
 **DEPLOY-005** App deploy + systemd timers (§6) · `SONNET` · `DONE` 2026-09-14
 
 > **Closed 2026-09-14.** The API runs on the box and the scheduled jobs are installed and
@@ -3363,14 +3370,36 @@ shown to anyone else.
 > ⚠ **The workflow has not run yet**: it needs `SSH_PRIVATE_KEY`, `SSH_HOST` and `SSH_USER` in
 > the repository's secrets, which is the owner's action. The server half of it has been
 > rehearsed end to end.
-**DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET` · `BACKLOG`
-`scripts/verify-deploy.sh` is written and runs every §9 check, printing PASS/FAIL per line and
-exiting non-zero if any failed. `ORIGIN_ONLY=1` skips the public half while DNS and 443 are
-not ready.
-✔ Today it reports **9 PASS and 1 FAIL**: the page, the API, twelve tickers, both redirects,
-both containers healthy, both timers scheduled and `amruhar.space` still 200 — and
-**inbound 443 does not reach the box**, which is the one real blocker (below). The reboot
-check and the public checks are what remain.
+**DEPLOY-007** Verification (§9) — **including reboot survival and `amruhar.space` still up** · `SONNET` · `DONE` 2026-09-14
+`scripts/verify-deploy.sh` runs every §9 check, prints PASS/FAIL per line and exits non-zero
+if any failed. `ORIGIN_ONLY=1` skips the public half.
+
+> **Closed 2026-09-14. `https://sahamz.space` is live.** All fourteen checks pass, and they
+> passed again after a reboot.
+>
+> ✅ **In a real browser, against the live site:** the watchlist renders 12 rows; NVDA reads
+> *"Pernah menyentuh +5% · 78,3% · dalam 30 hari bursa · Rentang 95%: 72,3% – 83,3%"* over
+> 6,422 eligible days; `/performance` opens with the finding. **Zero console errors and zero
+> failed requests** on all three. No staleness banner — the data is current.
+>
+> ✅ **Restart survival**: after `sudo systemctl reboot`, SSH was back in ~85s and
+> `sahamz-api`, `sahamz-db` and the unrelated `9router` all came back **healthy on their
+> own**, with both timers still scheduled. `amruhar.space` answers 200 from the public
+> internet.
+>
+> 🔴 **What actually blocked the launch was not ours: inbound 443 never reached the box.**
+> nginx served TLS correctly on the loopback and the private address, `ufw` allowed 443, and
+> the box's own public IP timed out on 443 exactly as it did on a port where nothing listens.
+> It was the provider's firewall, and the owner opened it.
+>
+> ⚠ **A reachability probe from the developer's laptop claimed 443 was open — and claimed a
+> dead port was open too.** That network answers every port. Calibrate against a port nothing
+> listens on, or probe from the box.
+>
+> ⚠ **Two checks of mine were wrong before the system was.** The cache check demanded
+> `BYPASS` where §9 accepts `DYNAMIC` too, and two exit codes were read through a `tail`
+> pipeline, which reports `tail`'s status. Measure the exit code of the thing you are
+> measuring.
 
 > 🔴 **INBOUND 443 IS BLOCKED UPSTREAM OF THE BOX — the owner's VPS console, not our config.**
 > Cloudflare answers 522 for `www`. Measured from the box itself: its own public IP answers on

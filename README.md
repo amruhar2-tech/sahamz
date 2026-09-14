@@ -10,12 +10,12 @@ terjadi setelahnya?" — conditioning on today's market state. Phase 5 measured 
 conditioning carries information and it does not, so it was retired as the claim rather
 than shipped anyway. [ADR-018](docs/DECISIONS.md).*
 
-Target deployment: **https://sahamz.space** — *the API and the scheduled jobs run on the server; the domain is not answering yet, pending the Cloudflare steps in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §1–§3.*
+**Live: https://sahamz.space** — served by nginx on `vps5` behind Cloudflare, with the API at `/api/*`, the daily and weekly jobs on systemd timers, and every [DEPLOYMENT.md](docs/DEPLOYMENT.md) §9 check passing, including after a reboot.
 
-**Status: Phases 0–7 complete — the API and all five pages are built.** G1, G2 and G3
-passed, G3 with a pivot ([ADR-018](docs/DECISIONS.md)). G4 was reviewed 2026-09-11 and passed
-on everything measurable, with two human checks open. Phase 8, putting it online, is next.
-73 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
+**Status: Phases 0–8 complete — the site is live.** G1, G2 and G3 passed, G3 with a pivot
+([ADR-018](docs/DECISIONS.md)). G4 was reviewed 2026-09-11 and passed on everything
+measurable, with two human checks open. Deployed 2026-09-14.
+77 of 83 tasks done — [TASKS.md](TASKS.md) is the authority, this line is a summary.
 
 ---
 
